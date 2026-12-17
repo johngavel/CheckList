@@ -1,45 +1,271 @@
 # Checklist — Architecture & Design
 
-> Status: **Draft** — Update alongside `REQUIREMENTS.md` before coding.
+> Status: **v1 Complete** — Ready for environment setup and implementation.
+
+---
 
 ## 1. System Architecture
-Multi-module Gradle Java project:
+
+Multi-module Gradle Java project with strict separation between shared business/sync logic and platform UIs:
 
 ```text
 Checklist/
-├── docs/           # Requirements and design specs
-├── sync-core/      # Pure Java: models, local store, Drive API v3 sync engine
-├── desktop-app/    # Desktop UI + desktop OAuth token provider
-└── android-app/    # Android UI + Android OAuth token provider
+├── docs/           # REQUIREMENTS.md, DESIGN.md, TODO.md
+├── sync-core/      # Pure Java 17: domain models, waterfall engine, JSON store, Drive sync
+├── desktop-app/    # Cross-platform Desktop UI (Linux & Windows, Swing + FlatLaf) + Desktop OAuth2
+└── android-app/    # Android UI (Java + Android SDK) + Google Sign-In
 ```
 
-## 2. Module Responsibilities
-### 2.1 `sync-core` (Pure Java)
-- Domain models (`Checklist`, `ChecklistItem`, sync metadata/tombstones).
-- Serialization (e.g., JSON via Jackson or Gson).
-- Local storage abstraction (`ChecklistRepository`).
-- `DriveSyncClient` / `SyncEngine` using Google Drive REST API v3 and an injected `AuthTokenProvider` interface.
+### Dependency Rules
+- `desktop-app` → depends on `sync-core`
+- `android-app` → depends on `sync-core`
+- `sync-core` → **zero** Swing, JavaFX, or Android SDK dependencies (fully unit-testable on the JVM).
 
-### 2.2 `desktop-app`
-- Implements `AuthTokenProvider` via `google-oauth-client-jetty` (or loopback HTTP OAuth).
-- Implements local storage directory (e.g., `~/.local/share/checklist/`).
-- Desktop UI (JavaFX or Swing).
+---
 
-### 2.3 `android-app`
-- Implements `AuthTokenProvider` via Google Sign-In / Android Account / Credential Manager.
-- Implements local storage in app-private storage (`Context.getFilesDir()` / Room / SQLite).
-- Android Activities / Fragments / Views in Java.
+## 2. Domain Data Model (`sync-core`)
 
-## 3. Data Model (Draft)
-- `Checklist`: `id` (UUID), `title`, `updatedAt`, `deleted`, `items` (ordered list)
-- `ChecklistItem`: `id` (UUID), `text`, `checked`, `notes`, `position`, `updatedAt`, `deleted`
+All entities use UUID strings for `id` and UTC ISO-8601 timestamps (`Instant` / `2026-12-17T21:00:00Z`) for `updatedAt`. Timestamps are captured from the system clock in UTC (for timezone-safe sync) and automatically displayed and evaluated (`today`, current log year) using the device's system timezone (`ZoneId.systemDefault()`)—no manual timezone setting required.
 
-## 4. Google Drive Sync Protocol (Draft)
-- Use Drive API v3 (`files.list`, `files.get`, `files.create`, `files.update`, `changes.list`).
-- Track Drive `startPageToken` locally for incremental sync.
-- Soft-delete (`deleted = true` tombstones) so deletions propagate across devices.
+### 2.1 `Project`
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `id` | `String` (UUID) | Primary key |
+| `name` | `String` | Non-empty display name (unique, case-insensitive) |
+| `updatedAt` | `Instant` | Last modification timestamp |
+| `deleted` | `boolean` | Tombstone flag for sync |
 
-## 5. Build & Tooling
-- **JDK:** OpenJDK 17 or 21
-- **Build tool:** Gradle (with Gradle Wrapper `./gradlew`)
-- **Android:** Android SDK + Android Gradle Plugin (AGP)
+### 2.2 `Category` (Global)
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `id` | `String` (UUID) | Primary key |
+| `name` | `String` | Non-empty display name (unique, case-insensitive) |
+| `sortOrder` | `int` | Priority/display order (lower = higher priority) |
+| `nextCategoryId` | `String` (nullable UUID) | Next stage in waterfall; `null` = final stage |
+| `updatedAt` | `Instant` | Last modification timestamp |
+| `deleted` | `boolean` | Tombstone flag for sync |
+
+### 2.3 `Task` (Open Task List)
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `id` | `String` (UUID) | Primary key |
+| `title` | `String` | Non-empty task description |
+| `projectId` | `String` (UUID) | Associated Project |
+| `categoryId` | `String` (UUID) | Current Category |
+| `dueDate` | `LocalDate` (nullable) | Optional `YYYY-MM-DD`; `null` = no due date |
+| `updatedAt` | `Instant` | Last modification timestamp |
+| `deleted` | `boolean` | Tombstone flag (also set when task finishes final category) |
+
+### 2.4 `CompletedLogEntry` (Yearly Log)
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `id` | `String` (UUID) | Unique log entry ID |
+| `taskId` | `String` (UUID) | Task that was completed |
+| `taskTitle` | `String` | Snapshot of task title at completion |
+| `projectId` | `String` (UUID) | Project ID at completion |
+| `projectName` | `String` | Snapshot of project name |
+| `categoryId` | `String` (UUID) | Category that was just completed |
+| `categoryName` | `String` | Snapshot of category name |
+| `completedAt` | `Instant` | Completion timestamp |
+
+*(Storing name snapshots keeps historical logs readable even if a project or category is later renamed or deleted.)*
+
+### 2.5 `RecurringTask`
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `id` | `String` (UUID) | Primary key |
+| `title` | `String` | Title for generated tasks |
+| `projectId` | `String` (UUID) | Project for generated tasks |
+| `categoryId` | `String` (UUID) | Category for generated tasks |
+| `startDate` | `LocalDate` | Initial trigger date |
+| `frequency` | `RecurrenceFrequency` | `DAILY`, `WEEKLY`, `BIWEEKLY`, `MONTHLY` |
+| `nextRunDate` | `LocalDate` | Next date to generate a task (starts at `startDate`) |
+| `updatedAt` | `Instant` | Last modification timestamp |
+| `deleted` | `boolean` | Tombstone flag for sync |
+
+---
+
+### 2.6 `TaskTemplate` & `TemplateItem`
+| Field (`TaskTemplate`) | Type | Notes |
+| :--- | :--- | :--- |
+| `id` | `String` (UUID) | Primary key |
+| `name` | `String` | Unique template name (case-insensitive) |
+| `items` | `List<TemplateItem>` | Ordered list of tasks to create when applied |
+| `updatedAt` | `Instant` | Last modification timestamp |
+| `deleted` | `boolean` | Tombstone flag for sync |
+
+| Field (`TemplateItem`) | Type | Notes |
+| :--- | :--- | :--- |
+| `title` | `String` | Non-empty task title |
+| `projectId` | `String` (UUID) | Default Project when applied (can be overridden at apply-time) |
+| `categoryId` | `String` (UUID) | Initial Category when applied |
+| `dueOffsetDays` | `Integer` (nullable) | `null` = no due date, `0` = today, `+N` = `today.plusDays(N)` |
+
+### 2.7 `Note`
+| Field | Type | Notes |
+| :--- | :--- | :--- |
+| `id` | `String` (UUID) | Primary key |
+| `content` | `String` | Short note text (multi-line allowed, max 500 characters) |
+| `projectId` | `String` (UUID) | Associated Project |
+| `categoryId` | `String` (UUID) | Associated Category |
+| `updatedAt` | `Instant` | Last modification timestamp |
+| `deleted` | `boolean` | Tombstone flag for sync |
+
+---
+
+## 3. Core Business Rules (`sync-core`)
+
+### 3.1 Open Task List Sorting
+1. **Category `sortOrder`** (ascending, then **Category name** A→Z as tie-breaker)
+2. **Due date** (chronological earliest first; `null` due dates placed after dated tasks)
+3. **Project name** (case-insensitive A→Z)
+4. **Task title** (case-insensitive A→Z, tie-breaker)
+
+### 3.2 Waterfall & Sort-Order Validation
+When setting `category.nextCategoryId = targetId` or updating a category's `sortOrder`:
+- **Sort-order enforcement:** Any linked pair must satisfy `category.sortOrder < nextCategory.sortOrder`.
+- **Cycle prevention:** Enforcing strictly increasing `sortOrder` along waterfall links guarantees no cycles (a category can never link to itself or loop back). Validation rejects any link or `sortOrder` edit that violates `prev.sortOrder < category.sortOrder < next.sortOrder`.
+
+### 3.3 Completing a Task
+When the user completes a task `T` currently in category `C`:
+1. **Always log the step:** Create a `CompletedLogEntry` with `completedAt = Instant.now()` and append it to `completed-<YYYY>.json` where `<YYYY>` is the current local year.
+2. **Advance or finish:**
+   - If `C.nextCategoryId` is non-null and points to an existing, non-deleted category:
+     - Set `T.categoryId = C.nextCategoryId`
+     - Set `T.updatedAt = now`
+   - Else (`C.nextCategoryId == null`):
+     - Set `T.deleted = true` (removes `T` from the open task list)
+     - Set `T.updatedAt = now`
+3. **Undo completion (`undoCompletion`):**
+   - `sync-core` returns a `CompletionReceipt` (holding `taskId`, `previousCategoryId`, `wasFinished`, and `logEntryId`) pushed onto an **in-memory session undo stack** (cleared on app exit or on a successful **Sync Now**).
+   - Calling `undoCompletion(receipt)` restores `T.categoryId = receipt.previousCategoryId`, sets `T.deleted = false`, updates `T.updatedAt = now`, and removes `receipt.logEntryId` from `completed-<YYYY>.json`.
+
+### 3.4 Adding, Editing & Deleting Entities
+- **Add / Edit task:** Any open task can be created or edited to change its `title`, `projectId`, `categoryId`, or `dueDate`, updating `updatedAt = now` (duplicate task titles are allowed).
+- **Delete task:** Sets `task.deleted = true` and `task.updatedAt = now` **without** writing a `CompletedLogEntry` (distinct from completion).
+- **Add / Edit / Delete recurring task:** Create, edit (`title`, `projectId`, `categoryId`, `startDate`, `frequency`, `nextRunDate`), or delete (`deleted = true`) a recurring task, updating `updatedAt = now`.
+- **Add / Edit / Delete task template:** Create, edit (`name` unique case-insensitive, add/edit/reorder/remove `TemplateItem`s), or delete (`deleted = true`) a template, updating `updatedAt = now`.
+- **Add / Edit / Delete note:** Create, edit (`content` max 500 chars / multi-line allowed, `projectId`, `categoryId`), or delete (`deleted = true`) a short note, updating `updatedAt = now`.
+- **Single-line validation:** `Project.name`, `Category.name`, `Task.title`, `RecurringTask.title`, and `TemplateItem.title` must be non-empty single-line strings (newlines rejected/stripped).
+- **Add / Edit project:** Create or rename a project (rejecting duplicate names, case-insensitive), updating `updatedAt = now`.
+- **Delete project:** Rejected if any open task (`!task.deleted`), active recurring task (`!rt.deleted`), active template item, or active note (`!note.deleted`) references `project.id`.
+- **Add / Edit category:** Create or edit a category's `name` (unique, case-insensitive), `sortOrder`, and `nextCategoryId` (validated by Section 3.2), updating `updatedAt = now`.
+- **Delete category:** Rejected if any open task (`!task.deleted`), active recurring task (`!rt.deleted`), active template item, or active note (`!note.deleted`) references `category.id`. If another category's `nextCategoryId` points to the deleted category, bridge it to `deletedCategory.nextCategoryId` (or `null`) and update `updatedAt = now`.
+
+### 3.5 Recurring Task Evaluation
+- Evaluated on app launch, after sync, and automatically at **local midnight** (via a lightweight timer/check while the app is running, which also refreshes due-date highlighting for the new day):
+  - `while (!nextRunDate.isAfter(today))`:
+  - For **each** missed recurrence (`nextRunDate`), generates a normal `Task` with **no due date** (`dueDate = null`) and deterministic `id = UUID.nameUUIDFromBytes(recurringTaskId + ":" + nextRunDate)` so if two devices trigger offline before syncing, they merge cleanly without creating duplicate tasks.
+  - Advances `nextRunDate` by the configured `RecurrenceFrequency` after each generated occurrence, and updates `updatedAt = now`. For `MONTHLY`, compute the target day-of-month from `startDate` clamped to the target month's length (so `Jan 31 → Feb 28 → Mar 31`).
+
+### 3.6 Initial Seed Data
+- On first launch (when `projects.json` / `categories.json` do not yet exist locally), seed defaults using **fixed deterministic UUIDs** (e.g., `UUID.nameUUIDFromBytes("seed:project:general")`) so Desktop and Android never create duplicate defaults when synced later:
+  - Seed default Project: `General`
+  - Seed default Categories (with `nextCategoryId = null`): `High Priority` (`sortOrder = 1`), `Medium Priority` (`sortOrder = 2`), `Low Priority` (`sortOrder = 3`)
+
+---
+
+## 4. Local Storage Layout
+
+Data is stored as UTF-8 JSON files using **atomic writes** (write to `*.tmp` then atomic move/replace):
+
+```text
+<app-data-dir>/
+├── projects.json
+├── categories.json
+├── tasks.json
+├── recurring-tasks.json
+├── templates.json
+├── notes.json
+├── completed-2026.json     # One log file per year
+├── sync-state.json         # Sync enabled flag, Drive folder ID, last sync time
+└── desktop-settings.json   # Desktop-only UI preferences (theme, window size; not synced)
+```
+
+- **Desktop (`desktop-app`):**
+  - **Linux:** `~/.local/share/gavel-checklist/` (respecting `$XDG_DATA_HOME`)
+  - **Windows:** `%LOCALAPPDATA%\GavelChecklist\` (fallback `user.home`)
+- **Android (`android-app`):** `Context.getFilesDir()/checklist/`
+
+---
+
+## 5. Google Drive Sync Design
+
+### 5.1 Manual Setup & Offline-First Behavior
+- Sync is **disabled by default** (`syncEnabled = false` in `sync-state.json`).
+- All create/edit/complete/log operations work purely against local storage; Google Drive is never required for initial or offline use.
+- When the user manually connects Google Drive in Settings, `syncEnabled` becomes `true` and an initial sync merges existing local data with Drive.
+
+### 5.2 Drive Folder & Files
+- **Visible Drive folder:** `/GavelChecklistData/` in the user's Google Drive root (unique name, visible in Drive UI for easy inspection/backup).
+- Inside `/GavelChecklistData/`, mirror the data files:
+  - `projects.json`
+  - `categories.json`
+  - `tasks.json`
+  - `recurring-tasks.json`
+  - `templates.json`
+  - `notes.json`
+  - `completed-<YYYY>.json`
+
+### 5.3 Merge & Conflict Resolution
+Sync runs **on app launch** (if `syncEnabled` and network/Drive is reachable) and on **manual Sync button**:
+
+1. **State files (`projects.json`, `categories.json`, `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`):**
+   - Fetch remote file (if it exists).
+   - Merge by `id`:
+     - Present on only one side → keep it.
+     - Present on both sides → keep the record with the **newer `updatedAt`** timestamp.
+   - For `projects.json` and `categories.json`, also apply case-insensitive `name` deduplication as a fallback (keeping the newer `updatedAt` record and remapping any task, recurring task, template item, note, and `category.nextCategoryId` references) so unique-name rules always hold after sync.
+   - Save merged list locally; upload to Drive if remote differed or did not exist.
+2. **Yearly log files (`completed-<YYYY>.json`):**
+   - For each year present locally or remotely, merge entries by `CompletedLogEntry.id` (set union), sorted by `completedAt`.
+   - Save locally if remote had new entries; upload to Drive if local had new entries.
+3. **Failure handling:**
+   - If Drive is unreachable or auth fails, keep all local data intact, record the error status for the UI indicator, and retry on the next sync trigger.
+
+### 5.4 Authentication Abstraction
+`sync-core` defines:
+```java
+public interface AuthTokenProvider {
+    String getAccessToken() throws AuthException;
+    boolean isConfigured();
+}
+```
+- **`desktop-app`:** Loopback OAuth 2.0 (`google-oauth-client-jetty`) requesting the `drive.file` scope, storing refresh tokens in `<desktop-data-dir>/tokens/` (outside the repo).
+- **`android-app`:** Google Sign-In / Credential Manager requesting the `drive.file` scope (both Desktop and Android OAuth Client IDs live in the same Google Cloud Project so both can access `/GavelChecklistData/`).
+
+---
+
+## 6. UI Design (v1)
+
+### 6.1 Desktop App (`desktop-app` — Swing + FlatLaf)
+- **Top Toolbar:**
+  - `+ New Task` | `Undo` (reverts last completion) | `Notes` | `Templates` | `Recurring` | `Projects` | `Categories` | `Completed Log` | `Sync Now` + sync status label | `Settings`
+- **Filter Bar:**
+  - Filter by **Project** (`All` or specific) and **Category** (`All` or specific)
+- **Main Panel:**
+  - Scrollable list of **collapsible Category sections** (ordered by `Category.sortOrder`, then name), each header showing `▼ / ▶ <Category Name> (<task count>)` and expanding/collapsing its task rows.
+  - Inside each Category section, tasks are displayed as `Due Date | Project | Task` (dates in `MM/DD/YYYY`) and sorted by **Due Date → Project → Task**.
+  - **Due date highlighting:** Red for due today or overdue (`dueDate <= today`); Yellow for due within 7 days (`today < dueDate <= today + 7 days`).
+  - **Interactions:** Click Category header to collapse/expand; double-click a task row to **Edit**; **Complete** and **Delete** (with confirmation prompt) buttons for the selected row.
+- **Dialogs:**
+  - **Task Dialog:** Title, Project dropdown, Category dropdown, Due Date (`MM/DD/YYYY` with quick **Today**, **+7 Days**, and **Clear** buttons)
+  - **Notes Dialog:** View short notes sorted by **Category → Project → Content** (with Project/Category filters), plus Add / Edit / Delete note (multi-line input with `X / 500` character counter)
+  - **Templates Dialog:** Add / Edit / Delete templates and their items, plus **Apply Template** (with an optional **Override Project** dropdown) to spawn all its tasks into the open list
+  - **Recurring Tasks Dialog:** Add / Edit / Delete recurring tasks (`Title`, `Project`, `Category`, `Start Date` in `MM/DD/YYYY` with **Today** button, `Frequency`)
+  - **Projects Dialog:** Add / Rename / Delete projects
+  - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, and set `Next Category` dropdown (cycle-checked)
+  - **Completed Log Dialog:** Year selector + read-only table (`Timestamp | Category | Project | Task`) + **Export / Download** button (`JFileChooser` to save CSV or JSON to a user-chosen path)
+  - **Settings Dialog:** Connect / Disconnect Google Drive, view sync status, and toggle **Light / Dark theme** (FlatLaf)
+
+### 6.2 Android App (`android-app`)
+- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`) and sorted task rows underneath, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories`, `Completed Log` with **Export/Download** via Android Storage Access Framework, `Drive Settings`).
+
+---
+
+## 7. Build & Tooling
+- **JDK:** OpenJDK 17 (or 21)
+- **Build:** Gradle Wrapper (`./gradlew`) multi-project build
+- **Libraries (`sync-core`):** Gson (pretty-printed JSON), OkHttp (direct Google Drive REST API v3 calls), JUnit 5 for unit tests
+- **Libraries (`desktop-app`):** Java Swing + FlatLaf
+- **Libraries (`android-app`):** Android Gradle Plugin (AGP), AndroidX (`AppCompat`, `RecyclerView`, `Material`), Min SDK 26 (Android 8.0+) / Target SDK 34 (Android 14)

@@ -1,44 +1,103 @@
 # Checklist — Requirements
 
-> Status: **Draft** — Fill in and finalize before starting implementation.
+> Status: **v1 Complete** — Ready for architecture & design (`DESIGN.md`).
 
 ## 1. Overview & Goals
-- **Purpose:** A cross-platform checklist application running on **Android** and **Linux/Desktop** (Java), with **Google Drive** synchronization.
+- **Purpose:** A cross-platform task/checklist application running on **Android** and **Desktop (Linux & Windows)** (Java), with **Google Drive** synchronization.
 - **Goals:**
-  - Single shared sync/data core in Java (`sync-core`).
+  - Single shared domain and sync core in Java (`sync-core`).
   - Offline-first usability on both Android and Desktop.
   - Reliable, transparent sync via Google Drive.
 - **Non-Goals (v1):**
-  - *(e.g., real-time multi-user collaboration, web app, iOS)*
+  - Multi-user real-time collaboration.
+  - Web or iOS clients.
 
-## 2. Checklist Model & Core Features
-- [ ] **Checklist types:** *(e.g., flat to-do lists, reusable checklists with reset/uncheck-all, nested sections/sub-items)*
-- [ ] **Item fields:** *(e.g., title, checked state, notes, sort order, timestamps, due date, tags)*
-- [ ] **List operations:** *(e.g., create, rename, reorder, duplicate, reset/uncheck all, archive, delete)*
+## 2. Domain Model & Core Features
+
+### 2.1 Projects
+- Tasks are organized under **Projects** (create, rename, delete; single-line names).
+- **Unique names:** Project names must be unique (case-insensitive; duplicate names are not allowed).
+- **Deletion rule:** A Project cannot be deleted if any open task, active recurring task, active template item, or active note is assigned to it.
+- **Default initial project:** `General` (seeded on first launch when no projects exist).
+
+### 2.2 Global Categories & Waterfall Links
+- **Categories** are **global** across all projects.
+- **Unique names:** Category names must be unique (case-insensitive; single-line; duplicate names are not allowed).
+- **Default initial categories:** `High Priority`, `Medium Priority`, and `Low Priority` (seeded on first launch when no categories exist).
+- Each Category has a numeric **sort/priority order** (`sortOrder`, lower number = higher priority) for ordering categories in the task list.
+- Each Category may optionally link to a **next Category** (`nextCategoryId`), forming a waterfall pipeline (e.g., `Design → Implement → Test`).
+- **Waterfall & sort-order enforcement:** Waterfall links must be acyclic and strictly follow `sortOrder` (`category.sortOrder < nextCategory.sortOrder`).
+- **Deletion rule:** A Category cannot be deleted if any open task, active recurring task, active template item, or active note is assigned to it.
+
+### 2.3 Tasks & Waterfall Completion
+- Every **Task** is associated with:
+  - A **Project**
+  - A **Category**
+  - A **Title** (single-line; duplicate task titles are allowed; tasks are identified by ID)
+  - An optional **Due Date** (date or none)
+- **Completing a task:**
+  - **Every** completion step is **recorded with a completion timestamp** (including task, project, and completed category) in a **yearly log** keyed by the current year (e.g. `2026`).
+  - If the task's current Category has a `nextCategory`, the task **moves to that next Category** (remaining in the open task list).
+  - If the task's current Category has **no** `nextCategory`, the task is **completely finished** and **removed from the open task list**.
+- **Undo completion:**
+  - The user can **undo** an accidental task completion within the current session (cleared on exit or after a successful sync), which restores the task to its previous Category (and back into the open task list if it had finished) and removes the corresponding entry from the yearly completed log.
+- **Editing & deleting a task:**
+  - Any task can be edited to change its **Project**, **Category** (allowing manual moves forward/backward or skipping), **Title**, and **Due Date**.
+  - **Deleting a task** removes it from the open task list **without** recording it in the yearly completed log (deleting is distinct from completing).
+
+### 2.4 Recurring Tasks
+- A **Recurring Task** template defines:
+  - **Title**
+  - **Project**
+  - **Category**
+  - **Start Date** (`LocalDate`)
+  - **Frequency:** `Daily`, `Weekly`, `Bi-weekly`, or `Monthly`
+- Users can create, edit, and delete Recurring Tasks.
+- **Triggering:** When a recurring task's scheduled date arrives (`nextRunDate <= today`, evaluated on app launch, after sync, and automatically at **local midnight** if the app stays running), it automatically creates a normal open **Task** (with **no due date**) in the open task list for **each** missed recurrence and advances `nextRunDate` past today according to its frequency.
+- Once created, the generated task behaves like any normal task (can be edited, deleted, or completed through the waterfall).
+
+### 2.5 Task Templates (Reusable Task Lists)
+- Users can create, edit, and delete **Task Templates** (uniquely named, e.g., `Package Arrived`).
+- Each template contains one or more **template items**, where each item specifies:
+  - **Title**
+  - **Project**
+  - **Category**
+  - Optional **Due Date offset** (e.g., none, or `N` days from when the template is applied)
+- **Applying a template:** Selecting a template and clicking **Apply** creates normal open **Tasks** in the open task list for every item in the template (repeatable as many times as needed), with an option to **override the Project** for all spawned tasks at apply-time.
+
+### 2.6 Notes Section (Short Notes)
+- Users can create, edit, and delete short **Notes**, each associated with a **Project**, a **Category**, and **Content** (multi-line allowed, **maximum 500 characters**, with a live character counter in the UI).
+- Notes are displayed sorted by **Category** (`sortOrder`, then name), then **Project**, then **Content** (with optional Project/Category filtering).
+
+### 2.7 Views & Sorting
+- **Open Task List:** Grouped by **Category** (each Category rendered as a **collapsible section** ordered by `sortOrder`, then name), with tasks inside each section sorted by **Due Date** (dated tasks chronologically, followed by tasks with no due date), then **Project**, then **Task title**. Users can filter the open task list by **Project** and/or **Category** (no text search in v1).
+- **Due date visual cues:**
+  - Highlight in **red** if due today or overdue (`dueDate <= today`).
+  - Highlight in **yellow** if due within 7 days (`today < dueDate <= today + 7 days`).
+- **Yearly Completed Log:** Viewable history of completed tasks grouped/stored by completion year, with an option to **download/export** a yearly log (e.g., CSV or JSON) to a user-chosen location on the device.
 
 ## 3. Google Drive Sync Requirements
-- [ ] **Storage location in Drive:** *(e.g., visible `/Checklist/` folder vs. hidden `appDataFolder`)*
-- [ ] **Sync triggers:** *(e.g., on app launch, manual sync button, periodic/on-change)*
-- [ ] **Offline behavior:** Queue local edits offline and sync when connectivity returns.
-- [ ] **Conflict resolution:** *(e.g., last-write-wins per checklist or per item, or keep conflict copy)*
+- **Optional / Manual setup:** Google Drive Sync is **set up manually** by the user (not required on first launch). If sync is not configured, initial and ongoing local-only usage is completely valid; existing local data syncs once Google Drive is connected later.
+- **Storage location in Drive:** A **visible** folder in Google Drive with a unique, dedicated name (e.g., `/GavelChecklistData/` — finalized in Design) so files are easy to locate and back up without colliding with existing folders.
+- **Permissions scope:** Restrict Google Drive access strictly to the folder and files created by the app (`drive.file` scope), with Desktop and Android OAuth clients sharing the same Google Cloud Project.
+- **Sync triggers:**
+  - Automatically on **app launch** (when sync is configured and Google Drive is reachable).
+  - On-demand via a **manual Sync button**.
+- **Offline behavior:** If Google Drive is unavailable or offline, all data is stored locally and the app remains fully usable; local changes sync on the next successful sync.
+- **Conflict resolution:** **Newer timestamp wins** (per entity: Task, Recurring Task, Template, Note, Project, Category; append/merge by ID for yearly completed logs).
 
 ## 4. Platform Requirements
 ### 4.1 Desktop App (`desktop-app`)
-- [ ] UI toolkit: *(JavaFX / Swing)*
-- [ ] Authentication: Google OAuth 2.0 desktop flow
-- [ ] Target OS: Linux *(Windows/macOS optional)*
+- **UI toolkit:** **Swing** (with optional FlatLaf look & feel)
+- **Authentication:** Google OAuth 2.0 desktop flow
+- **Target OS:** Linux and Windows
 
 ### 4.2 Android App (`android-app`)
-- [ ] Minimum / target Android API level: *(TBD)*
-- [ ] Authentication: Google Sign-In / Credential Manager
-- [ ] Offline local persistence (e.g., JSON files / SQLite)
+- **Minimum / target Android API level:** Defined in `DESIGN.md`
+- **Authentication:** Google Sign-In / Credential Manager
+- **Offline local persistence:** Local JSON/file storage matching `sync-core`
 
 ## 5. Non-Functional Requirements
 - **Data integrity:** Atomic local writes; no silent data loss on sync conflicts.
-- **Security:** OAuth tokens stored securely per platform; no hardcoded client secrets where avoidable.
-- **Testability:** Core sync and data logic covered by unit tests in `sync-core`.
-
-## 6. Open Questions
-1. What kind of checklists and item fields do you need in v1?
-2. Should synced data live in a visible Google Drive folder or hidden `appDataFolder`?
-3. Desktop UI preference: JavaFX or Swing?
+- **Security:** OAuth tokens stored securely per platform; credentials excluded from version control.
+- **Testability:** Core waterfall logic, data model, and sync engine covered by unit tests in `sync-core`.
