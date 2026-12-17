@@ -1,0 +1,12 @@
+# Checklist
+
+Cross-platform **Checklist** application (Android + Desktop) written in Java with Google Drive synchronization.
+
+## Project Structure
+
+- `docs/` — Requirements and architecture/design documentation
+  - `docs/REQUIREMENTS.md` — Functional and non-functional requirements
+  - `docs/DESIGN.md` — System architecture, data model, sync protocol, and UI design
+- `sync-core/` — Shared pure-Java library (data model, local storage, Google Drive API v3 sync engine)
+- `desktop-app/` — Desktop Java application (JavaFX or Swing)
+- `android-app/` — Android application (Java / Android SDK)
