@@ -8,18 +8,71 @@
 
 Multi-module Gradle Java project with strict separation between shared business/sync logic and platform UIs:
 
+### 1.1 Repository Layout
 ```text
 Checklist/
-├── docs/           # REQUIREMENTS.md, DESIGN.md, TODO.md
-├── sync-core/      # Pure Java 17: domain models, waterfall engine, JSON store, Drive sync
-├── desktop-app/    # Cross-platform Desktop UI (Linux & Windows, Swing + FlatLaf) + Desktop OAuth2
-└── android-app/    # Android UI (Java + Android SDK) + Google Sign-In
+├── .github/workflows/
+│   ├── ci.yml                  # Mirrors local ./ci.sh checks on every push to main
+│   └── release.yml             # Tag-triggered (v*) build for .deb, .exe, .jar, .apk
+├── docs/
+│   ├── REQUIREMENTS.md
+│   ├── DESIGN.md
+│   ├── TEST_PLAN.md            # Manual end-to-end acceptance checklist (live Drive OAuth & installers)
+│   └── TODO.md
+├── gradle/wrapper/             # Pinned Gradle Wrapper (gradle-wrapper.jar + properties)
+├── sync-core/
+│   ├── build.gradle
+│   └── src/
+│       ├── main/java/com/gavel/checklist/core/
+│       │   ├── model/          # Project, Category, Task, RecurringTask, TaskTemplate, Note, CompletedLogEntry
+│       │   ├── service/        # ChecklistService, WaterfallValidator, RecurrenceEngine, LogExporter
+│       │   ├── storage/        # JsonStore (atomic writes), LocalRepository, SeedData
+│       │   └── sync/           # DriveSyncEngine, DriveHttpClient (OkHttp), AuthTokenProvider
+│       └── test/java/com/gavel/checklist/core/   # Unit + integration tests (JUnit 5)
+├── desktop-app/
+│   ├── build.gradle            # Application + Shadow fat-JAR + jpackage config
+│   └── src/
+│       ├── main/java/com/gavel/checklist/desktop/
+│       │   ├── ui/             # MainFrame, CollapsibleCategoryPanel, Task/Note/Template/Recurring/Log/Settings dialogs
+│       │   ├── auth/           # DesktopOAuthTokenProvider (google-oauth-client-jetty)
+│       │   └── theme/          # ThemeManager (FlatLaf Light/Dark + ACCENT_HEX = "#4682B4")
+│       ├── main/resources/     # SteelBlue app icons (icon.png, icon.ico) & desktop resources
+│       └── test/java/com/gavel/checklist/desktop/
+├── android-app/
+│   ├── build.gradle            # AGP (minSdk 26, targetSdk 34), signing config, Android Lint
+│   └── src/
+│       ├── main/AndroidManifest.xml
+│       ├── main/java/com/gavel/checklist/android/
+│       │   ├── ui/             # MainActivity, RecyclerView adapters, dialogs/activities
+│       │   └── auth/           # AndroidOAuthTokenProvider (Google Sign-In / Credential Manager)
+│       ├── main/res/           # layouts, menus, values/colors.xml (accent #4682B4), themes.xml, mipmap-* launcher icons
+│       └── test/java/com/gavel/checklist/android/
+├── build.gradle                # Root Gradle config (Spotless, SpotBugs, shared Java 17 toolchain)
+├── settings.gradle             # Includes :sync-core, :desktop-app, :android-app
+├── gradle.properties           # JVM args, AndroidX flags, single-source appVersion & versionCode
+├── gradlew / gradlew.bat       # Gradle Wrapper scripts (Linux & Windows)
+├── ci.sh                       # Local CI/CD entry point (checks + dist/ packaging)
+├── .codespellrc                # Spellcheck config / ignore words
+├── .gitignore
+├── CHANGELOG.md                # Release notes for GitHub Releases
+├── LICENSE                     # MIT License
+├── README.md
+└── dist/                       # Gitignored local build artifacts (.jar, .deb/.exe, .apk)
 ```
 
-### Dependency Rules
+### 1.2 Dependency Rules
 - `desktop-app` → depends on `sync-core`
 - `android-app` → depends on `sync-core`
 - `sync-core` → **zero** Swing, JavaFX, or Android SDK dependencies (fully unit-testable on the JVM).
+
+### 1.3 External Toolset & Local Environment Locations (Outside Repo)
+- **OpenJDK 17 (or 21):** `/usr/lib/jvm/java-17-openjdk-amd64` (provides `java`, `javac`, `jar`, `jpackage`)
+- **Gradle:** Pinned via `./gradlew` (no global Gradle install strictly required once wrapper is generated)
+- **Android SDK (`ANDROID_HOME`):** `~/Android/Sdk` (`platform-tools/adb`, `emulator/emulator`, `platforms/android-34`, `build-tools/34.0.0`, `system-images/android-34/google_apis/x86_64` AVD for Android 14 emulator testing), referenced by gitignored `local.properties` (`sdk.dir=...`)
+- **Spellcheck (`codespell`):** `/usr/bin/codespell` (or `~/.local/bin/codespell`)
+- **Local Signing & OAuth Secrets (never committed):**
+  - Android persistent keystore: `~/.config/checklist-signing/release.jks` + `keystore.properties`
+  - Desktop OAuth client & refresh tokens: `<desktop-data-dir>/credentials.json` and `<desktop-data-dir>/tokens/`
 
 ---
 
@@ -238,6 +291,11 @@ public interface AuthTokenProvider {
 
 ## 6. UI Design (v1)
 
+### 6.0 Theme & Accent Color
+- **Default Accent Color:** `SteelBlue` (`#4682B4`), centralized in one place per platform for easy future changes:
+  - **`desktop-app`:** Single `ACCENT_HEX` constant in `ThemeManager` applied globally via FlatLaf (`@accentColor` extra defaults) across both Light and Dark modes.
+  - **`android-app`:** Single `<color name="accent">#4682B4</color>` entry in `res/values/colors.xml` referenced by `themes.xml`.
+
 ### 6.1 Desktop App (`desktop-app` — Swing + FlatLaf)
 - **Top Toolbar:**
   - `+ New Task` | `Undo` (reverts last completion) | `Notes` | `Templates` | `Recurring` | `Projects` | `Categories` | `Completed Log` | `Sync Now` + sync status label | `Settings`
@@ -254,18 +312,39 @@ public interface AuthTokenProvider {
   - **Templates Dialog:** Add / Edit / Delete templates and their items, plus **Apply Template** (with an optional **Override Project** dropdown) to spawn all its tasks into the open list
   - **Recurring Tasks Dialog:** Add / Edit / Delete recurring tasks (`Title`, `Project`, `Category`, `Start Date` in `MM/DD/YYYY` with **Today** button, `Frequency`)
   - **Projects Dialog:** Add / Rename / Delete projects
-  - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, and set `Next Category` dropdown (cycle-checked)
-  - **Completed Log Dialog:** Year selector + read-only table (`Timestamp | Category | Project | Task`) + **Export / Download** button (`JFileChooser` to save CSV or JSON to a user-chosen path)
+  - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, set `Next Category` dropdown (waterfall/sort-order validated), and view live **Waterfall Progression** chains (e.g., `Design → Implement → Test`)
+  - **Completed Log Dialog:** Year selector + **Project filter** (`All` or specific) + read-only table (`Timestamp | Category | Project | Task`) + **Export / Download** button (`JFileChooser` to save CSV or JSON to a user-chosen path)
   - **Settings Dialog:** Connect / Disconnect Google Drive, view sync status, and toggle **Light / Dark theme** (FlatLaf)
 
 ### 6.2 Android App (`android-app`)
-- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`) and sorted task rows underneath, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories`, `Completed Log` with **Export/Download** via Android Storage Access Framework, `Drive Settings`).
+- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`) and sorted task rows underneath, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories` with **Waterfall Progression** view, `Completed Log` with year selector, Project filter, and **Export/Download** via Android Storage Access Framework, `Drive Settings`).
 
 ---
 
-## 7. Build & Tooling
+## 7. Build, Tooling & CI/CD
+
+### 7.1 Build & Libraries
 - **JDK:** OpenJDK 17 (or 21)
 - **Build:** Gradle Wrapper (`./gradlew`) multi-project build
-- **Libraries (`sync-core`):** Gson (pretty-printed JSON), OkHttp (direct Google Drive REST API v3 calls), JUnit 5 for unit tests
-- **Libraries (`desktop-app`):** Java Swing + FlatLaf
-- **Libraries (`android-app`):** Android Gradle Plugin (AGP), AndroidX (`AppCompat`, `RecyclerView`, `Material`), Min SDK 26 (Android 8.0+) / Target SDK 34 (Android 14)
+- **Libraries (`sync-core`):** Gson (pretty-printed JSON), OkHttp (direct Google Drive REST API v3 calls), JUnit 5 for unit & integration tests
+- **Libraries (`desktop-app`):** Java Swing + FlatLaf (supports `--smoke-test` headless verification flag against a temp directory)
+- **Libraries (`android-app`):** Android Gradle Plugin (AGP), AndroidX (`AppCompat`, `RecyclerView`, `Material`), Robolectric (JVM UI/system tests), Min SDK 26 (Android 8.0+) / Target SDK 34 (Android 14)
+
+### 7.2 Local CI/CD (`./ci.sh` / `./gradlew check`)
+- **Verification on every run:**
+  - **Spotless** (`spotlessCheck`, Google Java Format)
+  - **SpotBugs** (Java static bug analysis)
+  - **Android Lint** (`:android-app:lint`)
+  - **`codespell`** (spellcheck across code and `docs/`, configured via `.codespellrc`)
+  - **JUnit 5** unit, integration, and system tests across `sync-core`, `desktop-app`, and `android-app`:
+    - Two-device end-to-end sync simulation (`OkHttp MockWebServer` + two local repositories)
+    - **Robolectric** Android UI/system tests on the JVM (plus optional Espresso/ADB on the Android 14 emulator)
+    - Desktop fat-JAR launch smoke test (`java -jar dist/checklist-desktop.jar --smoke-test`)
+- **Local artifact packaging (`dist/`, gitignored):**
+  - **Desktop:** Runnable fat-JAR via **Gradle Shadow Plugin** (`dist/checklist-desktop.jar`) and native **`jpackage`** package (Ubuntu `.deb` when built on Linux; Windows `.exe` when built on Windows).
+  - **Android:** Signed release APK via **AGP** (`dist/checklist-android.apk`) using a persistent local keystore (`~/.config/checklist-signing/release.jks`), deployable to the Android 14 emulator via `adb install -r dist/checklist-android.apk`.
+
+### 7.3 GitHub Actions CI/CD
+- **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `spotbugs`, `:android-app:lint`, `codespell`, `./gradlew check`, Robolectric, and Desktop `--smoke-test`).
+- **Manual Acceptance (`docs/TEST_PLAN.md`):** Checklist for live Google Drive OAuth login, cross-device `/GavelChecklistData/` sync, and `jpackage` `.deb`/`.exe` installation before cutting releases.
+- **Release Workflow (`.github/workflows/release.yml`):** Triggered on milestone version tags (`v*`, e.g. `v1.0.0`); runs on `ubuntu-latest` and `windows-latest` to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, `checklist-desktop.jar`, and **Android `.apk`** to the GitHub Release.

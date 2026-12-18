@@ -3,7 +3,8 @@
 Local task list and backlog for the Checklist project.
 
 ## Next Up
-- [ ] Install OpenJDK + Gradle + Android SDK on this machine
+- [ ] Install OpenJDK + Gradle + Android SDK + Android 14 (`android-34` Google APIs) emulator AVD (`checklist_api34`) on this machine
+- [ ] Generate local persistent Android signing keystore (`~/.config/checklist-signing/release.jks` + `keystore.properties`)
 
 ## Requirements & Design
 - [x] Define v1 checklist and item fields
@@ -12,20 +13,28 @@ Local task list and backlog for the Checklist project.
 
 ## `sync-core`
 - [ ] Initialize Gradle multi-module build (`settings.gradle`, `build.gradle`)
-- [ ] Implement domain models (`Checklist`, `ChecklistItem`)
-- [ ] Implement local JSON storage repository
-- [ ] Implement Google Drive API v3 sync engine + `AuthTokenProvider` interface
-- [ ] Add unit tests for models, storage, and sync/conflict logic
+- [ ] Add system-level tests (two-device sync simulation, Desktop `--smoke-test`, Android Robolectric UI tests, and `docs/TEST_PLAN.md`)
+- [ ] Set up local CI/CD (`./ci.sh`, Spotless, SpotBugs, Android Lint, `codespell`, Shadow fat-JAR, `jpackage`, signed release APK with persistent keystore, and `dist/` artifact packaging)
+- [ ] Add GitHub Actions CI workflow (`.github/workflows/ci.yml` mirroring local verification on `push` to `main`) and tag-triggered release workflow (`.github/workflows/release.yml` for Ubuntu `.deb`, Windows `.exe`, fat-JAR, and Android `.apk`)
+- [ ] Implement domain models (`Project`, `Category`, `Task`, `CompletedLogEntry`, `RecurringTask`, `TaskTemplate`, `TemplateItem`, `Note`)
+- [ ] Implement services (`ChecklistService`, `WaterfallValidator`, `RecurrenceEngine`, `LogExporter`)
+- [ ] Implement local JSON storage repository (`JsonStore` atomic writes, deterministic `SeedData`)
+- [ ] Implement Google Drive API v3 sync engine (`DriveSyncEngine`, `DriveHttpClient`, `AuthTokenProvider`)
+- [ ] Add unit tests for models, waterfall/sort-order, recurrence, templates, notes, storage, and sync/conflict logic
 
 ## `desktop-app`
-- [ ] Set up desktop OAuth 2.0 flow
-- [ ] Build checklist list/detail UI
-- [ ] Wire manual & startup sync
+- [ ] Set up `ThemeManager` (FlatLaf Light/Dark + `SteelBlue` `#4682B4` accent) and `SteelBlue` app icons (`icon.png`, `icon.ico`)
+- [ ] Build `MainFrame` (toolbar, Project/Category filters, collapsible Category sections, `Due Date | Project | Task` with red/yellow cues)
+- [ ] Build dialogs (Task, Notes with `X / 500` counter, Templates + Apply/Override, Recurring, Projects, Categories + Waterfall Progression, Completed Log + Year/Project filter + Export, Settings)
+- [ ] Wire midnight recurrence/date re-evaluation, `--smoke-test` flag, and Desktop OAuth 2.0 flow
 
 ## `android-app`
-- [ ] Set up Android module and Google Sign-In / Credential Manager
-- [ ] Build checklist list/detail UI
-- [ ] Wire offline storage and background/manual sync
+- [ ] Set up Android module (`minSdk 26`, `targetSdk 34`), `SteelBlue` theme/colors, adaptive launcher icon, and persistent release keystore
+- [ ] Build `MainActivity` (Project/Category filters, collapsible Category `RecyclerView`, Undo/Sync, `Notes`, `Templates`, `Recurring`, `Projects`, `Categories` + Waterfall Progression, `Completed Log` + Export)
+- [ ] Wire Google Sign-In / Credential Manager (`drive.file`), offline storage, Robolectric UI/system tests, and Android 14 emulator testing
+
+## Release & Polish
+- [ ] Add `CHANGELOG.md` and single-source versioning (`appVersion` / `versionCode` in `gradle.properties`)
 
 ## Ideas / Future
 - [ ] *(Add new ideas or changes here)*

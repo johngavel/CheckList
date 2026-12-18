@@ -4,6 +4,7 @@
 
 ## 1. Overview & Goals
 - **Purpose:** A cross-platform task/checklist application running on **Android** and **Desktop (Linux & Windows)** (Java), with **Google Drive** synchronization.
+- **Main Repository:** GitHub — [https://github.com/johngavel/Checklist](https://github.com/johngavel/Checklist) (`git@github.com:johngavel/Checklist.git`).
 - **Goals:**
   - Single shared domain and sync core in Java (`sync-core`).
   - Offline-first usability on both Android and Desktop.
@@ -27,6 +28,7 @@
 - Each Category has a numeric **sort/priority order** (`sortOrder`, lower number = higher priority) for ordering categories in the task list.
 - Each Category may optionally link to a **next Category** (`nextCategoryId`), forming a waterfall pipeline (e.g., `Design → Implement → Test`).
 - **Waterfall & sort-order enforcement:** Waterfall links must be acyclic and strictly follow `sortOrder` (`category.sortOrder < nextCategory.sortOrder`).
+- **Waterfall progression view:** Users can view the full category waterfall progression (showing linked chains such as `Design → Implement → Test` as well as standalone categories).
 - **Deletion rule:** A Category cannot be deleted if any open task, active recurring task, active template item, or active note is assigned to it.
 
 ### 2.3 Tasks & Waterfall Completion
@@ -74,7 +76,7 @@
 - **Due date visual cues:**
   - Highlight in **red** if due today or overdue (`dueDate <= today`).
   - Highlight in **yellow** if due within 7 days (`today < dueDate <= today + 7 days`).
-- **Yearly Completed Log:** Viewable history of completed tasks grouped/stored by completion year, with an option to **download/export** a yearly log (e.g., CSV or JSON) to a user-chosen location on the device.
+- **Yearly Completed Log:** Viewable history of completed tasks grouped/stored by completion year, with a **year selector** and **Project filter** (`All` or specific Project), plus an option to **download/export** the log (e.g., CSV or JSON) to a user-chosen location on the device.
 
 ## 3. Google Drive Sync Requirements
 - **Optional / Manual setup:** Google Drive Sync is **set up manually** by the user (not required on first launch). If sync is not configured, initial and ongoing local-only usage is completely valid; existing local data syncs once Google Drive is connected later.
@@ -87,6 +89,8 @@
 - **Conflict resolution:** **Newer timestamp wins** (per entity: Task, Recurring Task, Template, Note, Project, Category; append/merge by ID for yearly completed logs).
 
 ## 4. Platform Requirements
+- **Accent color & theming:** Default UI accent color is **`SteelBlue` (`#4682B4`)**, centralized in a single theme configuration per platform so it can be changed easily in the future.
+
 ### 4.1 Desktop App (`desktop-app`)
 - **UI toolkit:** **Swing** (with optional FlatLaf look & feel)
 - **Authentication:** Google OAuth 2.0 desktop flow
@@ -100,4 +104,19 @@
 ## 5. Non-Functional Requirements
 - **Data integrity:** Atomic local writes; no silent data loss on sync conflicts.
 - **Security:** OAuth tokens stored securely per platform; credentials excluded from version control.
-- **Testability:** Core waterfall logic, data model, and sync engine covered by unit tests in `sync-core`.
+- **Testability:** Core waterfall logic, data model, sync engine, two-device sync simulation, Desktop launch smoke test, Android Robolectric UI tests, and a manual end-to-end acceptance checklist (`docs/TEST_PLAN.md`).
+
+## 6. CI/CD Requirements
+
+### 6.1 Local CI/CD
+- **Entry point:** Single local command/script (e.g., `./ci.sh` / `./gradlew check`) that runs all verification and packaging steps locally.
+- **Verification on every run:**
+  - Compile and run all unit, integration, and system tests (including two-device sync simulation in `sync-core`, Desktop fat-JAR `--smoke-test`, and Android Robolectric UI tests).
+  - Run automated code formatting, static bug analysis, Android lint, and spellcheck.
+- **Local artifact packaging:** Automatically package distributable build artifacts into a gitignored output directory (`dist/`):
+  - **Desktop:** Native `jpackage` package (Ubuntu `.deb` on Linux; Windows `.exe` on Windows) plus runnable fat-JAR (`checklist-desktop.jar`).
+  - **Android:** Signed release APK (`checklist-android.apk`) using a persistent personal keystore (kept outside Git) for in-place updates and stable OAuth SHA-1.
+
+### 6.2 GitHub Actions CI/CD
+- **Continuous Integration (`.github/workflows/ci.yml`):** Mirrors the local verification checks (unit/integration tests, formatting, static bug analysis, Android lint, and spellcheck) automatically on every `push` to `main`.
+- **Release Packaging (`.github/workflows/release.yml`):** Triggered on milestone version tags (e.g., `v1.0.0`) to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, runnable fat-JAR, and **Android `.apk`** to a GitHub Release.

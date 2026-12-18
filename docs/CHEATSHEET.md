@@ -1,0 +1,134 @@
+# Checklist — Project & GitHub Cheat Sheet
+
+Quick reference for building, testing, signing, and releasing **Checklist**.
+
+---
+
+## 1. Repository & Key Locations
+- **GitHub Repo:** `https://github.com/johngavel/Checklist` (`git@github.com:johngavel/Checklist.git`)
+- **Local Repo:** `/home/user/Checklist`
+- **Desktop Data Dir:**
+  - Linux: `~/.local/share/gavel-checklist/`
+  - Windows: `%LOCALAPPDATA%\GavelChecklist\`
+- **Android Keystore (outside repo):** `~/.config/checklist-signing/release.jks`
+- **Android SDK (`ANDROID_HOME`):** `~/Android/Sdk`
+- **Google Drive Sync Folder:** `/GavelChecklistData/`
+
+---
+
+## 2. Key Project Files
+| File / Path | Purpose |
+| :--- | :--- |
+| `ci.sh` | Local CI/CD script (checks + builds `dist/` artifacts) |
+| `build.gradle`, `settings.gradle` | Multi-module Gradle build (`:sync-core`, `:desktop-app`, `:android-app`) |
+| `gradle.properties` | Single source for `appVersion` & `versionCode` |
+| `local.properties` | *(Gitignored)* `sdk.dir=/home/user/Android/Sdk` |
+| `keystore.properties` | *(Gitignored)* Keystore path & passwords for release APK signing |
+| `.codespellrc` | Spellcheck configuration & ignore list |
+| `.github/workflows/ci.yml` | Runs verification checks on every `push` to `main` |
+| `.github/workflows/release.yml` | Runs on `v*` tags to build `.deb`, `.exe`, `.jar`, `.apk` & publish GitHub Release |
+| `CHANGELOG.md` | Release notes for tagged versions |
+| `dist/` | *(Gitignored)* Packaged local outputs (`checklist-desktop.jar`, `.deb`, `checklist-android.apk`) |
+| `docs/REQUIREMENTS.md` | Functional & non-functional requirements |
+| `docs/DESIGN.md` | Architecture, data model, sync protocol, UI & CI/CD design |
+| `docs/TEST_PLAN.md` | Manual acceptance checklist (live Google Drive OAuth & installers) |
+| `docs/TODO.md` | Local task list & backlog |
+
+---
+
+## 3. Daily Git Commands (Single-Branch `main` Workflow)
+```bash
+cd /home/user/Checklist
+
+# Check status & diff
+git status
+git diff
+
+# Stage & commit
+git add .
+git commit -m "Describe your change"
+
+# Push to GitHub (triggers .github/workflows/ci.yml)
+git push origin main
+```
+
+---
+
+## 4. Local Build, Format & Test Commands
+```bash
+# Run full local CI/CD (checks + build dist/ artifacts)
+./ci.sh
+
+# Auto-format all Java files (Spotless)
+./gradlew spotlessApply
+
+# Run verification checks only (Spotless, SpotBugs, Android Lint, all tests)
+./gradlew check
+
+# Run spellcheck manually
+codespell
+
+# Run Desktop app from fat-JAR
+java -jar dist/checklist-desktop.jar
+
+# Run Desktop headless smoke test
+java -jar dist/checklist-desktop.jar --smoke-test
+
+# Start the Android 14 emulator (if not already running)
+~/Android/Sdk/emulator/emulator -avd checklist_api34 &
+
+# Install signed Android APK onto the running Android 14 emulator
+adb install -r dist/checklist-android.apk
+```
+
+---
+
+## 5. Cutting an Official GitHub Release
+Releases are triggered by **version tags** (`v*`), not by normal pushes to `main`:
+1. Run `./ci.sh` locally and verify `docs/TEST_PLAN.md`.
+2. Bump `appVersion` / `versionCode` in `gradle.properties` and update `CHANGELOG.md`.
+3. Commit and push to `main`:
+   ```bash
+   git add gradle.properties CHANGELOG.md
+   git commit -m "Release v1.0.0"
+   git push origin main
+   ```
+4. Create and push the version tag (triggers `.github/workflows/release.yml`):
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+   GitHub Actions will build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, `checklist-desktop.jar`, and **Android `.apk`** to the GitHub Release.
+
+---
+
+## 6. One-Time Local Setup (When Starting Implementation)
+### Create Persistent Android Keystore
+```bash
+mkdir -p ~/.config/checklist-signing
+keytool -genkeypair -v \
+  -keystore ~/.config/checklist-signing/release.jks \
+  -alias checklist \
+  -keyalg RSA -keysize 2048 -validity 10000
+```
+*(Keep a backup of `release.jks` and its password in a safe place—your Android OAuth SHA-1 fingerprint and in-place APK updates depend on it.)*
+
+### `local.properties` (repo root, gitignored)
+```properties
+sdk.dir=/home/user/Android/Sdk
+```
+
+### `keystore.properties` (repo root, gitignored)
+```properties
+storeFile=/home/user/.config/checklist-signing/release.jks
+storePassword=YOUR_STORE_PASSWORD
+keyAlias=checklist
+keyPassword=YOUR_KEY_PASSWORD
+```
+
+### GitHub Actions Secrets (Optional, for signed APKs in GitHub Releases)
+In **GitHub Repo → Settings → Secrets and variables → Actions**, add:
+- `ANDROID_KEYSTORE_BASE64`: output of `base64 -w 0 ~/.config/checklist-signing/release.jks`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS` (`checklist`)
+- `ANDROID_KEY_PASSWORD`

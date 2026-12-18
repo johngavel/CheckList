@@ -2,6 +2,7 @@
 .gradle/
 build/
 **/build/
+dist/
 !gradle/wrapper/gradle-wrapper.jar
 
 # IDEs
@@ -26,3 +27,6 @@ local.properties
 credentials.json
 client_secret*.json
 tokens/
+*.jks
+*.keystore
+keystore.properties
