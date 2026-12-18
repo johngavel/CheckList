@@ -51,6 +51,7 @@ Checklist/
 ├── settings.gradle             # Includes :sync-core, :desktop-app, :android-app
 ├── gradle.properties           # JVM args, AndroidX flags, single-source appVersion & versionCode
 ├── gradlew / gradlew.bat       # Gradle Wrapper scripts (Linux & Windows)
+├── build-number.properties     # Gitignored local auto-incrementing buildNumber counter
 ├── ci.sh                       # Local CI/CD entry point (checks + dist/ packaging)
 ├── .codespellrc                # Spellcheck config / ignore words
 ├── .gitignore
@@ -220,19 +221,21 @@ When the user completes a task `T` currently in category `C`:
 
 ## 4. Local Storage Layout
 
-Data is stored as UTF-8 JSON files using **atomic writes** (write to `*.tmp` then atomic move/replace):
+Data is stored as UTF-8 JSON files wrapped with a `schemaVersion` (`{ "schemaVersion": 1, "items": [...] }`) for future-proof migrations, using **atomic writes** (preserve a `.bak` copy of the prior file, write to `*.tmp`, then atomic move/replace):
 
 ```text
 <app-data-dir>/
-├── projects.json
-├── categories.json
-├── tasks.json
-├── recurring-tasks.json
-├── templates.json
-├── notes.json
-├── completed-2026.json     # One log file per year
+├── projects.json           (+ .bak)
+├── categories.json         (+ .bak)
+├── tasks.json              (+ .bak)
+├── recurring-tasks.json    (+ .bak)
+├── templates.json          (+ .bak)
+├── notes.json              (+ .bak)
+├── completed-2026.json     # One log file per year (+ .bak)
 ├── sync-state.json         # Sync enabled flag, Drive folder ID, last sync time
-└── desktop-settings.json   # Desktop-only UI preferences (theme, window size; not synced)
+├── desktop-settings.json   # Desktop-only UI preferences (theme, window size; not synced)
+├── logs/checklist.log      # Rotating diagnostic log (never logs OAuth tokens/secrets)
+└── .lock                   # Desktop single-instance file lock
 ```
 
 - **Desktop (`desktop-app`):**
@@ -273,8 +276,10 @@ Sync runs **on app launch** (if `syncEnabled` and network/Drive is reachable) an
 2. **Yearly log files (`completed-<YYYY>.json`):**
    - For each year present locally or remotely, merge entries by `CompletedLogEntry.id` (set union), sorted by `completedAt`.
    - Save locally if remote had new entries; upload to Drive if local had new entries.
-3. **Failure handling:**
-   - If Drive is unreachable or auth fails, keep all local data intact, record the error status for the UI indicator, and retry on the next sync trigger.
+3. **Failure handling & non-blocking execution:**
+   - Sync runs on a background thread (`SwingWorker` on Desktop, `ExecutorService` on Android) so the UI stays responsive, disabling `Sync Now` while in flight.
+   - If Drive is unreachable or auth fails, keep all local data intact, log the diagnostic error (never tokens), record the status for the UI indicator, and retry on the next sync trigger.
+   - If a remote file has a higher `schemaVersion` than the running app supports, abort syncing that file safely and notify the user to update.
 
 ### 5.4 Authentication Abstraction
 `sync-core` defines:
@@ -298,7 +303,7 @@ public interface AuthTokenProvider {
 
 ### 6.1 Desktop App (`desktop-app` — Swing + FlatLaf)
 - **Top Toolbar:**
-  - `+ New Task` | `Undo` (reverts last completion) | `Notes` | `Templates` | `Recurring` | `Projects` | `Categories` | `Completed Log` | `Sync Now` + sync status label | `Settings`
+  - `+ New Task` | `Undo` (reverts last completion) | `Notes` | `Templates` | `Recurring` | `Projects` | `Categories` | `Completed Log` | `Sync Now` + sync status label | `Settings` | `About`
 - **Filter Bar:**
   - Filter by **Project** (`All` or specific) and **Category** (`All` or specific)
 - **Main Panel:**
@@ -306,6 +311,7 @@ public interface AuthTokenProvider {
   - Inside each Category section, tasks are displayed as `Due Date | Project | Task` (dates in `MM/DD/YYYY`) and sorted by **Due Date → Project → Task**.
   - **Due date highlighting:** Red for due today or overdue (`dueDate <= today`); Yellow for due within 7 days (`today < dueDate <= today + 7 days`).
   - **Interactions:** Click Category header to collapse/expand; double-click a task row to **Edit**; **Complete** and **Delete** (with confirmation prompt) buttons for the selected row.
+  - **Keyboard shortcuts:** `Ctrl+N` (New Task), `Ctrl+Z` (Undo), `F5` (Sync Now), `Enter` (Edit selected / Save dialog), `Esc` (Close dialog), `Delete` (Delete selected task with confirmation).
 - **Dialogs:**
   - **Task Dialog:** Title, Project dropdown, Category dropdown, Due Date (`MM/DD/YYYY` with quick **Today**, **+7 Days**, and **Clear** buttons)
   - **Notes Dialog:** View short notes sorted by **Category → Project → Content** (with Project/Category filters), plus Add / Edit / Delete note (multi-line input with `X / 500` character counter)
@@ -315,9 +321,10 @@ public interface AuthTokenProvider {
   - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, set `Next Category` dropdown (waterfall/sort-order validated), and view live **Waterfall Progression** chains (e.g., `Design → Implement → Test`)
   - **Completed Log Dialog:** Year selector + **Project filter** (`All` or specific) + read-only table (`Timestamp | Category | Project | Task`) + **Export / Download** button (`JFileChooser` to save CSV or JSON to a user-chosen path)
   - **Settings Dialog:** Connect / Disconnect Google Drive, view sync status, and toggle **Light / Dark theme** (FlatLaf)
+  - **Help / About Dialog:** Displays app name, `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **Open Source Licenses** (`Gson`, `OkHttp`, `FlatLaf`), **Quick Help** (waterfall behavior, due-date color cues, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)
 
 ### 6.2 Android App (`android-app`)
-- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`) and sorted task rows underneath, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories` with **Waterfall Progression** view, `Completed Log` with year selector, Project filter, and **Export/Download** via Android Storage Access Framework, `Drive Settings`).
+- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`) and sorted task rows underneath, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories` with **Waterfall Progression** view, `Completed Log` with year selector, Project filter, and **Export/Download** via Android Storage Access Framework, `Drive Settings`, `Help / About` with version, MIT License, Open Source Licenses, and Quick Help).
 
 ---
 
@@ -340,11 +347,12 @@ public interface AuthTokenProvider {
     - Two-device end-to-end sync simulation (`OkHttp MockWebServer` + two local repositories)
     - **Robolectric** Android UI/system tests on the JVM (plus optional Espresso/ADB on the Android 14 emulator)
     - Desktop fat-JAR launch smoke test (`java -jar dist/checklist-desktop.jar --smoke-test`)
+- **Local build numbering (`build-number.properties`, gitignored):** `./ci.sh` (or Gradle build task) auto-increments `buildNumber` on every local build, producing `appVersion+<buildNumber>` (displayed in Desktop/Android Settings) without dirtying Git.
 - **Local artifact packaging (`dist/`, gitignored):**
   - **Desktop:** Runnable fat-JAR via **Gradle Shadow Plugin** (`dist/checklist-desktop.jar`) and native **`jpackage`** package (Ubuntu `.deb` when built on Linux; Windows `.exe` when built on Windows).
   - **Android:** Signed release APK via **AGP** (`dist/checklist-android.apk`) using a persistent local keystore (`~/.config/checklist-signing/release.jks`), deployable to the Android 14 emulator via `adb install -r dist/checklist-android.apk`.
 
 ### 7.3 GitHub Actions CI/CD
-- **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `spotbugs`, `:android-app:lint`, `codespell`, `./gradlew check`, Robolectric, and Desktop `--smoke-test`).
+- **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `spotbugs`, `:android-app:lint`, `codespell`, `./gradlew check`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.
 - **Manual Acceptance (`docs/TEST_PLAN.md`):** Checklist for live Google Drive OAuth login, cross-device `/GavelChecklistData/` sync, and `jpackage` `.deb`/`.exe` installation before cutting releases.
-- **Release Workflow (`.github/workflows/release.yml`):** Triggered on milestone version tags (`v*`, e.g. `v1.0.0`); runs on `ubuntu-latest` and `windows-latest` to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, `checklist-desktop.jar`, and **Android `.apk`** to the GitHub Release.
+- **Release Workflow (`.github/workflows/release.yml`):** Triggered on milestone version tags (`v*`, e.g. `v1.0.0`); runs on `ubuntu-latest` and `windows-latest` to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, `checklist-desktop.jar`, and **Android `.apk`** (stamped with tag version + `GITHUB_RUN_NUMBER`) to the GitHub Release.

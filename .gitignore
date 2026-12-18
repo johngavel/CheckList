@@ -13,8 +13,9 @@ dist/
 .classpath
 .settings/
 
-# Android
+# Local build / environment
 local.properties
+build-number.properties
 *.apk
 *.aab
 *.ap_

@@ -18,23 +18,23 @@ Local task list and backlog for the Checklist project.
 - [ ] Add GitHub Actions CI workflow (`.github/workflows/ci.yml` mirroring local verification on `push` to `main`) and tag-triggered release workflow (`.github/workflows/release.yml` for Ubuntu `.deb`, Windows `.exe`, fat-JAR, and Android `.apk`)
 - [ ] Implement domain models (`Project`, `Category`, `Task`, `CompletedLogEntry`, `RecurringTask`, `TaskTemplate`, `TemplateItem`, `Note`)
 - [ ] Implement services (`ChecklistService`, `WaterfallValidator`, `RecurrenceEngine`, `LogExporter`)
-- [ ] Implement local JSON storage repository (`JsonStore` atomic writes, deterministic `SeedData`)
+- [ ] Implement local JSON storage repository (`JsonStore` atomic writes + `.bak` recovery, `schemaVersion: 1` wrapper, deterministic `SeedData`)
 - [ ] Implement Google Drive API v3 sync engine (`DriveSyncEngine`, `DriveHttpClient`, `AuthTokenProvider`)
 - [ ] Add unit tests for models, waterfall/sort-order, recurrence, templates, notes, storage, and sync/conflict logic
 
 ## `desktop-app`
 - [ ] Set up `ThemeManager` (FlatLaf Light/Dark + `SteelBlue` `#4682B4` accent) and `SteelBlue` app icons (`icon.png`, `icon.ico`)
 - [ ] Build `MainFrame` (toolbar, Project/Category filters, collapsible Category sections, `Due Date | Project | Task` with red/yellow cues)
-- [ ] Build dialogs (Task, Notes with `X / 500` counter, Templates + Apply/Override, Recurring, Projects, Categories + Waterfall Progression, Completed Log + Year/Project filter + Export, Settings)
-- [ ] Wire midnight recurrence/date re-evaluation, `--smoke-test` flag, and Desktop OAuth 2.0 flow
+- [ ] Build dialogs (Task, Notes with `X / 500` counter, Templates + Apply/Override, Recurring, Projects, Categories + Waterfall Progression, Completed Log + Year/Project filter + Export, Settings, Help / About with open-source licenses & quick help)
+- [ ] Wire midnight recurrence/date re-evaluation, single-instance `.lock`, rotating diagnostic logging, keyboard shortcuts, `--smoke-test` flag, `SwingWorker` background sync, and Desktop OAuth 2.0 flow
 
 ## `android-app`
 - [ ] Set up Android module (`minSdk 26`, `targetSdk 34`), `SteelBlue` theme/colors, adaptive launcher icon, and persistent release keystore
-- [ ] Build `MainActivity` (Project/Category filters, collapsible Category `RecyclerView`, Undo/Sync, `Notes`, `Templates`, `Recurring`, `Projects`, `Categories` + Waterfall Progression, `Completed Log` + Export)
+- [ ] Build `MainActivity` (Project/Category filters, collapsible Category `RecyclerView`, Undo/Sync, `Notes`, `Templates`, `Recurring`, `Projects`, `Categories` + Waterfall Progression, `Completed Log` + Export, `Help / About`)
 - [ ] Wire Google Sign-In / Credential Manager (`drive.file`), offline storage, Robolectric UI/system tests, and Android 14 emulator testing
 
 ## Release & Polish
-- [ ] Add `CHANGELOG.md` and single-source versioning (`appVersion` / `versionCode` in `gradle.properties`)
+- [ ] Add `CHANGELOG.md`, single-source versioning (`appVersion` / `versionCode` in `gradle.properties`), and auto-incrementing build numbers (`build-number.properties` locally, `GITHUB_RUN_NUMBER` in GitHub Actions)
 
 ## Ideas / Future
 - [ ] *(Add new ideas or changes here)*

@@ -22,12 +22,14 @@ Quick reference for building, testing, signing, and releasing **Checklist**.
 | `ci.sh` | Local CI/CD script (checks + builds `dist/` artifacts) |
 | `build.gradle`, `settings.gradle` | Multi-module Gradle build (`:sync-core`, `:desktop-app`, `:android-app`) |
 | `gradle.properties` | Single source for `appVersion` & `versionCode` |
+| `build-number.properties` | *(Gitignored)* Auto-incremented local `buildNumber` (`appVersion+<buildNumber>`) |
 | `local.properties` | *(Gitignored)* `sdk.dir=/home/user/Android/Sdk` |
 | `keystore.properties` | *(Gitignored)* Keystore path & passwords for release APK signing |
 | `.codespellrc` | Spellcheck configuration & ignore list |
 | `.github/workflows/ci.yml` | Runs verification checks on every `push` to `main` |
 | `.github/workflows/release.yml` | Runs on `v*` tags to build `.deb`, `.exe`, `.jar`, `.apk` & publish GitHub Release |
 | `CHANGELOG.md` | Release notes for tagged versions |
+| `LICENSE` | MIT License |
 | `dist/` | *(Gitignored)* Packaged local outputs (`checklist-desktop.jar`, `.deb`, `checklist-android.apk`) |
 | `docs/REQUIREMENTS.md` | Functional & non-functional requirements |
 | `docs/DESIGN.md` | Architecture, data model, sync protocol, UI & CI/CD design |

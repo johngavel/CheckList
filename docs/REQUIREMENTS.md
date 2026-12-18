@@ -77,6 +77,7 @@
   - Highlight in **red** if due today or overdue (`dueDate <= today`).
   - Highlight in **yellow** if due within 7 days (`today < dueDate <= today + 7 days`).
 - **Yearly Completed Log:** Viewable history of completed tasks grouped/stored by completion year, with a **year selector** and **Project filter** (`All` or specific Project), plus an option to **download/export** the log (e.g., CSV or JSON) to a user-chosen location on the device.
+- **Help / About:** Accessible view displaying app name, version + build number (`v<version>+<buildNumber>`), copyright & MIT license, GitHub repository link, third-party open-source license notices, and a quick-help summary (waterfall completion, due-date colors, and keyboard shortcuts).
 
 ## 3. Google Drive Sync Requirements
 - **Optional / Manual setup:** Google Drive Sync is **set up manually** by the user (not required on first launch). If sync is not configured, initial and ongoing local-only usage is completely valid; existing local data syncs once Google Drive is connected later.
@@ -102,7 +103,9 @@
 - **Offline local persistence:** Local JSON/file storage matching `sync-core`
 
 ## 5. Non-Functional Requirements
-- **Data integrity:** Atomic local writes; no silent data loss on sync conflicts.
+- **Usability:** Ease of use and an intuitive, uncluttered interface—clear labels, minimal clicks for common actions (add, complete, undo), helpful validation messages, and keyboard-friendly dialogs/shortcuts on Desktop.
+- **Data integrity:** Atomic local writes with `.bak` recovery copies, `schemaVersion` versioning on JSON data files, single-instance file locking on Desktop, and no silent data loss on sync conflicts.
+- **Responsiveness & diagnostics:** Background/non-blocking Google Drive sync and rotating diagnostic logs (excluding OAuth tokens/secrets).
 - **Security:** OAuth tokens stored securely per platform; credentials excluded from version control.
 - **Testability:** Core waterfall logic, data model, sync engine, two-device sync simulation, Desktop launch smoke test, Android Robolectric UI tests, and a manual end-to-end acceptance checklist (`docs/TEST_PLAN.md`).
 
@@ -113,10 +116,11 @@
 - **Verification on every run:**
   - Compile and run all unit, integration, and system tests (including two-device sync simulation in `sync-core`, Desktop fat-JAR `--smoke-test`, and Android Robolectric UI tests).
   - Run automated code formatting, static bug analysis, Android lint, and spellcheck.
+- **Auto-incrementing local build number:** Every local build automatically increments a local gitignored build number (`buildNumber`) appended to the app version (e.g., `0.1.0+<buildNumber>`).
 - **Local artifact packaging:** Automatically package distributable build artifacts into a gitignored output directory (`dist/`):
   - **Desktop:** Native `jpackage` package (Ubuntu `.deb` on Linux; Windows `.exe` on Windows) plus runnable fat-JAR (`checklist-desktop.jar`).
   - **Android:** Signed release APK (`checklist-android.apk`) using a persistent personal keystore (kept outside Git) for in-place updates and stable OAuth SHA-1.
 
 ### 6.2 GitHub Actions CI/CD
-- **Continuous Integration (`.github/workflows/ci.yml`):** Mirrors the local verification checks (unit/integration tests, formatting, static bug analysis, Android lint, and spellcheck) automatically on every `push` to `main`.
-- **Release Packaging (`.github/workflows/release.yml`):** Triggered on milestone version tags (e.g., `v1.0.0`) to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, runnable fat-JAR, and **Android `.apk`** to a GitHub Release.
+- **Continuous Integration (`.github/workflows/ci.yml`):** Mirrors the local verification checks (unit/integration tests, formatting, static bug analysis, Android lint, and spellcheck) automatically on every `push` to `main`, using GitHub's `github.run_number` as the build number.
+- **Release Packaging (`.github/workflows/release.yml`):** Triggered on milestone version tags (e.g., `v1.0.0`) to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, runnable fat-JAR, and **Android `.apk`** to a GitHub Release, stamped with the tag version and `github.run_number` (e.g., `1.0.0+<run_number>`).
