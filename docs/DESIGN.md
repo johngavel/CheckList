@@ -121,6 +121,8 @@ All entities use UUID strings for `id` and UTC ISO-8601 timestamps (`Instant` / 
 | `categoryId` | `String` (UUID) | Category that was just completed |
 | `categoryName` | `String` | Snapshot of category name |
 | `completedAt` | `Instant` | Completion timestamp |
+| `updatedAt` | `Instant` | Last modification timestamp (for Undo tombstone sync) |
+| `deleted` | `boolean` | Tombstone flag (set by Undo; pruned after 90 days) |
 
 *(Storing name snapshots keeps historical logs readable even if a project or category is later renamed or deleted.)*
 
@@ -191,8 +193,8 @@ When the user completes a task `T` currently in category `C`:
      - Set `T.deleted = true` (removes `T` from the open task list)
      - Set `T.updatedAt = now`
 3. **Undo completion (`undoCompletion`):**
-   - `sync-core` returns a `CompletionReceipt` (holding `taskId`, `previousCategoryId`, `wasFinished`, and `logEntryId`) pushed onto an **in-memory session undo stack** (cleared on app exit or on a successful **Sync Now**).
-   - Calling `undoCompletion(receipt)` restores `T.categoryId = receipt.previousCategoryId`, sets `T.deleted = false`, updates `T.updatedAt = now`, and removes `receipt.logEntryId` from `completed-<YYYY>.json`.
+   - `sync-core` returns a `CompletionReceipt` (holding `taskId`, `previousCategoryId`, `wasFinished`, and `logEntryId`) pushed onto an **in-memory session undo stack** (capped at 50 entries, cleared on app exit; survives syncs).
+   - Calling `undoCompletion(receipt)` restores `T.categoryId = receipt.previousCategoryId`, sets `T.deleted = false`, updates `T.updatedAt = now`, and marks `logEntry.deleted = true` (`logEntry.updatedAt = now`) in `completed-<YYYY>.json` so the undo propagates on sync.
 
 ### 3.4 Adding, Editing & Deleting Entities
 - **Add / Edit task:** Any open task can be created or edited to change its `title`, `projectId`, `categoryId`, or `dueDate`, updating `updatedAt = now` (duplicate task titles are allowed).
@@ -200,7 +202,7 @@ When the user completes a task `T` currently in category `C`:
 - **Add / Edit / Delete recurring task:** Create, edit (`title`, `projectId`, `categoryId`, `startDate`, `frequency`, `nextRunDate`), or delete (`deleted = true`) a recurring task, updating `updatedAt = now`.
 - **Add / Edit / Delete task template:** Create, edit (`name` unique case-insensitive, add/edit/reorder/remove `TemplateItem`s), or delete (`deleted = true`) a template, updating `updatedAt = now`.
 - **Add / Edit / Delete note:** Create, edit (`content` max 500 chars / multi-line allowed, `projectId`, `categoryId`), or delete (`deleted = true`) a short note, updating `updatedAt = now`.
-- **Single-line validation:** `Project.name`, `Category.name`, `Task.title`, `RecurringTask.title`, and `TemplateItem.title` must be non-empty single-line strings (newlines rejected/stripped).
+- **Single-line validation:** `Project.name`, `Category.name`, `Task.title`, `RecurringTask.title`, `TaskTemplate.name`, and `TemplateItem.title` must be non-empty single-line strings (newlines rejected/stripped, max 200 characters).
 - **Add / Edit project:** Create or rename a project (rejecting duplicate names, case-insensitive), updating `updatedAt = now`.
 - **Delete project:** Rejected if any open task (`!task.deleted`), active recurring task (`!rt.deleted`), active template item, or active note (`!note.deleted`) references `project.id`.
 - **Add / Edit category:** Create or edit a category's `name` (unique, case-insensitive), `sortOrder`, and `nextCategoryId` (validated by Section 3.2), updating `updatedAt = now`.
@@ -234,9 +236,15 @@ Data is stored as UTF-8 JSON files wrapped with a `schemaVersion` (`{ "schemaVer
 ├── completed-2026.json     # One log file per year (+ .bak)
 ├── sync-state.json         # Sync enabled flag, Drive folder ID, last sync time
 ├── desktop-settings.json   # Desktop-only UI preferences (theme, window size; not synced)
-├── logs/checklist.log      # Rotating diagnostic log (never logs OAuth tokens/secrets)
+├── logs/checklist.log      # Rotating diagnostic log (max 1 MB × 3 files; never logs tokens/secrets)
 └── .lock                   # Desktop single-instance file lock
 ```
+
+### 4.1 Memory & Storage Bounds
+- **Tombstone pruning:** Records with `deleted = true` and `updatedAt` older than **90 days** are automatically pruned during save/sync so state files stay small.
+- **Lazy yearly logs:** Only the **current year's** `completed-<YYYY>.json` is held/loaded for normal task completion; historical years are loaded on demand only when selected in the Completed Log viewer.
+- **Bounded undo & text:** Session undo stack is capped at **50 entries**; single-line titles/names are capped at **200 characters** and notes at **500 characters**.
+- **Desktop JVM heap:** Packaged launchers (`jpackage`) configure `-Xms32m -Xmx128m` to keep memory usage minimal.
 
 - **Desktop (`desktop-app`):**
   - **Linux:** `~/.local/share/gavel-checklist/` (respecting `$XDG_DATA_HOME`)
@@ -263,19 +271,25 @@ Data is stored as UTF-8 JSON files wrapped with a `schemaVersion` (`{ "schemaVer
   - `notes.json`
   - `completed-<YYYY>.json`
 
-### 5.3 Merge & Conflict Resolution
-Sync runs **on app launch** (if `syncEnabled` and network/Drive is reachable) and on **manual Sync button**:
+### 5.3 Sync Triggers, Single-Flight Queue & Conflict Resolution
+Sync runs automatically (when `syncEnabled` and Drive is reachable) on:
+- **App launch / resume**
+- **Debounced local edits** (~5–10 seconds after the last local write)
+- **Periodic background check** every **5 minutes** while open (plus optional **15-minute `WorkManager`** sync on Android)
+- **Manual `Sync Now` button**
 
-1. **State files (`projects.json`, `categories.json`, `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`):**
+**Single-flight coalescing:** Only one sync runs at a time; if a trigger fires while a sync is already in flight, at most **one** follow-up sync is queued.
+
+1. **State files (sync `projects.json` and `categories.json` first, then `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`):**
    - Fetch remote file (if it exists).
    - Merge by `id`:
      - Present on only one side → keep it.
      - Present on both sides → keep the record with the **newer `updatedAt`** timestamp.
    - For `projects.json` and `categories.json`, also apply case-insensitive `name` deduplication as a fallback (keeping the newer `updatedAt` record and remapping any task, recurring task, template item, note, and `category.nextCategoryId` references) so unique-name rules always hold after sync.
-   - Save merged list locally; upload to Drive if remote differed or did not exist.
+   - Prune `deleted = true` tombstones older than 90 days; save merged list locally; upload to Drive if remote differed or did not exist.
 2. **Yearly log files (`completed-<YYYY>.json`):**
-   - For each year present locally or remotely, merge entries by `CompletedLogEntry.id` (set union), sorted by `completedAt`.
-   - Save locally if remote had new entries; upload to Drive if local had new entries.
+   - For each year present locally or remotely, merge entries by `CompletedLogEntry.id` using **newer `updatedAt` wins** (so Undo tombstones propagate cleanly), prune `deleted = true` tombstones older than 90 days, and sort by `completedAt` (only `!entry.deleted` entries are shown in the UI and exported).
+   - Save locally if remote had new/updated entries; upload to Drive if local had new/updated entries.
 3. **Failure handling & non-blocking execution:**
    - Sync runs on a background thread (`SwingWorker` on Desktop, `ExecutorService` on Android) so the UI stays responsive, disabling `Sync Now` while in flight.
    - If Drive is unreachable or auth fails, keep all local data intact, log the diagnostic error (never tokens), record the status for the UI indicator, and retry on the next sync trigger.

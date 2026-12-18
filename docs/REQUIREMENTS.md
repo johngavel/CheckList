@@ -42,7 +42,7 @@
   - If the task's current Category has a `nextCategory`, the task **moves to that next Category** (remaining in the open task list).
   - If the task's current Category has **no** `nextCategory`, the task is **completely finished** and **removed from the open task list**.
 - **Undo completion:**
-  - The user can **undo** an accidental task completion within the current session (cleared on exit or after a successful sync), which restores the task to its previous Category (and back into the open task list if it had finished) and removes the corresponding entry from the yearly completed log.
+  - The user can **undo** an accidental task completion within the current session (up to 50 entries, persisting across syncs), which restores the task to its previous Category (and back into the open task list if it had finished) and removes/tombstones the corresponding entry from the yearly completed log.
 - **Editing & deleting a task:**
   - Any task can be edited to change its **Project**, **Category** (allowing manual moves forward/backward or skipping), **Title**, and **Due Date**.
   - **Deleting a task** removes it from the open task list **without** recording it in the yearly completed log (deleting is distinct from completing).
@@ -84,10 +84,12 @@
 - **Storage location in Drive:** A **visible** folder in Google Drive with a unique, dedicated name (e.g., `/GavelChecklistData/` — finalized in Design) so files are easy to locate and back up without colliding with existing folders.
 - **Permissions scope:** Restrict Google Drive access strictly to the folder and files created by the app (`drive.file` scope), with Desktop and Android OAuth clients sharing the same Google Cloud Project.
 - **Sync triggers:**
-  - Automatically on **app launch** (when sync is configured and Google Drive is reachable).
-  - On-demand via a **manual Sync button**.
+  - Automatically on **app launch / resume** (when sync is configured and Google Drive is reachable).
+  - **Debounced auto-sync** after local edits (after ~5–10 seconds of inactivity).
+  - **Periodic background check** every **5 minutes** while open (plus optional **15-minute `WorkManager`** sync on Android).
+  - On-demand via a **manual Sync Now button**.
 - **Offline behavior:** If Google Drive is unavailable or offline, all data is stored locally and the app remains fully usable; local changes sync on the next successful sync.
-- **Conflict resolution:** **Newer timestamp wins** (per entity: Task, Recurring Task, Template, Note, Project, Category; append/merge by ID for yearly completed logs).
+- **Conflict resolution:** **Newer timestamp wins** (per entity: Task, Recurring Task, Template, Note, Project, Category, and Yearly Completed Log entries so Undo deletions propagate cleanly).
 
 ## 4. Platform Requirements
 - **Accent color & theming:** Default UI accent color is **`SteelBlue` (`#4682B4`)**, centralized in a single theme configuration per platform so it can be changed easily in the future.
@@ -105,7 +107,8 @@
 ## 5. Non-Functional Requirements
 - **Usability:** Ease of use and an intuitive, uncluttered interface—clear labels, minimal clicks for common actions (add, complete, undo), helpful validation messages, and keyboard-friendly dialogs/shortcuts on Desktop.
 - **Data integrity:** Atomic local writes with `.bak` recovery copies, `schemaVersion` versioning on JSON data files, single-instance file locking on Desktop, and no silent data loss on sync conflicts.
-- **Responsiveness & diagnostics:** Background/non-blocking Google Drive sync and rotating diagnostic logs (excluding OAuth tokens/secrets).
+- **Responsiveness & diagnostics:** Background/non-blocking Google Drive sync and rotating diagnostic logs (excluding OAuth tokens/secrets, capped at 1 MB × 3 files).
+- **Memory & data footprint:** Prevent data and memory bloat via automatic 90-day tombstone pruning, lazy-loading past yearly completed logs on demand, bounded text lengths (200 chars for single-line names/titles, 500 chars for notes), and a bounded session undo stack (50 entries).
 - **Security:** OAuth tokens stored securely per platform; credentials excluded from version control.
 - **Testability:** Core waterfall logic, data model, sync engine, two-device sync simulation, Desktop launch smoke test, Android Robolectric UI tests, and a manual end-to-end acceptance checklist (`docs/TEST_PLAN.md`).
 
