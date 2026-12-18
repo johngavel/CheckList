@@ -64,7 +64,7 @@ Checklist/
 ### 1.2 Dependency Rules
 - `desktop-app` → depends on `sync-core`
 - `android-app` → depends on `sync-core`
-- `sync-core` → **zero** Swing, JavaFX, or Android SDK dependencies (fully unit-testable on the JVM).
+- `sync-core` → **zero** Swing, JavaFX, or Android SDK dependencies (fully unit-testable on the JVM), with concise **Javadoc** on all public service/sync interfaces (`ChecklistService`, `DriveSyncEngine`, `AuthTokenProvider`).
 
 ### 1.3 External Toolset & Local Environment Locations (Outside Repo)
 - **OpenJDK 17 (or 21):** `/usr/lib/jvm/java-17-openjdk-amd64` (provides `java`, `javac`, `jar`, `jpackage`)
@@ -235,7 +235,7 @@ Data is stored as UTF-8 JSON files wrapped with a `schemaVersion` (`{ "schemaVer
 ├── notes.json              (+ .bak)
 ├── completed-2026.json     # One log file per year (+ .bak)
 ├── sync-state.json         # Sync enabled flag, Drive folder ID, last sync time
-├── desktop-settings.json   # Desktop-only UI preferences (theme, window size; not synced)
+├── desktop-settings.json   # Desktop-only UI preferences (theme, window size/position, collapsed category IDs; not synced)
 ├── logs/checklist.log      # Rotating diagnostic log (max 1 MB × 3 files; never logs tokens/secrets)
 └── .lock                   # Desktop single-instance file lock
 ```
@@ -321,10 +321,12 @@ public interface AuthTokenProvider {
 - **Filter Bar:**
   - Filter by **Project** (`All` or specific) and **Category** (`All` or specific)
 - **Main Panel:**
-  - Scrollable list of **collapsible Category sections** (ordered by `Category.sortOrder`, then name), each header showing `▼ / ▶ <Category Name> (<task count>)` and expanding/collapsing its task rows.
+  - Scrollable list of **collapsible Category sections** (ordered by `Category.sortOrder`, then name), each header showing `▼ / ▶ <Category Name> (<task count>)` and expanding/collapsing its task rows (collapse state persisted in `desktop-settings.json`).
   - Inside each Category section, tasks are displayed as `Due Date | Project | Task` (dates in `MM/DD/YYYY`) and sorted by **Due Date → Project → Task**.
   - **Due date highlighting:** Red for due today or overdue (`dueDate <= today`); Yellow for due within 7 days (`today < dueDate <= today + 7 days`).
+  - **Empty states & sync status:** Helpful empty-state messages when no tasks/logs match, plus clear toolbar sync status (`Local-only`, `Syncing...`, `Synced at <time>`, or `Offline — saved locally`).
   - **Interactions:** Click Category header to collapse/expand; double-click a task row to **Edit**; **Complete** and **Delete** (with confirmation prompt) buttons for the selected row.
+  - **Graceful shutdown:** Closing the window flushes any pending debounced sync (or waits briefly if a sync is in flight) and cleanly releases `.lock`.
   - **Keyboard shortcuts:** `Ctrl+N` (New Task), `Ctrl+Z` (Undo), `F5` (Sync Now), `Enter` (Edit selected / Save dialog), `Esc` (Close dialog), `Delete` (Delete selected task with confirmation).
 - **Dialogs:**
   - **Task Dialog:** Title, Project dropdown, Category dropdown, Due Date (`MM/DD/YYYY` with quick **Today**, **+7 Days**, and **Clear** buttons)
@@ -338,7 +340,7 @@ public interface AuthTokenProvider {
   - **Help / About Dialog:** Displays app name, `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **Open Source Licenses** (`Gson`, `OkHttp`, `FlatLaf`), **Quick Help** (waterfall behavior, due-date color cues, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)
 
 ### 6.2 Android App (`android-app`)
-- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`) and sorted task rows underneath, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories` with **Waterfall Progression** view, `Completed Log` with year selector, Project filter, and **Export/Download** via Android Storage Access Framework, `Drive Settings`, `Help / About` with version, MIT License, Open Source Licenses, and Quick Help).
+- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`, collapse state persisted in `SharedPreferences`) and sorted task rows underneath, friendly empty states, clear sync status indicator, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories` with **Waterfall Progression** view, `Completed Log` with year selector, Project filter, and **Export/Download** via Android Storage Access Framework, `Drive Settings`, `Help / About` with version, MIT License, Open Source Licenses, and Quick Help).
 
 ---
 
