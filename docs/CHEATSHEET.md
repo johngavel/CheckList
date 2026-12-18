@@ -5,7 +5,7 @@ Quick reference for building, testing, signing, and releasing **Checklist**.
 ---
 
 ## 1. Repository & Key Locations
-- **GitHub Repo:** `https://github.com/johngavel/Checklist` (`git@github.com:johngavel/Checklist.git`)
+- **GitHub Repo:** `https://github.com/johngavel/CheckList` (`git@github.com:johngavel/CheckList.git`)
 - **Local Repo:** `/home/user/Checklist`
 - **Desktop Data Dir:**
   - Linux: `~/.local/share/gavel-checklist/`

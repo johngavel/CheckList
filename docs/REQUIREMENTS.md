@@ -4,7 +4,7 @@
 
 ## 1. Overview & Goals
 - **Purpose:** A cross-platform task/checklist application running on **Android** and **Desktop (Linux & Windows)** (Java), with **Google Drive** synchronization.
-- **Main Repository:** GitHub — [https://github.com/johngavel/Checklist](https://github.com/johngavel/Checklist) (`git@github.com:johngavel/Checklist.git`).
+- **Main Repository:** GitHub — [https://github.com/johngavel/CheckList](https://github.com/johngavel/CheckList) (`git@github.com:johngavel/CheckList.git`).
 - **Goals:**
   - Single shared domain and sync core in Java (`sync-core`).
   - Offline-first usability on both Android and Desktop.
