@@ -7,6 +7,7 @@ Cross-platform **Checklist** application (Android + Desktop) written in Java wit
 - `docs/` — Requirements and architecture/design documentation
   - `docs/REQUIREMENTS.md` — Functional and non-functional requirements
   - `docs/DESIGN.md` — System architecture, data model, sync protocol, and UI design
+  - `docs/IMPLEMENTATION_PLAN.md` — Phased plan covering CI/CD tools, coding, testing, and deployment
   - `docs/CHEATSHEET.md` — Build, test, signing, Git, and GitHub Release command reference
   - `docs/TODO.md` — Local task list, planned changes, and backlog
 - `sync-core/` — Shared pure-Java library (data model, local storage, Google Drive API v3 sync engine)
