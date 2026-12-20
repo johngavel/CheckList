@@ -175,8 +175,8 @@ All entities use UUID strings for `id` and UTC ISO-8601 timestamps (`Instant` / 
 | :--- | :--- | :--- |
 | `id` | `String` (UUID) | Primary key |
 | `content` | `String` | Short note text (multi-line allowed, max 500 characters) |
-| `projectId` | `String` (UUID) | Associated Project |
-| `categoryId` | `String` (UUID) | Associated Category |
+| `projectId` | `String` (nullable UUID) | Optional Project (`null` for stand-alone note) |
+| `categoryId` | `String` (nullable UUID) | Optional Category (`null` for stand-alone or project-only note; requires `projectId` when set) |
 | `updatedAt` | `Instant` | Last modification timestamp |
 | `deleted` | `boolean` | Tombstone flag for sync |
 
@@ -194,6 +194,9 @@ All entities use UUID strings for `id` and UTC ISO-8601 timestamps (`Instant` / 
 When setting `category.nextCategoryId = targetId` or updating a category's `sortOrder`:
 - **Sort-order enforcement:** Any linked pair must satisfy `category.sortOrder < nextCategory.sortOrder`.
 - **Cycle prevention:** Enforcing strictly increasing `sortOrder` along waterfall links guarantees no cycles (a category can never link to itself or loop back). Validation rejects any link or `sortOrder` edit that violates `prev.sortOrder < category.sortOrder < next.sortOrder`.
+- **Insert into waterfall (`insertBefore` / `insertAfter`):** Inserts a category `X` into an existing chain (`A → C` becomes `A → X → C`), automatically assigning `X.sortOrder` between `A` and `C` (and shifting downstream `sortOrder` values by `+1` when adjacent integers leave no room, updating `updatedAt = now` on modified categories).
+- **Re-sort within waterfall (`moveEarlier` / `moveLater`):** Moves a category one step earlier or later in its chain (`A → B → C → D` becomes `A → C → B → D`), swapping their `sortOrder` values and updating the affected `nextCategoryId` links atomically (`updatedAt = now`).
+- **Detach from waterfall (`detachCategory`):** Removes a category `B` from a chain (`A → B → C` becomes `A → C` and `B.nextCategoryId = null`) without deleting `B` or its assigned tasks/notes/templates (`updatedAt = now`).
 
 ### 3.3 Completing a Task
 When the user completes a task `T` currently in category `C`:
@@ -214,7 +217,7 @@ When the user completes a task `T` currently in category `C`:
 - **Delete task:** Sets `task.deleted = true` and `task.updatedAt = now` **without** writing a `CompletedLogEntry` (distinct from completion).
 - **Add / Edit / Delete recurring task:** Create, edit (`title`, `projectId`, `categoryId`, `startDate`, `frequency`, `nextRunDate`), or delete (`deleted = true`) a recurring task, updating `updatedAt = now`.
 - **Add / Edit / Delete task template:** Create, edit (`name` unique case-insensitive, add/edit/reorder/remove `TemplateItem`s), or delete (`deleted = true`) a template, updating `updatedAt = now`.
-- **Add / Edit / Delete note:** Create, edit (`content` max 500 chars / multi-line allowed, `projectId`, `categoryId`), or delete (`deleted = true`) a short note, updating `updatedAt = now`.
+- **Add / Edit / Delete note:** Create, edit (`content` max 500 chars / multi-line allowed, optional `projectId`, optional `categoryId` when `projectId` is set), or delete (`deleted = true`) a short note, updating `updatedAt = now`. Notes sort by Category (`sortOrder`, then name; `null` last) → Project (name; `null` last) → Content.
 - **Single-line validation:** `Project.name`, `Category.name`, `Task.title`, `RecurringTask.title`, `TaskTemplate.name`, and `TemplateItem.title` must be non-empty single-line strings (newlines rejected/stripped, max 200 characters).
 - **Add / Edit project:** Create or rename a project (rejecting duplicate names, case-insensitive), updating `updatedAt = now`.
 - **Delete project:** Rejected if any open task (`!task.deleted`), active recurring task (`!rt.deleted`), active template item, or active note (`!note.deleted`) references `project.id`.
@@ -343,11 +346,11 @@ public interface AuthTokenProvider {
   - **Keyboard shortcuts:** `Ctrl+N` (New Task), `Ctrl+Z` (Undo), `F5` (Sync Now), `Enter` (Edit selected / Save dialog), `Esc` (Close dialog), `Delete` (Delete selected task with confirmation).
 - **Dialogs:**
   - **Task Dialog:** Title, Project dropdown, Category dropdown, Due Date (`MM/DD/YYYY` with quick **Today**, **+7 Days**, and **Clear** buttons)
-  - **Notes Dialog:** View short notes sorted by **Category → Project → Content** (with Project/Category filters), plus Add / Edit / Delete note (multi-line input with `X / 500` character counter)
+  - **Notes Dialog:** View short notes sorted by **Category → Project → Content** (with Project/Category filters including `None` / stand-alone), plus Add / Edit / Delete note (multi-line input with `X / 500` character counter; optional Project dropdown (`None`) and Category dropdown (`None`, enabled when Project is selected))
   - **Templates Dialog:** Add / Edit / Delete templates and their items, plus **Apply Template** (with an optional **Override Project** dropdown) to spawn all its tasks into the open list
   - **Recurring Tasks Dialog:** Add / Edit / Delete recurring tasks (`Title`, `Project`, `Category`, `Start Date` in `MM/DD/YYYY` with **Today** button, `Frequency`, and `Every N days` input when `Custom` is selected)
   - **Projects Dialog:** Add / Rename / Delete projects
-  - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, set `Next Category` dropdown (waterfall/sort-order validated), and view live **Waterfall Progression** chains (e.g., `Design → Implement → Test`)
+  - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, set `Next Category` dropdown (waterfall/sort-order validated), **Insert into Waterfall** (before/after an existing category), **Move Earlier / Later** in waterfall, **Detach** from waterfall, and view live **Waterfall Progression** chains (e.g., `Design → Implement → Test`)
   - **Completed Log Dialog:** Year selector + **Project filter** (`All` or specific) + read-only table (`Timestamp | Category | Project | Task`) + **Export / Download** button (`JFileChooser` to save CSV or JSON to a user-chosen path)
   - **Settings Dialog:** Connect / Disconnect Google Drive, view sync status, and toggle **Light / Dark theme** (FlatLaf)
   - **Help / About Dialog:** Displays app name (`Cascade Checklist`), `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **"Get Android App"** link (`https://github.com/johngavel/CheckList/releases/latest`, plus Play Store once published), **Open Source Licenses** (`Gson`, `OkHttp`, `FlatLaf`, `google-oauth-client-jetty`), **Quick Help** (waterfall behavior, due-date color cues, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)

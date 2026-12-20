@@ -2,7 +2,7 @@
 
 # Checklist — Requirements
 
-> Status: **v1 Complete** — Ready for architecture & design (`DESIGN.md`).
+> Status: **v1 Complete** — Ready for implementation (paired with `DESIGN.md`).
 
 ## 1. Overview & Goals
 - **Problem Statement:** Many tasks go through multiple stages before they are truly done, recurring tasks must happen reliably on schedule, and at the end of the year it should be easy to review everything you have worked on.
@@ -33,6 +33,7 @@
 - Each Category has a numeric **sort/priority order** (`sortOrder`, lower number = higher priority) for ordering categories in the task list.
 - Each Category may optionally link to a **next Category** (`nextCategoryId`), forming a waterfall pipeline (e.g., `Design → Implement → Test`).
 - **Waterfall & sort-order enforcement:** Waterfall links must be acyclic and strictly follow `sortOrder` (`category.sortOrder < nextCategory.sortOrder`).
+- **Inserting, re-sorting & detaching in a waterfall:** Users can insert a new or unlinked category before or after an existing category in a chain, **re-sort (move earlier/later)** categories within a waterfall chain (automatically updating `nextCategoryId` links and `sortOrder` values to keep `sortOrder` strictly increasing), and **detach** a category from a waterfall (bridging `A → C` and setting `B.nextCategoryId = null` without deleting `B` or its tasks).
 - **Waterfall progression view:** Users can view the full category waterfall progression (showing linked chains such as `Design → Implement → Test` as well as standalone categories).
 - **Deletion rule:** A Category cannot be deleted if any open task, active recurring task, active template item, or active note is assigned to it.
 
@@ -73,8 +74,12 @@
 - **Applying a template:** Selecting a template and clicking **Apply** creates normal open **Tasks** in the open task list for every item in the template (repeatable as many times as needed), with an option to **override the Project** for all spawned tasks at apply-time.
 
 ### 2.6 Notes Section (Short Notes)
-- Users can create, edit, and delete short **Notes**, each associated with a **Project**, a **Category**, and **Content** (multi-line allowed, **maximum 500 characters**, with a live character counter in the UI).
-- Notes are displayed sorted by **Category** (`sortOrder`, then name), then **Project**, then **Content** (with optional Project/Category filtering).
+- Users can create, edit, and delete short **Notes** with **Content** (multi-line allowed, **maximum 500 characters**, with a live character counter in the UI).
+- Each Note can be:
+  - **Stand-alone** (no Project and no Category)
+  - **Project-only** (associated with a **Project**, no Category)
+  - **Project & Category** (associated with both a **Project** and a **Category**)
+- Notes are displayed sorted by **Category** (`sortOrder`, then name, with uncategorized/no-category notes sorted after categorized notes), then **Project** (no-project notes after assigned projects), then **Content** (with optional Project/Category filtering, including `None` / stand-alone).
 
 ### 2.7 Views & Sorting
 - **Open Task List:** Grouped by **Category** (each Category rendered as a **collapsible section** ordered by `sortOrder`, then name), with tasks inside each section sorted by **Due Date** (dated tasks chronologically, followed by tasks with no due date), then **Project**, then **Task title**. Users can filter the open task list by **Project** and/or **Category** (no text search in v1).
