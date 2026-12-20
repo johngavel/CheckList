@@ -2,7 +2,7 @@
 
 # Checklist — Project & GitHub Cheat Sheet
 
-Quick reference for building, testing, signing, and releasing **Checklist**.
+Quick reference for building, testing, signing, and releasing **Cascade Checklist**.
 
 ---
 
@@ -30,7 +30,8 @@ Quick reference for building, testing, signing, and releasing **Checklist**.
 | `keystore.properties` | *(Gitignored)* Keystore path & passwords for release APK signing |
 | `.codespellrc` | Spellcheck configuration & ignore list |
 | `.github/workflows/ci.yml` | Runs verification checks on every `push` to `main` |
-| `.github/workflows/release.yml` | Runs on `v*` tags to build `.deb`, `.exe`, `.jar`, `.apk` & publish GitHub Release |
+| `.github/workflows/release.yml` | Runs on `v*` tags to build `.deb`, `.exe`, `.msi`, `.jar`, `.apk` & publish GitHub Release |
+| `snap/snapcraft.yaml` | Ubuntu Software / Snap Store packaging manifest |
 | `CHANGELOG.md` | Release notes for tagged versions |
 | `LICENSE` | MIT License |
 | `dist/` | *(Gitignored)* Packaged local outputs (`checklist-desktop.jar`, `.deb`, `checklist-android.apk`) |
@@ -71,8 +72,11 @@ git push origin main
 # Auto-format all Java files (Spotless)
 ./gradlew spotlessApply
 
-# Run verification checks only (Spotless, SpotBugs, Android Lint, all tests)
+# Run verification checks only (Spotless, Checkstyle, PMD, SpotBugs, Android Lint, all tests)
 ./gradlew check
+
+# Build signed Android App Bundle (.aab) for Google Play Store
+./gradlew :android-app:bundleRelease
 
 # Run spellcheck manually
 codespell
@@ -107,7 +111,7 @@ Releases are triggered by **version tags** (`v*`), not by normal pushes to `main
    git tag v1.0.0
    git push origin v1.0.0
    ```
-   GitHub Actions will build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, `checklist-desktop.jar`, and **Android `.apk`** to the GitHub Release.
+   GitHub Actions will build and attach the **Ubuntu `.deb`**, **Windows `.exe` & `.msi`**, `checklist-desktop.jar`, and **Android `.apk`** to the GitHub Release.
 
 ---
 

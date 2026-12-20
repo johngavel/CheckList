@@ -79,7 +79,7 @@
   - Highlight in **red** if due today or overdue (`dueDate <= today`).
   - Highlight in **yellow** if due within 7 days (`today < dueDate <= today + 7 days`).
 - **Yearly Completed Log:** Viewable history of completed tasks grouped/stored by completion year, with a **year selector** and **Project filter** (`All` or specific Project), plus an option to **download/export** the log (e.g., CSV or JSON) to a user-chosen location on the device.
-- **Help / About:** Accessible view displaying app name, version + build number (`v<version>+<buildNumber>`), copyright & MIT license, GitHub repository link, a **"Get Companion App"** link pointing to where to download the other platform (Desktop → Android APK/Play Store; Android → Desktop Linux `.deb` / Windows `.exe` via GitHub Releases), third-party open-source license notices, and a quick-help summary (waterfall completion, due-date colors, and keyboard shortcuts).
+- **Help / About:** Accessible view displaying app name (`Cascade Checklist`), version + build number (`v<version>+<buildNumber>`), copyright & MIT license, GitHub repository link, a **"Get Companion App"** link pointing to where to download the other platform (Desktop → Android APK/Play Store; Android → Desktop Linux `.deb`/Snap & Windows `.exe`/`.msi` via GitHub Releases / stores), third-party open-source license notices, and a quick-help summary (waterfall completion, due-date colors, and keyboard shortcuts).
 
 ## 3. Google Drive Sync Requirements
 - **Optional / Manual setup:** Google Drive Sync is **set up manually** by the user (not required on first launch). If sync is not configured, initial and ongoing local-only usage is completely valid; existing local data syncs once Google Drive is connected later.
@@ -128,7 +128,7 @@
 
 ### 6.2 GitHub Actions CI/CD
 - **Continuous Integration (`.github/workflows/ci.yml`):** Mirrors the local verification checks (unit/integration tests, formatting, Checkstyle, PMD complexity/LOC, static bug analysis, copyright header verification, Android lint, and spellcheck) automatically on every `push` to `main`, using GitHub's `github.run_number` as the build number.
-- **Release Packaging (`.github/workflows/release.yml`):** Triggered on milestone version tags (e.g., `v1.0.0`) to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, runnable fat-JAR, and **Android `.apk`** to a GitHub Release, stamped with the tag version and `github.run_number` (e.g., `1.0.0+<run_number>`).
+- **Release Packaging (`.github/workflows/release.yml`):** Triggered on milestone version tags (e.g., `v1.0.0`) to build and attach the **Ubuntu `.deb`**, **Windows `.exe` & `.msi`**, runnable fat-JAR, and **Android `.apk`** to a GitHub Release, stamped with the tag version and `github.run_number` (e.g., `1.0.0+<run_number>`).
 
 ### 6.3 App Store Distribution (Public Release)
 - **Google Play Store (`android-app`):** Publish `Cascade Checklist` (`com.gavel.checklist`) as a signed **`.aab`** with Play App Signing, OAuth `drive.file` verification, hosted Privacy Policy (`docs/PRIVACY_POLICY.md`), Data Safety, and store listing assets.

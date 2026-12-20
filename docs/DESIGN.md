@@ -30,6 +30,8 @@ Checklist/
 ├── config/
 │   ├── checkstyle/checkstyle.xml
 │   └── pmd/ruleset.xml
+├── snap/
+│   └── snapcraft.yaml          # Ubuntu Software / Snap Store packaging manifest
 ├── sync-core/
 │   ├── build.gradle
 │   └── src/
@@ -347,10 +349,10 @@ public interface AuthTokenProvider {
   - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, set `Next Category` dropdown (waterfall/sort-order validated), and view live **Waterfall Progression** chains (e.g., `Design → Implement → Test`)
   - **Completed Log Dialog:** Year selector + **Project filter** (`All` or specific) + read-only table (`Timestamp | Category | Project | Task`) + **Export / Download** button (`JFileChooser` to save CSV or JSON to a user-chosen path)
   - **Settings Dialog:** Connect / Disconnect Google Drive, view sync status, and toggle **Light / Dark theme** (FlatLaf)
-  - **Help / About Dialog:** Displays app name (`Cascade Checklist`), `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **"Get Android App"** link (`https://github.com/johngavel/CheckList/releases/latest`, plus Play Store once published), **Open Source Licenses** (`Gson`, `OkHttp`, `FlatLaf`), **Quick Help** (waterfall behavior, due-date color cues, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)
+  - **Help / About Dialog:** Displays app name (`Cascade Checklist`), `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **"Get Android App"** link (`https://github.com/johngavel/CheckList/releases/latest`, plus Play Store once published), **Open Source Licenses** (`Gson`, `OkHttp`, `FlatLaf`, `google-oauth-client-jetty`), **Quick Help** (waterfall behavior, due-date color cues, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)
 
 ### 6.2 Android App (`android-app`)
-- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`, collapse state persisted in `SharedPreferences`) and sorted task rows underneath, friendly empty states, clear sync status indicator, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories` with **Waterfall Progression** view, `Completed Log` with year selector, Project filter, and **Export/Download** via Android Storage Access Framework, `Drive Settings`, `Help / About` with version, MIT License, **"Get Desktop App (Linux & Windows)"** link to `https://github.com/johngavel/CheckList/releases/latest`, Open Source Licenses, and Quick Help).
+- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`, collapse state persisted in `SharedPreferences`) and sorted task rows underneath, friendly empty states, clear sync status indicator, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories` with **Waterfall Progression** view, `Completed Log` with year selector, Project filter, and **Export/Download** via Android Storage Access Framework, `Drive Settings`, `Help / About` with version, MIT License, **"Get Desktop App (Linux .deb/Snap & Windows .exe/.msi)"** link to `https://github.com/johngavel/CheckList/releases/latest` plus Microsoft Store / Snap Store once published, Open Source Licenses, and Quick Help).
 
 ---
 
@@ -358,9 +360,9 @@ public interface AuthTokenProvider {
 
 ### 7.1 Build & Libraries
 - **JDK:** OpenJDK 17 (or 21)
-- **Build:** Gradle Wrapper (`./gradlew`) multi-project build
-- **Libraries (`sync-core`):** Gson (pretty-printed JSON), OkHttp (direct Google Drive REST API v3 calls), JUnit 5 for unit & integration tests
-- **Libraries (`desktop-app`):** Java Swing + FlatLaf (app title `Cascade Checklist`, supports `--smoke-test` headless verification flag against a temp directory)
+- **Build & Quality Plugins:** Gradle Wrapper (`./gradlew`) multi-project build, **Spotless** (Google Java Format + `licenseHeader`), **Checkstyle**, **PMD**, **SpotBugs**
+- **Libraries (`sync-core`):** Gson (pretty-printed JSON), OkHttp (direct Google Drive REST API v3 calls), JUnit 5 & **ArchUnit** for unit, integration, and boundary tests
+- **Libraries (`desktop-app`):** Java Swing + FlatLaf, `google-oauth-client-jetty` (app title `Cascade Checklist`, supports `--smoke-test` headless verification flag against a temp directory)
 - **Libraries (`android-app`):** Android Gradle Plugin (AGP, `applicationId "com.gavel.checklist"`, app title `Cascade Checklist`), AndroidX (`AppCompat`, `RecyclerView`, `Material`), Robolectric (JVM UI/system tests), Min SDK 26 (Android 8.0+) / Target SDK 34 (Android 14)
 
 ### 7.2 Local CI/CD (`./ci.sh` / `./gradlew check`)
