@@ -1,3 +1,5 @@
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+
 # Checklist — TODO & Change Tracker
 
 Local task list and backlog for the Checklist project.
@@ -54,7 +56,7 @@ Local task list and backlog for the Checklist project.
 ## `sync-core`
 - [ ] Initialize Gradle multi-module build (`settings.gradle`, `build.gradle`)
 - [ ] Add system-level tests (two-device sync simulation, Desktop `--smoke-test`, Android Robolectric UI tests, and `docs/TEST_PLAN.md`)
-- [ ] Set up local CI/CD (`./ci.sh`, Spotless, SpotBugs, Android Lint, `codespell`, Shadow fat-JAR, `jpackage`, signed release APK with persistent keystore, and `dist/` artifact packaging)
+- [ ] Set up local CI/CD (`./ci.sh`, Spotless + `licenseHeader`, Checkstyle, PMD, SpotBugs, Android Lint, header check, `codespell`, Shadow fat-JAR, `jpackage`, signed release APK with persistent keystore, and `dist/` artifact packaging)
 - [ ] Add GitHub Actions CI workflow (`.github/workflows/ci.yml` mirroring local verification on `push` to `main`) and tag-triggered release workflow (`.github/workflows/release.yml` for Ubuntu `.deb`, Windows `.exe`, fat-JAR, and Android `.apk`)
 - [ ] Implement domain models (`Project`, `Category`, `Task`, `CompletedLogEntry`, `RecurringTask`, `TaskTemplate`, `TemplateItem`, `Note`)
 - [ ] Implement services (`ChecklistService`, `WaterfallValidator`, `RecurrenceEngine`, `LogExporter`) with concise Javadoc on public APIs

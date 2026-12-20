@@ -1,3 +1,5 @@
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+
 # Checklist — Implementation Plan
 
 Phased execution plan from environment & CI/CD setup through coding, testing, and GitHub Release deployment.
@@ -112,11 +114,11 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 1. **Root build & versioning files:**
    - `settings.gradle` (`:sync-core`, `:desktop-app`, `:android-app`)
    - `gradle.properties` (single-source `appVersion`, `versionCode`, JVM args, AndroidX flags)
-   - `build.gradle` (Java 17 toolchain, **Spotless** with Google Java Format, **SpotBugs**, **JUnit 5**)
+   - `build.gradle` (Java 17 toolchain, **Spotless** with Google Java Format + `licenseHeader`, **Checkstyle**, **PMD**, **SpotBugs**, **JUnit 5**) + `config/checkstyle/checkstyle.xml` & `config/pmd/ruleset.xml`
    - Generate `./gradlew` & `gradlew.bat`
    - Create `.codespellrc`, `CHANGELOG.md`, and gitignored `build-number.properties` auto-increment task
 2. **Local CI/CD (`./ci.sh`):**
-   - Runs `codespell`, `./gradlew spotlessCheck`, `./gradlew spotbugsMain spotbugsTest`, `./gradlew :android-app:lint`, `./gradlew check`
+   - Runs `codespell`, copyright header check (`.md`/`.sh`/`.yml`/`.xml`), `./gradlew spotlessCheck checkstyleMain checkstyleTest pmdMain pmdTest spotbugsMain spotbugsTest :android-app:lint check`
    - Packages `dist/checklist-desktop.jar` (**Shadow Plugin**), runs `--smoke-test`, builds native **`jpackage`** (`.deb` on Linux / `.exe` on Windows), and builds signed `dist/checklist-android.apk` (**AGP**)
 3. **GitHub Actions Workflows:**
    - `.github/workflows/ci.yml`: Mirrors local verification on every `push` to `main` using `GITHUB_RUN_NUMBER`

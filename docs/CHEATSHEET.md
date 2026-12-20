@@ -1,3 +1,5 @@
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+
 # Checklist — Project & GitHub Cheat Sheet
 
 Quick reference for building, testing, signing, and releasing **Checklist**.
@@ -33,6 +35,7 @@ Quick reference for building, testing, signing, and releasing **Checklist**.
 | `dist/` | *(Gitignored)* Packaged local outputs (`checklist-desktop.jar`, `.deb`, `checklist-android.apk`) |
 | `docs/REQUIREMENTS.md` | Functional & non-functional requirements |
 | `docs/DESIGN.md` | Architecture, data model, sync protocol, UI & CI/CD design |
+| `docs/CODING_STANDARDS.md` | Java, Android, formatting, testing, and security standards |
 | `docs/IMPLEMENTATION_PLAN.md` | Phased plan (tooling, CI/CD, coding, testing, and deployment) |
 | `docs/TEST_PLAN.md` | Manual acceptance checklist (live Google Drive OAuth & installers) |
 | `docs/TODO.md` | Local task list & backlog |

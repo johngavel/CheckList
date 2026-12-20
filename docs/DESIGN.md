@@ -1,3 +1,5 @@
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+
 # Checklist — Architecture & Design
 
 > Status: **v1 Complete** — Ready for environment setup and implementation.
@@ -20,6 +22,9 @@ Checklist/
 │   ├── TEST_PLAN.md            # Manual end-to-end acceptance checklist (live Drive OAuth & installers)
 │   └── TODO.md
 ├── gradle/wrapper/             # Pinned Gradle Wrapper (gradle-wrapper.jar + properties)
+├── config/
+│   ├── checkstyle/checkstyle.xml
+│   └── pmd/ruleset.xml
 ├── sync-core/
 │   ├── build.gradle
 │   └── src/
@@ -355,9 +360,12 @@ public interface AuthTokenProvider {
 
 ### 7.2 Local CI/CD (`./ci.sh` / `./gradlew check`)
 - **Verification on every run:**
-  - **Spotless** (`spotlessCheck`, Google Java Format)
+  - **Spotless** (`spotlessCheck`, Google Java Format + `licenseHeader`)
+  - **Checkstyle** (`checkstyleMain`, `checkstyleTest` — LOC, params, naming, Javadoc, no magic numbers, no empty `catch`)
+  - **PMD** (`pmdMain`, `pmdTest` — cyclomatic complexity `≤ 10`, nesting depth `≤ 3`)
   - **SpotBugs** (Java static bug analysis)
   - **Android Lint** (`:android-app:lint`)
+  - **Non-Java copyright header check** (`.md`, `.sh`, `.yml`, `.xml`)
   - **`codespell`** (spellcheck across code and `docs/`, configured via `.codespellrc`)
   - **JUnit 5** unit, integration, and system tests across `sync-core`, `desktop-app`, and `android-app`:
     - Two-device end-to-end sync simulation (`OkHttp MockWebServer` + two local repositories)
@@ -369,6 +377,6 @@ public interface AuthTokenProvider {
   - **Android:** Signed release APK via **AGP** (`dist/checklist-android.apk`) using a persistent local keystore (`~/.config/checklist-signing/release.jks`), deployable to the Android 14 emulator via `adb install -r dist/checklist-android.apk`.
 
 ### 7.3 GitHub Actions CI/CD
-- **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `spotbugs`, `:android-app:lint`, `codespell`, `./gradlew check`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.
+- **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, header check, `codespell`, `./gradlew check`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.
 - **Manual Acceptance (`docs/TEST_PLAN.md`):** Checklist for live Google Drive OAuth login, cross-device `/GavelChecklistData/` sync, and `jpackage` `.deb`/`.exe` installation before cutting releases.
 - **Release Workflow (`.github/workflows/release.yml`):** Triggered on milestone version tags (`v*`, e.g. `v1.0.0`); runs on `ubuntu-latest` and `windows-latest` to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, `checklist-desktop.jar`, and **Android `.apk`** (stamped with tag version + `GITHUB_RUN_NUMBER`) to the GitHub Release.

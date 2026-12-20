@@ -1,0 +1,94 @@
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+
+# Checklist — Software Coding Standards
+
+Engineering standards for all Java, Android, and build/CI code in `/home/user/Checklist`.
+
+---
+
+## 1. Automated Formatting & Static Checks
+All code must pass local `./ci.sh` and GitHub Actions CI before being considered done:
+- **Formatting & Java/Gradle Headers:** **Spotless** with **Google Java Format** + `licenseHeader` (`./gradlew spotlessApply` to format; `./gradlew spotlessCheck` enforced in CI).
+  - 2-space indentation, 100-character line limit, sorted imports, no wildcard (`*`) imports.
+- **Style, Size & Javadoc:** **Checkstyle** (`checkstyleMain`, `checkstyleTest`) — enforces method LOC (`≤ 40`), file LOC (`≤ 400`), parameter count (`≤ 5`), naming, Javadoc on public `sync-core` APIs, no magic numbers, and no empty `catch` blocks.
+- **Complexity & Nesting:** **PMD** (`pmdMain`, `pmdTest`) — enforces cyclomatic complexity (`≤ 10`) and nesting depth (`≤ 3`).
+- **Static Bug Analysis:** **SpotBugs** (`spotbugsMain`, `spotbugsTest`) — zero unresolved findings.
+- **Module Boundary:** `sync-core` test / **ArchUnit** check — fails if `sync-core` imports Swing, AWT UI, or Android packages.
+- **Non-Java Copyright Headers:** `./ci.sh` & `ci.yml` verify `Copyright (c) 2026 John J. Gavel` on authored `.md`, `.sh`, `.yml`, and `.xml` files.
+- **Android Lint:** `./gradlew :android-app:lint` — zero lint errors.
+- **Spellcheck:** `codespell` — zero typos across source code, comments, XML, and `docs/`.
+
+---
+
+## 2. Architecture & Module Boundaries
+- **`sync-core`:** Pure Java 17 only—**never** import `javax.swing.*`, `java.awt.*` UI classes, or `android.*`.
+- **UI modules (`desktop-app`, `android-app`):** Handle UI rendering, user input, OS paths, OAuth UI flows, and background threading (`SwingWorker` / `ExecutorService`). Keep all domain rules (sorting, waterfall validation, recurrence, templates, sync merge, export) inside `sync-core`.
+- **Theme centralization:** Never hardcode `#4682B4` (`SteelBlue`) across UI files—reference `ThemeManager` (`desktop-app`) or `@color/accent` (`android-app`).
+
+---
+
+## 3. Naming, Size & Complexity
+- **Packages:** Lowercase (`com.gavel.checklist.core.*`, `.desktop.*`, `.android.*`).
+- **Types (`class`, `interface`, `enum`):** `PascalCase` (e.g., `DriveSyncEngine`, `RecurrenceFrequency`).
+- **Methods & variables:** `camelCase` (e.g., `undoCompletion`, `nextRunDate`).
+- **Constants (`static final`):** `UPPER_SNAKE_CASE` (e.g., `MAX_NOTE_LENGTH = 500`).
+- **Lines of Code (LOC) bounds:**
+  - **Methods:** Target **≤ 40 lines** (split larger methods into focused, well-named helpers).
+  - **Classes / Files:** Target **≤ 300–400 lines** (split large UI dialogs or services by responsibility rather than creating god classes).
+- **Complexity & nesting bounds:**
+  - **Cyclomatic complexity:** Keep **≤ 10** per method (prefer enums, lookup maps, and small helpers over long `if/else if` chains).
+  - **Nesting depth:** Keep **≤ 3 levels** using early returns / guard clauses.
+  - **Parameter count:** Keep **≤ 5 parameters** per method (group related inputs into a small record/request object when needed).
+  - **No magic numbers or hardcoded keys:** Extract repeated thresholds and identifiers (`90` days, `500` chars, `50` undo entries, `/GavelChecklistData/`, JSON filenames) into named `static final` constants.
+  - **No duplicated logic:** Extract shared helpers instead of copying blocks across methods or classes.
+
+---
+
+## 4. Copyright Header, Javadoc & Comments
+- **Copyright header (all authored project files):** Every authored file in the repository includes the MIT copyright header using its native comment syntax (enforced on Java/Gradle files by Spotless; excludes generated wrapper scripts and JSON files, which do not support comments):
+  - **Java (`.java`):**
+    ```java
+    /*
+     * Copyright (c) 2026 John J. Gavel
+     * SPDX-License-Identifier: MIT
+     */
+    ```
+  - **Gradle (`.gradle`), Shell (`ci.sh`), YAML (`.yml`), Properties:**
+    ```sh
+    # Copyright (c) 2026 John J. Gavel
+    # SPDX-License-Identifier: MIT
+    ```
+  - **XML (`.xml`) & Markdown (`.md`):**
+    ```xml
+    <!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+    ```
+- **Javadoc:** Required on all `public` classes, interfaces, and methods in `sync-core` (especially `ChecklistService`, `WaterfallValidator`, `RecurrenceEngine`, `LogExporter`, `DriveSyncEngine`, and `AuthTokenProvider`).
+- **Inline comments:** Explain *why* a non-obvious decision or invariant exists, not *what* the next line does.
+
+---
+
+## 5. Nullability, Error Handling, Concurrency & Data Integrity
+- **Input validation:** Validate public method arguments at entry (`Objects.requireNonNull`, non-blank checks, single-line checks, 200/500 char bounds) and throw clear `IllegalArgumentException` or domain exceptions.
+- **Error handling:** Never leave empty `catch` blocks—recover explicitly, log with context, or wrap in a specific domain exception (`IOException`, `IllegalArgumentException`, `SyncException`) rather than catching/throwing generic `Exception` or `Throwable`.
+- **UI thread discipline:** Never run Google Drive HTTP calls or heavy file I/O on the Swing Event Dispatch Thread (EDT) or Android Main Thread; always marshal UI updates back via `SwingUtilities.invokeLater` / `runOnUiThread`.
+- **Collections:** Return unmodifiable or defensive copies (`List.copyOf(...)`) rather than exposing internal mutable lists.
+- **Date & Time:** Always use `java.time` (`Instant` in UTC for timestamps, `LocalDate` for dates, `ZoneId.systemDefault()` only at display/evaluation boundaries). Never use legacy `java.util.Date` or `Calendar`.
+- **Resource & File I/O:** Always use `try`-with-resources for streams/readers/locks, UTF-8 encoding (`StandardCharsets.UTF_8`), and atomic writes (`*.tmp` + `.bak`) via `JsonStore`.
+
+---
+
+## 6. Logging & Security
+- **No `System.out.println` in app code:** Use the rotating diagnostic logger (`logs/checklist.log` on Desktop).
+- **Zero secrets in logs or Git:** Never log OAuth access tokens, refresh tokens, passwords, or `credentials.json` contents; never commit `credentials.json`, `tokens/`, `*.jks`, `keystore.properties`, or `local.properties`.
+
+---
+
+## 7. Testing Standards
+- **Test naming:** Use descriptive JUnit 5 `@DisplayName` or `methodUnderTest_condition_expectedResult`.
+- **Deterministic tests:** Inject `Clock` / `LocalDate` in unit tests instead of calling `LocalDate.now()` directly; use JUnit `@TempDir` for filesystem tests and `OkHttp MockWebServer` for Drive API tests.
+- **No skipped or relaxed assertions:** Fix failing tests or the underlying code—never weaken assertions to pass CI.
+
+---
+
+## 8. Commit Hygiene
+- Keep commits focused on one logical change with a short, imperative subject line (≤ 72 characters, e.g., `Implement WaterfallValidator and unit tests`).

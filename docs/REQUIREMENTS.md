@@ -1,3 +1,5 @@
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+
 # Checklist — Requirements
 
 > Status: **v1 Complete** — Ready for architecture & design (`DESIGN.md`).
