@@ -146,7 +146,8 @@ All entities use UUID strings for `id` and UTC ISO-8601 timestamps (`Instant` / 
 | `projectId` | `String` (UUID) | Project for generated tasks |
 | `categoryId` | `String` (UUID) | Category for generated tasks |
 | `startDate` | `LocalDate` | Initial trigger date |
-| `frequency` | `RecurrenceFrequency` | `DAILY`, `WEEKLY`, `BIWEEKLY`, `MONTHLY` |
+| `frequency` | `RecurrenceFrequency` | `DAILY`, `WEEKDAYS`, `WEEKLY`, `BIWEEKLY`, `MONTHLY`, `BIMONTHLY`, `QUARTERLY`, `SEMI_ANNUAL`, `ANNUAL`, `CUSTOM_DAYS` |
+| `customIntervalDays` | `Integer` (nullable) | Required (`>= 1`) when `frequency == CUSTOM_DAYS`; `null` otherwise |
 | `nextRunDate` | `LocalDate` | Next date to generate a task (starts at `startDate`) |
 | `updatedAt` | `Instant` | Last modification timestamp |
 | `deleted` | `boolean` | Tombstone flag for sync |
@@ -224,7 +225,7 @@ When the user completes a task `T` currently in category `C`:
 - Evaluated on app launch, after sync, and automatically at **local midnight** (via a lightweight timer/check while the app is running, which also refreshes due-date highlighting for the new day):
   - `while (!nextRunDate.isAfter(today))`:
   - For **each** missed recurrence (`nextRunDate`), generates a normal `Task` with **no due date** (`dueDate = null`) and deterministic `id = UUID.nameUUIDFromBytes(recurringTaskId + ":" + nextRunDate)` so if two devices trigger offline before syncing, they merge cleanly without creating duplicate tasks.
-  - Advances `nextRunDate` by the configured `RecurrenceFrequency` after each generated occurrence, and updates `updatedAt = now`. For `MONTHLY`, compute the target day-of-month from `startDate` clamped to the target month's length (so `Jan 31 → Feb 28 → Mar 31`).
+  - Advances `nextRunDate` by the configured `RecurrenceFrequency` after each generated occurrence, and updates `updatedAt = now`. For `WEEKDAYS`, advance to the next Monday–Friday (skipping Saturday/Sunday; if `startDate` is on a weekend, the first occurrence is the following Monday). For month-based frequencies (`MONTHLY` +1m, `BIMONTHLY` +2m, `QUARTERLY` +3m, `SEMI_ANNUAL` +6m, `ANNUAL` +12m), compute the target day-of-month from `startDate` clamped to the target month's length (so `Jan 31 → Feb 28 → Mar 31`, and `Feb 29 → Feb 28` in non-leap years). For `CUSTOM_DAYS`, advance by `customIntervalDays`.
 
 ### 3.6 Initial Seed Data
 - On first launch (when `projects.json` / `categories.json` do not yet exist locally), seed defaults using **fixed deterministic UUIDs** (e.g., `UUID.nameUUIDFromBytes("seed:project:general")`) so Desktop and Android never create duplicate defaults when synced later:
@@ -344,7 +345,7 @@ public interface AuthTokenProvider {
   - **Task Dialog:** Title, Project dropdown, Category dropdown, Due Date (`MM/DD/YYYY` with quick **Today**, **+7 Days**, and **Clear** buttons)
   - **Notes Dialog:** View short notes sorted by **Category → Project → Content** (with Project/Category filters), plus Add / Edit / Delete note (multi-line input with `X / 500` character counter)
   - **Templates Dialog:** Add / Edit / Delete templates and their items, plus **Apply Template** (with an optional **Override Project** dropdown) to spawn all its tasks into the open list
-  - **Recurring Tasks Dialog:** Add / Edit / Delete recurring tasks (`Title`, `Project`, `Category`, `Start Date` in `MM/DD/YYYY` with **Today** button, `Frequency`)
+  - **Recurring Tasks Dialog:** Add / Edit / Delete recurring tasks (`Title`, `Project`, `Category`, `Start Date` in `MM/DD/YYYY` with **Today** button, `Frequency`, and `Every N days` input when `Custom` is selected)
   - **Projects Dialog:** Add / Rename / Delete projects
   - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, set `Next Category` dropdown (waterfall/sort-order validated), and view live **Waterfall Progression** chains (e.g., `Design → Implement → Test`)
   - **Completed Log Dialog:** Year selector + **Project filter** (`All` or specific) + read-only table (`Timestamp | Category | Project | Task`) + **Export / Download** button (`JFileChooser` to save CSV or JSON to a user-chosen path)

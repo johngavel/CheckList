@@ -5,14 +5,17 @@
 > Status: **v1 Complete** — Ready for architecture & design (`DESIGN.md`).
 
 ## 1. Overview & Goals
-- **Purpose:** **Cascade Checklist** — a cross-platform task/checklist application running on **Android** (`com.gavel.checklist`) and **Desktop (Linux & Windows)** (Java), with **Google Drive** synchronization.
+- **Problem Statement:** Many tasks go through multiple stages before they are truly done, recurring tasks must happen reliably on schedule, and at the end of the year it should be easy to review everything you have worked on.
+- **Purpose:** **Cascade Checklist** — a personal, cross-platform task, recurring-workflow, and short-notes application running on **Android** (`com.gavel.checklist`) and **Desktop (Linux & Windows)** (Java), with optional **Google Drive** synchronization.
 - **Main Repository:** GitHub — [https://github.com/johngavel/CheckList](https://github.com/johngavel/CheckList) (`git@github.com:johngavel/CheckList.git`).
 - **Goals:**
-  - Single shared domain and sync core in Java (`sync-core`).
-  - Offline-first usability on both Android and Desktop.
-  - Reliable, transparent sync via Google Drive.
+  - **Multi-stage workflow:** Model tasks across global waterfall categories so each completed step logs progress and advances automatically until final completion.
+  - **Reliable repetition:** Automate scheduled recurring tasks (including catch-up for missed days and midnight rollover) and reusable task templates.
+  - **Year-end visibility:** Record every completed step in a yearly log viewable by year and project, and exportable for personal use.
+  - **Shared core:** Keep all domain, storage, and sync logic in a single pure-Java core (`sync-core`) shared by Desktop and Android.
+  - **Offline-first & transparent sync:** Work seamlessly without an internet connection or Drive setup, and sync cleanly to a visible `/GavelChecklistData/` folder in Google Drive when connected.
 - **Non-Goals (v1):**
-  - Multi-user real-time collaboration.
+  - Multi-user real-time collaboration or shared team workspaces.
   - Web or iOS clients.
 
 ## 2. Domain Model & Core Features
@@ -55,7 +58,7 @@
   - **Project**
   - **Category**
   - **Start Date** (`LocalDate`)
-  - **Frequency:** `Daily`, `Weekly`, `Bi-weekly`, or `Monthly`
+  - **Frequency:** `Daily`, `Weekdays` (Mon–Fri), `Weekly`, `Bi-weekly`, `Monthly`, `Bi-monthly` (every 2 months), `Quarterly` (every 3 months), `Semi-annual` (every 6 months), `Annual` (yearly), or `Custom` (every `N` days, `N >= 1`)
 - Users can create, edit, and delete Recurring Tasks.
 - **Triggering:** When a recurring task's scheduled date arrives (`nextRunDate <= today`, evaluated on app launch, after sync, and automatically at **local midnight** if the app stays running), it automatically creates a normal open **Task** (with **no due date**) in the open task list for **each** missed recurrence and advances `nextRunDate` past today according to its frequency.
 - Once created, the generated task behaves like any normal task (can be edited, deleted, or completed through the waterfall).
