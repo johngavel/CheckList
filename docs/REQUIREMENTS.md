@@ -132,5 +132,5 @@
 
 ### 6.3 App Store Distribution (Public Release)
 - **Google Play Store (`android-app`):** Publish `Cascade Checklist` (`com.gavel.checklist`) as a signed **`.aab`** with Play App Signing, OAuth `drive.file` verification, hosted Privacy Policy (`docs/PRIVACY_POLICY.md`), Data Safety, and store listing assets.
-- **Microsoft Store (`desktop-app` — Windows):** Publish `Cascade Checklist` via Microsoft Partner Center (using the Windows `.exe` / `.msi` or MSIX package) with the hosted Privacy Policy and store listing assets.
+- **Microsoft Store (`desktop-app` — Windows):** Publish `Cascade Checklist` via Microsoft Partner Center (using a silent-install **`jpackage` `.msi`** via a versioned HTTPS release URL, or MSIX) with the hosted Privacy Policy and store listing assets.
 - **Ubuntu Software / Snap Store (`desktop-app` — Linux):** Package and publish `Cascade Checklist` as an Ubuntu **Snap** (`snapcraft.yaml`, alongside the GitHub Release `.deb`) in the Ubuntu Snap Store.

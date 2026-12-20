@@ -215,6 +215,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    - Add Google Play's App Signing SHA-1 to the Google Cloud Project Android OAuth Client ID, host [PRIVACY_POLICY.md](PRIVACY_POLICY.md), and complete Google OAuth verification for `drive.file`.
    - Upload 512×512 icon, 1024×500 feature graphic, emulator screenshots, Data Safety & Content Rating forms; complete the 14-day / 12-tester closed test, then promote to Production.
 2. **Microsoft Store (`desktop-app` — Windows):**
-   - Register in Microsoft Partner Center, submit the Windows `.exe`/`.msi` (or MSIX) build, link hosted [PRIVACY_POLICY.md](PRIVACY_POLICY.md), and upload store icons/screenshots.
+   - Ensure `.github/workflows/release.yml` produces a Windows **`.msi`** (`jpackage --type msi`, silent `/qn` install/uninstall) alongside `.exe`.
+   - Register in Microsoft Partner Center, submit the versioned HTTPS `.msi` release URL (`.../releases/download/v<ver>/CascadeChecklist-<ver>.msi`) or MSIX, link hosted [PRIVACY_POLICY.md](PRIVACY_POLICY.md), and upload store icons/screenshots.
 3. **Ubuntu Software / Snap Store (`desktop-app` — Linux):**
    - Add `snap/snapcraft.yaml` bundling OpenJDK 17 + `checklist-desktop.jar` (or `jpackage` output), build with `snapcraft`, test locally (`snap install --dangerous`), and publish to the Snap Store.
