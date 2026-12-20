@@ -77,6 +77,7 @@ Local task list and backlog for the Checklist project.
 
 ## Release & Polish
 - [ ] Add `CHANGELOG.md`, single-source versioning (`appVersion` / `versionCode` in `gradle.properties`), and auto-incrementing build numbers (`build-number.properties` locally, `GITHUB_RUN_NUMBER` in GitHub Actions)
+- [ ] *(Optional Public Release)* Complete [PLAY_STORE_RELEASE.md](PLAY_STORE_RELEASE.md) (`:android-app:bundleRelease`, Play App Signing SHA-1, OAuth verification, hosted [PRIVACY_POLICY.md](PRIVACY_POLICY.md), store graphics, and closed test)
 
 ## Ideas / Future
 - [ ] *(Add new ideas or changes here)*

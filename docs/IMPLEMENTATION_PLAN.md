@@ -204,3 +204,12 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 3. **Publish `v1.0.0` GitHub Release:**
    - Update `appVersion` / `versionCode` in `gradle.properties` and `CHANGELOG.md`, commit & push to `main` (`ci.yml` green).
    - Tag and push `git tag v1.0.0 && git push origin v1.0.0` → `.github/workflows/release.yml` publishes Ubuntu `.deb`, Windows `.exe`, `checklist-desktop.jar`, and `checklist-android.apk`.
+
+---
+
+## Phase 6 — Google Play Store Public Release *(Optional Future Milestone)*
+**Goal:** Publish `android-app` publicly on the Google Play Store using [PLAY_STORE_RELEASE.md](PLAY_STORE_RELEASE.md).
+
+1. **Build `.aab`:** Run `./gradlew :android-app:bundleRelease` (using `release.jks` as the Play upload key).
+2. **Play App Signing & OAuth:** Add Google Play's App Signing SHA-1 to the Google Cloud Project Android OAuth Client ID, host [PRIVACY_POLICY.md](PRIVACY_POLICY.md), and complete Google OAuth verification for `drive.file`.
+3. **Store Listing & Closed Test:** Upload 512×512 icon, 1024×500 feature graphic, emulator screenshots, Data Safety & Content Rating forms; complete the 14-day / 12-tester closed test (for personal accounts), then promote to Production.

@@ -37,6 +37,8 @@ Quick reference for building, testing, signing, and releasing **Checklist**.
 | `docs/DESIGN.md` | Architecture, data model, sync protocol, UI & CI/CD design |
 | `docs/CODING_STANDARDS.md` | Java, Android, formatting, testing, and security standards |
 | `docs/IMPLEMENTATION_PLAN.md` | Phased plan (tooling, CI/CD, coding, testing, and deployment) |
+| `docs/PLAY_STORE_RELEASE.md` | Google Play Store `.aab`, Play App Signing, and OAuth verification guide |
+| `docs/PRIVACY_POLICY.md` | Privacy policy for public/Play Store distribution |
 | `docs/TEST_PLAN.md` | Manual acceptance checklist (live Google Drive OAuth & installers) |
 | `docs/TODO.md` | Local task list & backlog |
 

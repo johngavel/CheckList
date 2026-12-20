@@ -21,6 +21,8 @@ Checklist/
 │   ├── CODING_STANDARDS.md
 │   ├── DESIGN.md
 │   ├── IMPLEMENTATION_PLAN.md
+│   ├── PLAY_STORE_RELEASE.md   # Google Play Store (.aab) publishing & OAuth verification guide
+│   ├── PRIVACY_POLICY.md       # Privacy policy for public / Play Store release
 │   ├── REQUIREMENTS.md
 │   ├── TEST_PLAN.md            # Manual end-to-end acceptance checklist (live Drive OAuth & installers)
 │   └── TODO.md
@@ -383,3 +385,4 @@ public interface AuthTokenProvider {
 - **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, header check, `codespell`, `./gradlew check`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.
 - **Manual Acceptance (`docs/TEST_PLAN.md`):** Checklist for live Google Drive OAuth login, cross-device `/GavelChecklistData/` sync, and `jpackage` `.deb`/`.exe` installation before cutting releases.
 - **Release Workflow (`.github/workflows/release.yml`):** Triggered on milestone version tags (`v*`, e.g. `v1.0.0`); runs on `ubuntu-latest` and `windows-latest` to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, `checklist-desktop.jar`, and **Android `.apk`** (stamped with tag version + `GITHUB_RUN_NUMBER`) to the GitHub Release.
+- **Google Play Store (`.aab`, `docs/PLAY_STORE_RELEASE.md`):** Optional public launch builds `./gradlew :android-app:bundleRelease` (signed with upload key `release.jks`), adds Play App Signing SHA-1 to Google Cloud OAuth, and hosts `docs/PRIVACY_POLICY.md`.
