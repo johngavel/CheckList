@@ -17,8 +17,11 @@ Checklist/
 │   ├── ci.yml                  # Mirrors local ./ci.sh checks on every push to main
 │   └── release.yml             # Tag-triggered (v*) build for .deb, .exe, .jar, .apk
 ├── docs/
-│   ├── REQUIREMENTS.md
+│   ├── CHEATSHEET.md
+│   ├── CODING_STANDARDS.md
 │   ├── DESIGN.md
+│   ├── IMPLEMENTATION_PLAN.md
+│   ├── REQUIREMENTS.md
 │   ├── TEST_PLAN.md            # Manual end-to-end acceptance checklist (live Drive OAuth & installers)
 │   └── TODO.md
 ├── gradle/wrapper/             # Pinned Gradle Wrapper (gradle-wrapper.jar + properties)
@@ -371,7 +374,7 @@ public interface AuthTokenProvider {
     - Two-device end-to-end sync simulation (`OkHttp MockWebServer` + two local repositories)
     - **Robolectric** Android UI/system tests on the JVM (plus optional Espresso/ADB on the Android 14 emulator)
     - Desktop fat-JAR launch smoke test (`java -jar dist/checklist-desktop.jar --smoke-test`)
-- **Local build numbering (`build-number.properties`, gitignored):** `./ci.sh` (or Gradle build task) auto-increments `buildNumber` on every local build, producing `appVersion+<buildNumber>` (displayed in Desktop/Android Settings) without dirtying Git.
+- **Local build numbering (`build-number.properties`, gitignored):** `./ci.sh` (or Gradle build task) auto-increments `buildNumber` on every local build, producing `appVersion+<buildNumber>` (displayed in Desktop/Android Help / About) without dirtying Git.
 - **Local artifact packaging (`dist/`, gitignored):**
   - **Desktop:** Runnable fat-JAR via **Gradle Shadow Plugin** (`dist/checklist-desktop.jar`) and native **`jpackage`** package (Ubuntu `.deb` when built on Linux; Windows `.exe` when built on Windows).
   - **Android:** Signed release APK via **AGP** (`dist/checklist-android.apk`) using a persistent local keystore (`~/.config/checklist-signing/release.jks`), deployable to the Android 14 emulator via `adb install -r dist/checklist-android.apk`.

@@ -149,7 +149,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    - `DriveHttpClient` (**OkHttp**, Drive REST API v3, `/GavelChecklistData/`, `drive.file` scope)
    - `DriveSyncEngine` (`projects.json` & `categories.json` synced first with name-dedup ID remapping, newer `updatedAt` wins across all state files & yearly logs, `schemaVersion` guard, single-flight coalescing)
 5. **Testing Gate:**
-   - **Unit tests (JUnit 5):** Waterfall validation, sorting, completion/undo, recurrence catch-up & month-end clamping, template apply + project override, note bounds, tombstone pruning, CSV/JSON export
+   - **Unit tests (JUnit 5):** Waterfall validation, sorting, completion/undo, recurrence catch-up & month-end clamping, template apply + project override, note bounds, tombstone pruning, CSV/JSON export, and **ArchUnit / boundary check** (zero Swing/Android imports in `sync-core`)
    - **Integration & System tests:** Temp-dir JSON persistence + `OkHttp MockWebServer` **Two-Device Sync Simulation** (Desktop + Android offline edits, completions, undos, recurrences, and name-dedup merge)
 
 **Exit Criteria:** `./gradlew :sync-core:check` passes with full unit, integration, and two-device sync simulation coverage.

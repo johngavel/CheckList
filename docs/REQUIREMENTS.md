@@ -120,12 +120,12 @@
 - **Entry point:** Single local command/script (e.g., `./ci.sh` / `./gradlew check`) that runs all verification and packaging steps locally.
 - **Verification on every run:**
   - Compile and run all unit, integration, and system tests (including two-device sync simulation in `sync-core`, Desktop fat-JAR `--smoke-test`, and Android Robolectric UI tests).
-  - Run automated code formatting, static bug analysis, Android lint, and spellcheck.
+  - Run automated code formatting, coding-standard / LOC & complexity checks (Checkstyle, PMD), static bug analysis, copyright header verification, Android lint, and spellcheck.
 - **Auto-incrementing local build number:** Every local build automatically increments a local gitignored build number (`buildNumber`) appended to the app version (e.g., `0.1.0+<buildNumber>`).
 - **Local artifact packaging:** Automatically package distributable build artifacts into a gitignored output directory (`dist/`):
   - **Desktop:** Native `jpackage` package (Ubuntu `.deb` on Linux; Windows `.exe` on Windows) plus runnable fat-JAR (`checklist-desktop.jar`).
   - **Android:** Signed release APK (`checklist-android.apk`) using a persistent personal keystore (kept outside Git) for in-place updates and stable OAuth SHA-1.
 
 ### 6.2 GitHub Actions CI/CD
-- **Continuous Integration (`.github/workflows/ci.yml`):** Mirrors the local verification checks (unit/integration tests, formatting, static bug analysis, Android lint, and spellcheck) automatically on every `push` to `main`, using GitHub's `github.run_number` as the build number.
+- **Continuous Integration (`.github/workflows/ci.yml`):** Mirrors the local verification checks (unit/integration tests, formatting, Checkstyle, PMD complexity/LOC, static bug analysis, copyright header verification, Android lint, and spellcheck) automatically on every `push` to `main`, using GitHub's `github.run_number` as the build number.
 - **Release Packaging (`.github/workflows/release.yml`):** Triggered on milestone version tags (e.g., `v1.0.0`) to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, runnable fat-JAR, and **Android `.apk`** to a GitHub Release, stamped with the tag version and `github.run_number` (e.g., `1.0.0+<run_number>`).
