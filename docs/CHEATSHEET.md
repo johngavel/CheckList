@@ -8,6 +8,7 @@ Quick reference for building, testing, signing, and releasing **Checklist**.
 
 ## 1. Repository & Key Locations
 - **GitHub Repo:** `https://github.com/johngavel/CheckList` (`git@github.com:johngavel/CheckList.git`)
+- **App Name / Android ID:** `Cascade Checklist` (`com.gavel.checklist`)
 - **Local Repo:** `/home/user/Checklist`
 - **Desktop Data Dir:**
   - Linux: `~/.local/share/gavel-checklist/`

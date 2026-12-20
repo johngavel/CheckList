@@ -32,7 +32,10 @@ Prepare and upload in Play Console:
   - App icon (`512 × 512` PNG)
   - Feature graphic (`1024 × 500` PNG)
   - Phone screenshots (minimum 2, e.g., captured from `checklist_api34` emulator)
-- **Listing text:** Short description, full description, category (*Productivity*).
+- **Listing text:**
+  - **App title:** `Cascade Checklist` *(17 chars, under 30-char limit)*
+  - **Application ID:** `com.gavel.checklist`
+  - **Short & full descriptions**, category (*Productivity*).
 - **Forms:**
   - **Privacy Policy URL** (pointing to hosted `PRIVACY_POLICY.md`)
   - **Data Safety:** Declare optional Google Drive sync (`drive.file`), local-only without sign-in, no third-party sharing/ads/analytics

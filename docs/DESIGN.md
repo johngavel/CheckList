@@ -49,7 +49,7 @@ Checklist/
 │       ├── main/resources/     # SteelBlue app icons (icon.png, icon.ico) & desktop resources
 │       └── test/java/com/gavel/checklist/desktop/
 ├── android-app/
-│   ├── build.gradle            # AGP (minSdk 26, targetSdk 34), signing config, Android Lint
+│   ├── build.gradle            # AGP (applicationId "com.gavel.checklist", minSdk 26, targetSdk 34), signing config, Android Lint
 │   └── src/
 │       ├── main/AndroidManifest.xml
 │       ├── main/java/com/gavel/checklist/android/
@@ -347,10 +347,10 @@ public interface AuthTokenProvider {
   - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, set `Next Category` dropdown (waterfall/sort-order validated), and view live **Waterfall Progression** chains (e.g., `Design → Implement → Test`)
   - **Completed Log Dialog:** Year selector + **Project filter** (`All` or specific) + read-only table (`Timestamp | Category | Project | Task`) + **Export / Download** button (`JFileChooser` to save CSV or JSON to a user-chosen path)
   - **Settings Dialog:** Connect / Disconnect Google Drive, view sync status, and toggle **Light / Dark theme** (FlatLaf)
-  - **Help / About Dialog:** Displays app name, `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **Open Source Licenses** (`Gson`, `OkHttp`, `FlatLaf`), **Quick Help** (waterfall behavior, due-date color cues, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)
+  - **Help / About Dialog:** Displays app name (`Cascade Checklist`), `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **"Get Android App"** link (`https://github.com/johngavel/CheckList/releases/latest`, plus Play Store once published), **Open Source Licenses** (`Gson`, `OkHttp`, `FlatLaf`), **Quick Help** (waterfall behavior, due-date color cues, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)
 
 ### 6.2 Android App (`android-app`)
-- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`, collapse state persisted in `SharedPreferences`) and sorted task rows underneath, friendly empty states, clear sync status indicator, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories` with **Waterfall Progression** view, `Completed Log` with year selector, Project filter, and **Export/Download** via Android Storage Access Framework, `Drive Settings`, `Help / About` with version, MIT License, Open Source Licenses, and Quick Help).
+- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`, collapse state persisted in `SharedPreferences`) and sorted task rows underneath, friendly empty states, clear sync status indicator, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories` with **Waterfall Progression** view, `Completed Log` with year selector, Project filter, and **Export/Download** via Android Storage Access Framework, `Drive Settings`, `Help / About` with version, MIT License, **"Get Desktop App (Linux & Windows)"** link to `https://github.com/johngavel/CheckList/releases/latest`, Open Source Licenses, and Quick Help).
 
 ---
 
@@ -360,8 +360,8 @@ public interface AuthTokenProvider {
 - **JDK:** OpenJDK 17 (or 21)
 - **Build:** Gradle Wrapper (`./gradlew`) multi-project build
 - **Libraries (`sync-core`):** Gson (pretty-printed JSON), OkHttp (direct Google Drive REST API v3 calls), JUnit 5 for unit & integration tests
-- **Libraries (`desktop-app`):** Java Swing + FlatLaf (supports `--smoke-test` headless verification flag against a temp directory)
-- **Libraries (`android-app`):** Android Gradle Plugin (AGP), AndroidX (`AppCompat`, `RecyclerView`, `Material`), Robolectric (JVM UI/system tests), Min SDK 26 (Android 8.0+) / Target SDK 34 (Android 14)
+- **Libraries (`desktop-app`):** Java Swing + FlatLaf (app title `Cascade Checklist`, supports `--smoke-test` headless verification flag against a temp directory)
+- **Libraries (`android-app`):** Android Gradle Plugin (AGP, `applicationId "com.gavel.checklist"`, app title `Cascade Checklist`), AndroidX (`AppCompat`, `RecyclerView`, `Material`), Robolectric (JVM UI/system tests), Min SDK 26 (Android 8.0+) / Target SDK 34 (Android 14)
 
 ### 7.2 Local CI/CD (`./ci.sh` / `./gradlew check`)
 - **Verification on every run:**
@@ -385,4 +385,6 @@ public interface AuthTokenProvider {
 - **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, header check, `codespell`, `./gradlew check`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.
 - **Manual Acceptance (`docs/TEST_PLAN.md`):** Checklist for live Google Drive OAuth login, cross-device `/GavelChecklistData/` sync, and `jpackage` `.deb`/`.exe` installation before cutting releases.
 - **Release Workflow (`.github/workflows/release.yml`):** Triggered on milestone version tags (`v*`, e.g. `v1.0.0`); runs on `ubuntu-latest` and `windows-latest` to build and attach the **Ubuntu `.deb`**, **Windows `.exe`**, `checklist-desktop.jar`, and **Android `.apk`** (stamped with tag version + `GITHUB_RUN_NUMBER`) to the GitHub Release.
-- **Google Play Store (`.aab`, `docs/PLAY_STORE_RELEASE.md`):** Optional public launch builds `./gradlew :android-app:bundleRelease` (signed with upload key `release.jks`), adds Play App Signing SHA-1 to Google Cloud OAuth, and hosts `docs/PRIVACY_POLICY.md`.
+- **Google Play Store (`.aab`, `docs/PLAY_STORE_RELEASE.md`):** Public launch builds `./gradlew :android-app:bundleRelease` (signed with upload key `release.jks`), adds Play App Signing SHA-1 to Google Cloud OAuth, and hosts `docs/PRIVACY_POLICY.md`.
+- **Microsoft Store (Windows):** Publish `Cascade Checklist` via Microsoft Partner Center using the signed/packaged Windows `.exe`/`.msi` (or MSIX) and hosted `docs/PRIVACY_POLICY.md`.
+- **Ubuntu Software / Snap Store (Linux):** Add `snap/snapcraft.yaml` to package `Cascade Checklist` for the Ubuntu Snap Store (alongside the `.deb` on GitHub Releases).

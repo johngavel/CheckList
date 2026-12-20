@@ -1,8 +1,8 @@
 <!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
 
-# Checklist
+# Checklist (`Cascade Checklist`)
 
-Cross-platform **Checklist** application (Android + Desktop) written in Java with Google Drive synchronization.
+Cross-platform **Cascade Checklist** application (Android `com.gavel.checklist` + Desktop) written in Java with Google Drive synchronization.
 
 ## Project Structure
 

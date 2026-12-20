@@ -207,9 +207,14 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 
 ---
 
-## Phase 6 — Google Play Store Public Release *(Optional Future Milestone)*
-**Goal:** Publish `android-app` publicly on the Google Play Store using [PLAY_STORE_RELEASE.md](PLAY_STORE_RELEASE.md).
+## Phase 6 — Public App Store Releases (Google Play, Microsoft Store, Ubuntu Snap Store)
+**Goal:** Publish `Cascade Checklist` (`com.gavel.checklist`) across all three platform stores after v1 GitHub Releases are stable.
 
-1. **Build `.aab`:** Run `./gradlew :android-app:bundleRelease` (using `release.jks` as the Play upload key).
-2. **Play App Signing & OAuth:** Add Google Play's App Signing SHA-1 to the Google Cloud Project Android OAuth Client ID, host [PRIVACY_POLICY.md](PRIVACY_POLICY.md), and complete Google OAuth verification for `drive.file`.
-3. **Store Listing & Closed Test:** Upload 512×512 icon, 1024×500 feature graphic, emulator screenshots, Data Safety & Content Rating forms; complete the 14-day / 12-tester closed test (for personal accounts), then promote to Production.
+1. **Google Play Store (`android-app`, [PLAY_STORE_RELEASE.md](PLAY_STORE_RELEASE.md)):**
+   - Build `.aab` (`./gradlew :android-app:bundleRelease` using `release.jks` as the Play upload key).
+   - Add Google Play's App Signing SHA-1 to the Google Cloud Project Android OAuth Client ID, host [PRIVACY_POLICY.md](PRIVACY_POLICY.md), and complete Google OAuth verification for `drive.file`.
+   - Upload 512×512 icon, 1024×500 feature graphic, emulator screenshots, Data Safety & Content Rating forms; complete the 14-day / 12-tester closed test, then promote to Production.
+2. **Microsoft Store (`desktop-app` — Windows):**
+   - Register in Microsoft Partner Center, submit the Windows `.exe`/`.msi` (or MSIX) build, link hosted [PRIVACY_POLICY.md](PRIVACY_POLICY.md), and upload store icons/screenshots.
+3. **Ubuntu Software / Snap Store (`desktop-app` — Linux):**
+   - Add `snap/snapcraft.yaml` bundling OpenJDK 17 + `checklist-desktop.jar` (or `jpackage` output), build with `snapcraft`, test locally (`snap install --dangerous`), and publish to the Snap Store.

@@ -1,10 +1,10 @@
 <!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
 
-# Privacy Policy — Checklist
+# Privacy Policy — Cascade Checklist
 
 *Effective Date: 2026*
 
-**Checklist** ("the App") is developed by **John J. Gavel**. Your privacy is respected by design: the App has **no developer-operated backend servers, no analytics, no advertising, and no tracking**.
+**Cascade Checklist** ("the App") is developed by **John J. Gavel**. Your privacy is respected by design: the App has **no developer-operated backend servers, no analytics, no advertising, and no tracking**.
 
 ---
 

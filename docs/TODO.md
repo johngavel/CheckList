@@ -77,7 +77,8 @@ Local task list and backlog for the Checklist project.
 
 ## Release & Polish
 - [ ] Add `CHANGELOG.md`, single-source versioning (`appVersion` / `versionCode` in `gradle.properties`), and auto-incrementing build numbers (`build-number.properties` locally, `GITHUB_RUN_NUMBER` in GitHub Actions)
-- [ ] *(Optional Public Release)* Complete [PLAY_STORE_RELEASE.md](PLAY_STORE_RELEASE.md) (`:android-app:bundleRelease`, Play App Signing SHA-1, OAuth verification, hosted [PRIVACY_POLICY.md](PRIVACY_POLICY.md), store graphics, and closed test)
+- [ ] *(Public Release)* Publish to **Google Play Store** ([PLAY_STORE_RELEASE.md](PLAY_STORE_RELEASE.md): `.aab`, Play App Signing SHA-1, OAuth verification, hosted [PRIVACY_POLICY.md](PRIVACY_POLICY.md), graphics, closed test)
+- [ ] *(Public Release)* Publish `desktop-app` to **Microsoft Store** (Windows `.exe`/MSIX + Privacy Policy) and **Ubuntu Snap Store** (`snap/snapcraft.yaml`)
 
 ## Ideas / Future
 - [ ] *(Add new ideas or changes here)*
