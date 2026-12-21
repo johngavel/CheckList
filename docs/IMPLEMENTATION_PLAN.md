@@ -152,30 +152,38 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 ---
 
 ## Phase 2 — `sync-core` (Domain, Storage, Sync Engine & Core Tests)
-**Goal:** Implement 100% of business logic, local persistence, and Google Drive sync in pure Java 17 (zero UI/Android dependencies).
+**Goal:** Implement 100% of business logic, local persistence, and Google Drive sync in pure Java 17 (zero UI/Android dependencies, full Javadoc on public APIs, `≤ 40` LOC/method, `≤ 10` complexity).
 
-1. **Domain models (`com.gavel.checklist.core.model`):**
-   - `Project`, `Category` (`sortOrder`, `nextCategoryId`), `Task`, `CompletedLogEntry` (with `updatedAt` & `deleted` for Undo sync), `RecurringTask` (`RecurrenceFrequency`), `TaskTemplate` & `TemplateItem`, `Note`
-   - All entities use UUID strings and UTC `Instant` timestamps
-2. **Storage (`com.gavel.checklist.core.storage`):**
-   - `JsonStore` using **Gson** (`schemaVersion: 1` wrapper, pretty-printed UTF-8, `.bak` backup before atomic `*.tmp` move)
-   - 90-day tombstone pruning on save/sync
-   - Lazy loading of `completed-<YYYY>.json` (current year loaded normally; past years on demand)
-   - `SeedData` with deterministic UUIDs (`General`, `High/Medium/Low Priority`)
-3. **Services (`com.gavel.checklist.core.service`, with Javadoc on public APIs):**
-   - `ChecklistService` (CRUD, single-line & 200/500 char bounds, unique Project/Category names, delete-in-use guards, open task sorting `Category.sortOrder → Category.name → DueDate → Project.name → Title`, completion + `CompletionReceipt` + 50-entry session Undo stack)
-   - `WaterfallValidator` (strictly increasing `sortOrder` & cycle prevention, bridge-on-delete)
-   - `RecurrenceEngine` (catch-up per missed occurrence, `dueDate = null`, deterministic occurrence IDs, month-end clamping)
-   - `LogExporter` (CSV and JSON export)
-4. **Google Drive Sync (`com.gavel.checklist.core.sync`):**
-   - `AuthTokenProvider` interface
-   - `DriveHttpClient` (**OkHttp**, Drive REST API v3, `/GavelChecklistData/`, `drive.file` scope)
-   - `DriveSyncEngine` (`projects.json` & `categories.json` synced first with name-dedup ID remapping, newer `updatedAt` wins across all state files & yearly logs, `schemaVersion` guard, single-flight coalescing)
-5. **Testing Gate:**
-   - **Unit tests (JUnit 5):** Waterfall validation, sorting, completion/undo, recurrence catch-up & month-end clamping, template apply + project override, note bounds, tombstone pruning, CSV/JSON export, and **ArchUnit / boundary check** (zero Swing/Android imports in `sync-core`)
-   - **Integration & System tests:** Temp-dir JSON persistence + `OkHttp MockWebServer` **Two-Device Sync Simulation** (Desktop + Android offline edits, completions, undos, recurrences, and name-dedup merge)
+### Step 2.1 — Domain Models, Validation & Constants (`com.gavel.checklist.core.model`)
+1. **`ChecklistConstants`:** Named constants (`MAX_TITLE_LENGTH = 200`, `MAX_NOTE_LENGTH = 500`, `MAX_UNDO_STACK = 50`, `TOMBSTONE_RETENTION_DAYS = 90`, `SCHEMA_VERSION = 1`, `DRIVE_FOLDER_NAME = "GavelChecklistData"`, JSON filenames).
+2. **`ValidationUtils`:** Shared helpers for `requireNonBlankSingleLine` (≤ 200 chars, no `\r`/`\n`), `requireNoteContent` (multi-line allowed, non-blank, ≤ 500 chars), and `requirePositive` / `requireNonNull`.
+3. **Entities & DTOs (UUID string `id`, UTC `Instant` `updatedAt`, `deleted` tombstone):**
+   - `Project`, `Category` (`sortOrder`, `nextCategoryId`), `Task` (`dueDate` nullable `LocalDate`), `CompletedLogEntry` (name snapshots + `completedAt` + `updatedAt` + `deleted`), `RecurringTask` (`startDate`, `RecurrenceFrequency`, `customIntervalDays`, `nextRunDate`), `RecurrenceFrequency` (all 10 options), `TaskTemplate` & `TemplateItem` (`dueOffsetDays`), `Note` (`projectId` nullable, `categoryId` nullable — requires `projectId` if set), `SyncState`, `CompletionReceipt`.
 
-**Exit Criteria:** `./gradlew :sync-core:check` passes with full unit, integration, and two-device sync simulation coverage.
+### Step 2.2 — Storage Layer & Seed Data (`com.gavel.checklist.core.storage`)
+1. **JSON & Schema Versioning:** `SchemaEnvelope<T>` (`schemaVersion`, `items`) + `SchemaVersionException` (thrown when remote/disk `schemaVersion > 1`) + Gson adapters for `Instant` (UTC ISO-8601) and `LocalDate` (`YYYY-MM-DD`).
+2. **`JsonStore`:** Pretty-printed UTF-8 read/write; preserves `<file>.bak` before writing `*.tmp` and atomically moving/replacing target.
+3. **`SeedData`:** Deterministic UUIDs (`UUID.nameUUIDFromBytes(...)`) for default `General` project and `High Priority` (`1`), `Medium Priority` (`2`), `Low Priority` (`3`) categories—seeded on first launch when project/category files do not yet exist.
+4. **`LocalRepository`:** Manages `projects.json`, `categories.json`, `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`, `sync-state.json`, and **lazy** `completed-<YYYY>.json` (current year loaded for completions; historical years loaded on demand via `listCompletedLogYears()` / `loadCompletedLog(int year)`), applying 90-day tombstone pruning (`deleted && updatedAt < now - 90d`) on save/sync.
+
+### Step 2.3 — Core Business Services (`com.gavel.checklist.core.service`, with Javadoc & `Clock` injection)
+1. **`WaterfallValidator`:** Enforces `category.sortOrder < nextCategory.sortOrder` (guaranteeing cycle freedom), `insertBefore` / `insertAfter` (shifting downstream `sortOrder` values when needed), `moveEarlier` / `moveLater`, `detachCategory` (bridges `A → C`, sets `B.nextCategoryId = null`), `bridgeOnDelete`, and `buildChains()` for the live Waterfall Progression view.
+2. **`RecurrenceEngine`:** Evaluates `while (!nextRunDate.isAfter(today))` using injected `Clock`; supports all 10 frequencies (`DAILY`, `WEEKDAYS` Mon–Fri, `WEEKLY`, `BIWEEKLY`, `MONTHLY` +1m, `BIMONTHLY` +2m, `QUARTERLY` +3m, `SEMI_ANNUAL` +6m, `ANNUAL` +12m with `startDate` day-of-month clamping, and `CUSTOM_DAYS`); creates `Task` with `dueDate = null` and deterministic `UUID.nameUUIDFromBytes(recurringTaskId + ":" + nextRunDate)`.
+3. **`LogExporter`:** Exports filtered `!deleted` `CompletedLogEntry` items (ordered by `completedAt`) to RFC 4180 **CSV** (formatted in local system timezone `MM/DD/YYYY HH:mm`) or **JSON**.
+4. **`ChecklistService`:** Coordinates CRUD across all entities (case-insensitive unique `Project.name`, `Category.name`, `TaskTemplate.name`; delete-in-use guards across open tasks, recurring tasks, templates, and notes), sorting (`Category.sortOrder → Category.name → DueDate → Project.name → Title`; Notes `Category → Project → Content` with `null` last), `applyTemplate(templateId, overrideProjectId)`, `completeTask(taskId)` (always logs step + advances or finishes + pushes `CompletionReceipt`), and `undoCompletion()` (50-entry session stack; sets `CompletedLogEntry.deleted = true` so undo survives syncs).
+
+### Step 2.4 — Google Drive Sync Engine (`com.gavel.checklist.core.sync`)
+1. **Interfaces & Exceptions:** `AuthTokenProvider` (`getAccessToken()`, `isConfigured()`), `AuthException`, `SyncException`, `SyncResult`.
+2. **`DriveHttpClient`:** **OkHttp** REST v3 client (with injectable base URL for `MockWebServer`), finds/creates visible `/GavelChecklistData/` folder (`drive.file`), lists files, downloads media (`alt=media`), creates/updates JSON files via multipart upload.
+3. **`DriveSyncEngine`:** Single-flight coalesced sync (`projects.json` & `categories.json` synced **first** with `id` merge by newer `updatedAt` + case-insensitive name deduplication producing an ID-remapping table applied to `tasks`, `recurring-tasks`, `templates`, `notes`, `category.nextCategoryId`), then syncs `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`, and each `completed-<YYYY>.json` (`newer updatedAt wins`), enforces `schemaVersion` guard, prunes 90-day tombstones, and runs `RecurrenceEngine.evaluate(today)` afterward.
+
+### Step 2.5 — Testing Gate & Verification (`:sync-core`)
+1. Add `com.squareup.okhttp3:mockwebserver:${rootProject.ext.okhttpVersion}` to `sync-core/build.gradle` `testImplementation`.
+2. **Unit tests (JUnit 5 + `@TempDir` + fixed `Clock`):** Validation bounds (200/500 chars, single-line, 3 Note modes), `SeedData`, `JsonStore` (`.bak`, atomic write, `schemaVersion` error, 90-day pruning, lazy yearly logs), `WaterfallValidator` (insert/move/detach/bridge/cycle rejection), `RecurrenceEngine` (all 10 frequencies, catch-up, weekend skip, Jan 31/Feb 29 clamping), `ChecklistService` (sorting, complete/advance/finish, 50-entry undo, delete-in-use, template apply + project override), `LogExporter`, and ArchUnit `ModuleBoundaryTest`.
+3. **Integration & System tests (`TwoDeviceSyncSimulationTest`):** Two independent `@TempDir` `LocalRepository` instances ("Desktop" & "Android") syncing against a stateful `MockWebServer` Drive mock—verifying offline edits, name-dedup ID remapping, Undo surviving sync, recurring catch-up without duplicates, and higher `schemaVersion` abort.
+4. Run `./ci.sh` locally (verifying `codespell`, headers, Spotless, Checkstyle, PMD, SpotBugs, ArchUnit, `:sync-core:check`, and full packaging).
+
+**Phase 2 Exit Criteria:** `./ci.sh` passes locally and `.github/workflows/ci.yml` passes on GitHub with full unit, integration, and two-device sync simulation coverage in `:sync-core`.
 
 ---
 
