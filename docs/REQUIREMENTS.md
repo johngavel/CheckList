@@ -2,7 +2,7 @@
 
 # Checklist — Requirements
 
-> Status: **v1 Complete** — Ready for implementation (paired with `DESIGN.md`).
+> Status: **v1 Active** — `sync-core` & `desktop-app` implemented; `android-app` next (paired with `DESIGN.md`).
 
 ## 1. Overview & Goals
 - **Problem Statement:** Many tasks go through multiple stages before they are truly done, recurring tasks must happen reliably on schedule, and at the end of the year it should be easy to review everything you have worked on.
@@ -82,7 +82,7 @@
 - Notes are displayed sorted by **Category** (`sortOrder`, then name, with uncategorized/no-category notes sorted after categorized notes), then **Project** (no-project notes after assigned projects), then **Content** (with optional Project/Category filtering, including `None` / stand-alone).
 
 ### 2.7 Views & Sorting
-- **Open Task List:** Grouped by **Category** (each Category rendered as a **collapsible section** ordered by `sortOrder`, then name), with tasks inside each section sorted by **Due Date** (dated tasks chronologically, followed by tasks with no due date), then **Project**, then **Task title**. Users can filter the open task list by **Project** and/or **Category** (no text search in v1).
+- **Open Task List:** Grouped by **Category** (each Category rendered as a **collapsible section** ordered by `sortOrder`, then name), with tasks inside each section sorted by **Due Date** (dated tasks chronologically, followed by tasks with no due date), then **Project**, then **Task title**. Users can filter the open task list by **Project**, **Category** (labels paired with their dropdowns so they stay together on narrow widths), and an **Upcoming (7d)** quick toggle (no text search in v1). Clicking any task row selects and highlights it for contextual **Complete**, **Edit**, and **Delete** actions (`Enter` / double-click edits; `Delete` deletes; clicking the selected row again, clicking empty background space, or pressing `Esc` clears selection; clicking the check icon completes/advances directly).
 - **Due date visual cues:**
   - Highlight in **red** if due today or overdue (`dueDate <= today`).
   - Highlight in **yellow** if due within 7 days (`today < dueDate <= today + 7 days`).
@@ -102,11 +102,13 @@
 - **Conflict resolution:** **Newer timestamp wins** (per entity: Task, Recurring Task, Template, Note, Project, Category, and Yearly Completed Log entries so Undo deletions propagate cleanly).
 
 ## 4. Platform Requirements
-- **Accent color & theming:** Default UI accent color is **`SteelBlue` (`#4682B4`)**, centralized in a single theme configuration per platform so it can be changed easily in the future.
+- **Accent color & theming:** Default UI accent color is **`SteelBlue` (`#4682B4`)**, centralized in a single theme configuration per platform so it can be changed easily in the future. Both platforms must support **Light and Dark themes**.
+- **Consistent look and feel:** Both `desktop-app` and `android-app` must share a cohesive visual design and full feature parity — matching iconography, rounded Category cards (`<N> tasks` count pills), red/amber due-date urgency pills, neutral Project chips, clean task rows with clickable check-circle completion, `Upcoming (7d)` filtering, and equivalent management workflows adapted naturally for desktop vs touch interaction.
 
 ### 4.1 Desktop App (`desktop-app`)
-- **UI toolkit:** **Swing** (with optional FlatLaf look & feel)
-- **Authentication:** Google OAuth 2.0 desktop flow
+- **UI toolkit:** **Swing** with FlatLaf Light/Dark theming, custom vector outline icons (`NavIcons`/`VectorIcons`), and `SteelBlue` app branding
+- **Responsive layout & window state:** Resizable down to quarter-screen bounds (`380×320` minimum), collapsing secondary toolbar actions into a compact `Menu ▾` popup on narrow widths, wrapping filters cleanly, and remembering window size, position, theme, and collapsed categories across launches (excluding OS maximized flag)
+- **Authentication:** Google OAuth 2.0 desktop loopback flow
 - **Target OS:** Linux and Windows
 
 ### 4.2 Android App (`android-app`)

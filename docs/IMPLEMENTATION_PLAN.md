@@ -183,42 +183,54 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 3. **Integration & System tests (`TwoDeviceSyncSimulationTest`):** Two independent `@TempDir` `LocalRepository` instances ("Desktop" & "Android") syncing against a stateful `MockWebServer` Drive mock—verifying offline edits, name-dedup ID remapping, Undo surviving sync, recurring catch-up without duplicates, `HTTP 401` -> `AuthException`, and higher `schemaVersion` abort.
 4. Verified with `./ci.sh` locally (`codespell`, headers, Spotless, Checkstyle, PMD, SpotBugs, ArchUnit, `:sync-core:check`, `:desktop-app:check`, `:android-app:lint`, and full packaging).
 
-**Phase 2 Exit Criteria:** Local `./ci.sh` verified green (`v0.1.0+17`, exit `0`, `--smoke-test` passing); pushing to `main` for `.github/workflows/ci.yml` verification.
+**Phase 2 Exit Criteria:** All met — local `./ci.sh` verified green (`v0.1.0+17`, exit `0`) and `.github/workflows/ci.yml` passed on GitHub (`b9dade3`, `BUILD SUCCESSFUL in 3m 15s`, `95 actionable tasks: 95 executed`, `Smoke test passed: Cascade Checklist v0.1.0+5 accent=#4682B4`) with full unit, integration, and two-device sync simulation coverage in `:sync-core`.
 
 ---
 
-## Phase 3 — `desktop-app` (Linux & Windows Swing + FlatLaf)
-**Goal:** Build the cross-platform Desktop client and verify packaging & smoke tests.
+## Phase 3 — `desktop-app` (Linux & Windows Swing + FlatLaf) — **Completed**
+**Goal:** Build the cross-platform Desktop client (`≤ 40` LOC/method, `≤ 400` LOC/file, `≤ 10` complexity) and verify packaging & smoke tests.
 
-1. **App shell, theme & reliability:**
-   - `ThemeManager` (FlatLaf Light/Dark + centralized `SteelBlue` `#4682B4` accent) + `icon.png` / `icon.ico`
-   - OS-aware data dir (`~/.local/share/gavel-checklist/` on Linux, `%LOCALAPPDATA%\GavelChecklist\` on Windows)
-   - `desktop-settings.json` (theme, window size/position, collapsed category IDs)
-   - Single-instance `.lock`, rotating `logs/checklist.log` (1 MB × 3 files), `--smoke-test` flag
-2. **UI & interactions (`com.gavel.checklist.desktop.ui`):**
-   - `MainFrame`: Top toolbar (`+ New Task`, `Undo`, `Notes`, `Templates`, `Recurring`, `Projects`, `Categories`, `Completed Log`, `Sync Now` + status label, `Settings`, `About`), Project/Category filters, collapsible Category sections, `Due Date | Project | Task` (`MM/DD/YYYY`, Red `<= today`, Yellow `<= +7 days`), empty states, keyboard shortcuts (`Ctrl+N`, `Ctrl+Z`, `F5`, `Enter`, `Esc`, `Delete`)
-   - Dialogs: Task (`Today` / `+7 Days` / `Clear`), Notes (`X / 500` counter), Templates (+ Apply/Override Project), Recurring (`MM/DD/YYYY` + `Today`), Projects, Categories (+ live Waterfall Progression view), Completed Log (Year + Project filter + CSV/JSON Export), Settings (Connect/Disconnect Drive + Light/Dark), Help/About (version+buildNumber, MIT, Open Source Licenses, Quick Help, Open/Copy Diagnostic Log)
-   - Midnight timer (re-evaluates recurring tasks & refreshes due-date colors)
-   - Graceful shutdown (flushes pending debounced sync & releases `.lock`)
-3. **Desktop OAuth & Background Sync:**
-   - `DesktopOAuthTokenProvider` (`google-oauth-client-jetty` loopback OAuth2, `drive.file`, tokens in `<desktop-data-dir>/tokens/`)
-   - `SwingWorker` background sync (launch, ~5–10s debounced edit, 5-min periodic, `Sync Now`)
-4. **Testing Gate:**
-   - `./ci.sh` passes, `java -jar dist/checklist-desktop.jar --smoke-test` passes, `jpackage` builds Ubuntu `.deb`
+### Step 3.1 — Dependencies, Icons, Shell & Reliability (`desktop-app`) — *Completed*
+1. **Dependencies, SpotBugs DI filter & Icons:** Added `com.google.oauth-client:google-oauth-client-jetty:1.36.0`, scoped `config/spotbugs/exclude.xml` for UI constructor DI of `ChecklistService`, and generated `SteelBlue` `#4682B4` icons (`icon-64.png`, `icon.png`, `icon.ico`) in `desktop-app/src/main/resources/icons/` wired into `jpackage`.
+2. **`AppPaths` & `DesktopSettingsStore`:** OS-aware data directory (`~/.local/share/gavel-checklist/` or `%LOCALAPPDATA%\GavelChecklist\`), `desktop-settings.json` persistence (Light/Dark theme, window size/`(X, Y)` bounds with `380×320` min size, collapsed category IDs).
+3. **`DiagnosticLogManager` & `SingleInstanceLock`:** Rotating `logs/checklist.log` (`1 MB × 3` files, never logging tokens/secrets) and exclusive file lock (`.lock`) released cleanly on shutdown.
+4. **`ThemeManager`, `VectorIcons` & `NavIcons`:** Centralized `ACCENT_HEX = "#4682B4"`, rounded FlatLaf Light/Dark styling, readable urgency/neutral pill colors, window icon loading, Java2D `appEmblem()`, status dots, and 14px navigation/filter/action/category/project outline icons.
+
+### Step 3.2 — Google Drive OAuth & Background Sync (`com.gavel.checklist.desktop.sync`) — *Completed*
+1. **`DesktopOAuthTokenProvider`:** Loopback `AuthorizationCodeFlow` OAuth 2.0 (`drive.file`) reading Desktop `oauth-client.json` (or env vars) and storing refresh tokens in `<desktop-data-dir>/tokens/`, plus `isConfigured()`, `connectInteractive()`, and `disconnect()`.
+2. **`DesktopSyncController`:** Coordinates `DriveSyncEngine` on background `SwingWorker` threads for launch sync, ~6s debounced edit sync, 5-minute periodic sync, manual `Sync Now`, midnight recurrence/date rollover timer, `SyncStatusListener` callbacks (`Local-only`, `Syncing...`, `Synced`, `Offline`, `Auth Required`, `Update app required`), and graceful shutdown flush.
+
+### Step 3.3 — Main Window, Responsive Layout & Task Presentation (`com.gavel.checklist.desktop.ui`) — *Completed*
+1. **`DateFormats`, `WrapLayout`, `TaskFilterHelper`, `TaskRowSupport` & `CategorySectionPanel`:** `MM/dd/yyyy` formatting/parsing, rounded elevated Category cards with `DUE | PROJECT | TASK` columns and urgency/neutral pills (Red `<= today`, Amber/Yellow `<= +7 days`), collapsible Category headers with layers icon and count badge (persisted in `desktop-settings.json`), project chips with `folderMicro`, whole-row mouse/hover forwarding (including child labels) with live `activeSelectedTaskId` highlighting (`4px` left `SteelBlue` strip + accent tint/border), toggle/background/`Esc` unselection, and wrapping filter/action bar with atomic `pairedControl` pairs (`Project` + dropdown, `Category` + dropdown, `Upcoming (7d)`, `Complete`, `Edit`, `Delete`).
+2. **`MainFrame` & `MainFrameChrome`:** Quarter-screen minimum bounds (`380×320`, saved width/height/`(X, Y)` restored across launches), responsive header switching between full navigation bar and compact **`Menu ▾`** popup below `860px`, brand emblem + vector icons across toolbar/menu/filters/buttons, status bar (`Sync` + connection dot), empty state, and keyboard shortcuts (`Ctrl+N`, `Ctrl+Z`, `F5`, `Enter`, `Esc`, `Delete`).
+
+### Step 3.4 — Management Dialogs (`com.gavel.checklist.desktop.ui.dialogs`) — *Completed*
+1. **`DialogSupport`:** Shared modal helper (`Esc` close, error dialogs, form layout, clipboard/browser URL opening).
+2. **`TaskDialog` & `NotesDialog`:** Task editor (`Today`/`+7 Days`/`Clear`) and multi-line Notes manager with live `X / 500` counter, filterable/sorted 3-mode scoping (stand-alone, project-only, project+category).
+3. **`TemplatesDialog` & `RecurringTasksDialog`:** Template item builder + **Apply Template** with optional **Override Project**; recurring schedule manager covering all 10 frequencies + conditional `Every N days`.
+4. **`ProjectsDialog` & `CategoriesDialog`:** Project CRUD, Category CRUD (`Sort Order`, `Next Category`), **Insert Before/After**, **Move Earlier/Later**, **Detach**, and live **Waterfall Progression** chains via `WaterfallValidator.buildChains(...)`.
+5. **`CompletedLogDialog`, `SettingsDialog` & `HelpAboutDialog`:** Year + Project filter + read-only log table + CSV/JSON Export; Drive Connect/Disconnect & Light/Dark toggle; `Cascade Checklist v<appVersion>+<buildNumber>`, MIT License, **Get Android App** link, Open Source Licenses, Quick Help, and Diagnostic Log viewer/copy.
+
+### Step 3.5 — Smoke Test, Desktop Tests & Verification — *Completed*
+1. Updated `Main` to support headless `--smoke-test` exercising `DesktopSettingsStore`, `LocalRepository`, `ChecklistService`, and `ThemeManager` against a temporary directory.
+2. Added JUnit 5 tests (`DesktopSmokeTest`, `DesktopSettingsAndLogTest`, `DateFormatsTest`) verifying settings persistence, file locking, rotating logger, date formatting/highlighting, and smoke execution.
+3. Verified `./ci.sh` locally (`codespell`, headers, Spotless, Checkstyle, PMD, SpotBugs, Android Lint/tests, `:desktop-app:check`, `jpackageDeb`, `--smoke-test`, and `dist/` artifacts).
+
+**Phase 3 Exit Criteria:** Local `./ci.sh` verified green (`v0.1.0+37`, exit `0`, `--smoke-test` passing, `dist/checklist-desktop.jar` and `dist/cascade-checklist_0.1.0-1_amd64.deb` packaged) and Desktop GUI verified (responsive quarter-screen layout, vector icons, paired filter controls, persistent row selection highlighting, and click/background/`Esc` unselection); ready for Phase 3 commit/push to `main` and `.github/workflows/ci.yml` verification before Phase 4 (`android-app`).
 
 ---
 
 ## Phase 4 — `android-app` (Java, API 26–34)
-**Goal:** Build the Android client sharing `sync-core` and verify via Robolectric & Android 14 emulator.
+**Goal:** Build the Android client sharing `sync-core` in full feature & visual parity with Desktop, verified via Robolectric & Android 14 emulator.
 
-1. **Android module & theme:**
+1. **Android module, theme & vector assets:**
    - `build.gradle` (AGP, `minSdk 26`, `targetSdk 34`, release keystore signing, Android Lint)
-   - `res/values/colors.xml` (`accent = #4682B4`), `themes.xml`, adaptive launcher icon (`mipmap-*`)
+   - `res/values/colors.xml` (`accent = #4682B4`), `DayNight` `themes.xml`, Light/Dark/System preference in `SharedPreferences`, adaptive launcher icon (`mipmap-*`), and vector drawables matching Desktop glyphs
 2. **UI & screens (`com.gavel.checklist.android.ui`):**
-   - `MainActivity`: Project/Category filters, `RecyclerView` with collapsible Category headers (persisted in `SharedPreferences`), empty states, sync status, `+` FAB, Undo/Sync toolbar actions
-   - Overflow screens/dialogs: `Notes` (`X / 500` counter), `Templates` (+ Apply/Override), `Recurring Tasks`, `Projects`, `Categories` (+ Waterfall Progression), `Completed Log` (Year + Project filter + Storage Access Framework export), `Drive Settings`, `Help / About`
-3. **Android OAuth & Background Sync:**
-   - `AndroidOAuthTokenProvider` (Google Sign-In / Credential Manager with `drive.file`)
+   - `MainActivity`: **Project**, **Category**, and **`Upcoming (7d)`** filters; `RecyclerView` with rounded **Category cards** (layers icon, `<N> tasks` pill, persisted collapse state), red/amber due-date pills, project chips, clickable check-circle completion, tap row to **Edit**, long-press/editor **Delete** with confirmation, empty states, task count & sync status (`Local-only`, `Syncing...`, `Synced`, `Offline`, `Auth Required`, `Update app required`), `+` FAB, Undo/Sync toolbar actions
+   - Overflow screens/dialogs: `Task Editor` (with **Today**, **+7 Days**, **Clear** shortcuts & **Delete**), `Notes` (Project/Category/`None` filters + `X / 500` counter), `Templates` (+ Apply/Override), `Recurring Tasks` (10 frequencies + Custom `N` days + `Today` shortcut), `Projects`, `Categories` (**Insert Before/After**, **Move Earlier/Later**, **Detach**, and **Waterfall Progression**), `Completed Log` (Year + Project filter + CSV/JSON Storage Access Framework export), `Settings` (Drive Connect/Disconnect + Light/Dark/System theme), `Help / About` (Companion Desktop link, Open Source Licenses, Quick Help, and Diagnostic Log viewer/share)
+3. **Android OAuth, Logging & Background Sync:**
+   - `AndroidOAuthTokenProvider` (Google Sign-In / Credential Manager with `drive.file`) + rotating `logs/checklist.log` (`1 MB × 3`, never logging secrets) + local-midnight recurrence/date refresh
    - `ExecutorService` sync (launch/resume, ~5–10s debounced edit, 5-min periodic while open, optional 15-min `WorkManager`)
 4. **Testing Gate:**
    - **Robolectric** JVM UI/system tests pass and `:android-app:lint` passes on Ubuntu; signed `dist/checklist-android.apk` installs and runs on the Windows-host `checklist_api34` emulator (`adb install -r checklist-android.apk`).

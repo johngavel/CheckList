@@ -16,6 +16,7 @@ application {
 dependencies {
   implementation project(':sync-core')
   implementation "com.formdev:flatlaf:${rootProject.ext.flatlafVersion}"
+  implementation "com.google.oauth-client:google-oauth-client-jetty:${rootProject.ext.googleOauthClientVersion}"
 
   testImplementation "org.junit.jupiter:junit-jupiter:${rootProject.ext.junitVersion}"
   testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -62,6 +63,7 @@ tasks.register('jpackageDeb', Exec) {
     '--java-options', '-Xmx128m',
     '--linux-shortcut',
     '--linux-menu-group', 'Utility',
+    '--icon', file('src/main/resources/icons/icon.png').absolutePath,
     '--dest', outDir.absolutePath
   )
 }
@@ -93,6 +95,7 @@ tasks.register('jpackageWindows', Exec) {
           '--win-shortcut',
           '--win-menu',
           '--win-per-user-install',
+          '--icon', file('src/main/resources/icons/icon.ico').absolutePath,
           '--dest', outDir.absolutePath
         )
       }

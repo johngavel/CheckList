@@ -2,7 +2,7 @@
 
 # Checklist — Architecture & Design
 
-> Status: **v1 Complete** — Ready for environment setup and implementation.
+> Status: **v1 Active** — `sync-core` (Phase 2) & `desktop-app` (Phase 3) implemented; `android-app` (Phase 4) next.
 
 ---
 
@@ -29,9 +29,10 @@ Checklist/
 ├── gradle/wrapper/             # Pinned Gradle Wrapper (gradle-wrapper.jar + properties)
 ├── config/
 │   ├── checkstyle/checkstyle.xml
-│   └── pmd/ruleset.xml
+│   ├── pmd/ruleset.xml
+│   └── spotbugs/exclude.xml
 ├── snap/
-│   └── snapcraft.yaml          # Ubuntu Software / Snap Store packaging manifest
+│   └── snapcraft.yaml          # Planned Phase 6: Ubuntu Software / Snap Store packaging manifest
 ├── sync-core/
 │   ├── build.gradle
 │   └── src/
@@ -45,11 +46,14 @@ Checklist/
 │   ├── build.gradle            # Application + Shadow fat-JAR + jpackage config
 │   └── src/
 │       ├── main/java/com/gavel/checklist/desktop/
-│       │   ├── ui/             # MainFrame, CollapsibleCategoryPanel, Task/Note/Template/Recurring/Log/Settings dialogs
-│       │   ├── auth/           # DesktopOAuthTokenProvider (google-oauth-client-jetty)
-│       │   └── theme/          # ThemeManager (FlatLaf Light/Dark + ACCENT_HEX = "#4682B4")
-│       ├── main/resources/     # SteelBlue app icons (icon.png, icon.ico) & desktop resources
-│       └── test/java/com/gavel/checklist/desktop/
+│       │   ├── Main.java       # App entry point + headless --smoke-test runner
+│       │   ├── app/            # AppPaths, DesktopSettings, DesktopSettingsStore, DiagnosticLogManager, SingleInstanceLock
+│       │   ├── sync/           # DesktopOAuthTokenProvider, DesktopSyncController, SyncStatusListener
+│       │   ├── theme/          # ThemeManager (FlatLaf Light/Dark + ACCENT_HEX), VectorIcons, NavIcons
+│       │   └── ui/             # MainFrame, MainFrameChrome, CategorySectionPanel, TaskRowSupport, TaskFilterHelper, WrapLayout, DateFormats
+│       │       └── dialogs/    # Task, Notes, Templates, RecurringTasks, Projects, Categories, CompletedLog, Settings, HelpAbout, DialogSupport
+│       ├── main/resources/icons/  # SteelBlue app icons (icon-64.png, icon.png, icon.ico)
+│       └── test/java/com/gavel/checklist/desktop/  # Smoke, settings/log, and DateFormats JUnit 5 tests
 ├── android-app/
 │   ├── build.gradle            # AGP (applicationId "com.gavel.checklist", minSdk 26, targetSdk 34), signing config, Android Lint
 │   └── src/
@@ -86,7 +90,7 @@ Checklist/
 - **Spellcheck (`codespell`):** `/usr/bin/codespell` (or `~/.local/bin/codespell`)
 - **Local Signing & OAuth Secrets (never committed):**
   - Android persistent keystore: `~/.config/checklist-signing/release.jks` + `keystore.properties`
-  - Desktop OAuth client & refresh tokens: `<desktop-data-dir>/credentials.json` and `<desktop-data-dir>/tokens/`
+  - Desktop OAuth client & refresh tokens: `<desktop-data-dir>/oauth-client.json` and `<desktop-data-dir>/tokens/`
 
 ---
 
@@ -333,18 +337,22 @@ public interface AuthTokenProvider {
   - **`android-app`:** Single `<color name="accent">#4682B4</color>` entry in `res/values/colors.xml` referenced by `themes.xml`.
 
 ### 6.1 Desktop App (`desktop-app` — Swing + FlatLaf)
-- **Top Toolbar:**
-  - `+ New Task` | `Undo` (reverts last completion) | `Notes` | `Templates` | `Recurring` | `Projects` | `Categories` | `Completed Log` | `Sync Now` + sync status label | `Settings` | `About`
-- **Filter Bar:**
-  - Filter by **Project** (`All` or specific) and **Category** (`All` or specific)
-- **Main Panel:**
-  - Scrollable list of **collapsible Category sections** (ordered by `Category.sortOrder`, then name), each header showing `▼ / ▶ <Category Name> (<task count>)` and expanding/collapsing its task rows (collapse state persisted in `desktop-settings.json`).
-  - Inside each Category section, tasks are displayed as `Due Date | Project | Task` (dates in `MM/DD/YYYY`) and sorted by **Due Date → Project → Task**.
-  - **Due date highlighting:** Red for due today or overdue (`dueDate <= today`); Yellow for due within 7 days (`today < dueDate <= today + 7 days`).
-  - **Empty states & sync status:** Helpful empty-state messages when no tasks/logs match, plus clear toolbar sync status (`Local-only`, `Syncing...`, `Synced at <time>`, or `Offline — saved locally`).
-  - **Interactions:** Click Category header to collapse/expand; double-click a task row to **Edit**; **Complete** and **Delete** (with confirmation prompt) buttons for the selected row.
-  - **Graceful shutdown:** Closing the window flushes any pending debounced sync (or waits briefly if a sync is in flight) and cleanly releases `.lock`.
-  - **Keyboard shortcuts:** `Ctrl+N` (New Task), `Ctrl+Z` (Undo), `F5` (Sync Now), `Enter` (Edit selected / Save dialog), `Esc` (Close dialog), `Delete` (Delete selected task with confirmation).
+- **Theme, Chrome & Vector Icons (`ThemeManager`, `VectorIcons`, `NavIcons`):**
+  - Rounded FlatLaf controls (`arc = 8`), SteelBlue (`#4682B4`) accent and header `appEmblem()`, status indicator dots, and crisp 14px Java2D monochrome/accent outline icons (`note`, `template`, `repeat`, `folder`, `layers`, `history`, `gear`, `info`, `pencil`, `trash`, `folderMicro`, `checkCircle`).
+  - Task rows stay uncluttered (clickable vector check circle on the left + rounded category/project pills; no redundant icon beside task titles).
+- **Responsive Quarter-Screen Window & Persistent Bounds (`MainFrameChrome`, `WrapLayout`, `DesktopSettings`):**
+  - Supports resizing down to **`380×320`** (default `980×720`); windows narrower than **`860px`** automatically collapse secondary toolbar destinations into a compact **`Menu ▾`** popup menu while keeping the brand emblem, `+ New Task`, and `Undo` pinned on the left.
+  - Window width, height, `(X, Y)` screen position, Light/Dark theme, and collapsed category IDs are saved in `desktop-settings.json` on window close (`shutdownAndExit`) and settings/collapse updates, and restored on launch (OS maximized state is not stored as a separate flag).
+- **Top Toolbar & Filter Bar (`TaskFilterHelper`):**
+  - Wide toolbar: Brand emblem, `+ New Task`, `Undo` (reverts last completion), `Notes`, `Templates`, `Recurring`, `Projects`, `Categories`, `Log`, `Settings`, `About` (`Menu ▾` popup on compact widths).
+  - Wrapping filter bar (`WrapLayout`): **Project** label+dropdown (`pairedControl`), **Category** label+dropdown (`pairedControl`), **`Upcoming (7d)`** toggle, and contextual **Complete**, **Edit**, and **Delete** buttons (atomic filter pairs stay together on narrow widths).
+  - Bottom status bar: visible task count summary + sync status indicator (`Local-only`, `Syncing...`, `Synced`, `Offline`, `Auth Required`, `Update app required`) + `Sync` trigger button.
+- **Main Panel (`CategorySectionPanel`, `TaskRowSupport`):**
+  - Scrollable rounded **Category cards** (ordered by `Category.sortOrder`, then name), each header displaying a collapse chevron, category layers icon, `<Category Name>`, and a pill `<N> tasks` count (collapse state persisted in `desktop-settings.json`).
+  - Inside each expanded card: `DUE | PROJECT | TASK` column headers and fixed-height rows (`MM/DD/YYYY` due dates with **Red** pill for due today/overdue and **Amber/Yellow** pill for due within 7 days; neutral pill with micro folder icon for Project).
+  - **Row interactions & highlighting:** Single-clicking anywhere on a row (title, due pill, project chip, or blank space, excluding the Complete circle) selects and highlights the entire row (`#D6E6F7` light / `#2B4661` dark fill + `4px` left `SteelBlue` bar + accent top/bottom borders) while keeping the highlight intact when the mouse leaves toward toolbar actions; clicking an already-selected row again, clicking the empty canvas/viewport background, or pressing `Esc` clears selection; hovering highlights unselected rows; double-clicking ensures selection and opens **Edit**; clicking the check circle completes/advances directly; **Delete** prompts for confirmation.
+- **Graceful shutdown:** Closing the window persists window geometry/settings, flushes or cancels background sync timers, and releases `.lock`.
+- **Keyboard shortcuts:** `Ctrl+N` (New Task), `Ctrl+Z` (Undo), `F5` (Sync Now), `Enter` (Edit selected / Save dialog), `Esc` (Close dialog / Unselect task), `Delete` (Delete selected task with confirmation).
 - **Dialogs:**
   - **Task Dialog:** Title, Project dropdown, Category dropdown, Due Date (`MM/DD/YYYY` with quick **Today**, **+7 Days**, and **Clear** buttons)
   - **Notes Dialog:** View short notes sorted by **Category → Project → Content** (with Project/Category filters including `None` / stand-alone), plus Add / Edit / Delete note (multi-line input with `X / 500` character counter; optional Project dropdown (`None`) and Category dropdown (`None`, enabled when Project is selected))
@@ -357,7 +365,23 @@ public interface AuthTokenProvider {
   - **Help / About Dialog:** Displays app name (`Cascade Checklist`), `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **"Get Android App"** link (`https://github.com/johngavel/CheckList/releases/latest`, plus Play Store once published), **Open Source Licenses** (`Gson`, `OkHttp`, `FlatLaf`, `google-oauth-client-jetty`), **Quick Help** (waterfall behavior, due-date color cues, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)
 
 ### 6.2 Android App (`android-app`)
-- **Main Screen:** Project & Category filter controls, `RecyclerView` with **collapsible Category section headers** (`▼ / ▶ <Category Name> (<count>)`, collapse state persisted in `SharedPreferences`) and sorted task rows underneath, friendly empty states, clear sync status indicator, `+` FloatingActionButton, tap row to Edit, check/advance button to Complete, top-bar Undo/Sync actions + menu (`Notes`, `Templates`, `Recurring Tasks`, `Projects`, `Categories` with **Waterfall Progression** view, `Completed Log` with year selector, Project filter, and **Export/Download** via Android Storage Access Framework, `Drive Settings`, `Help / About` with version, MIT License, **"Get Desktop App (Linux .deb/Snap & Windows .exe/.msi)"** link to `https://github.com/johngavel/CheckList/releases/latest` plus Microsoft Store / Snap Store once published, Open Source Licenses, and Quick Help).
+- **Theme, Vector Icons & Visual Parity:**
+  - Centralized `SteelBlue` (`#4682B4`) accent in `res/values/colors.xml` + `Theme.MaterialComponents.DayNight` (`themes.xml`) supporting **Light / Dark / System** selection persisted in `SharedPreferences`.
+  - Crisp vector drawables matching Desktop's icons (`note`, `template`, `repeat`, `folder`, `layers`, `history`, `gear`, `info`, `pencil`, `trash`, check circle) plus adaptive launcher icon (`mipmap-*`).
+- **Main Screen (`MainActivity`):**
+  - **Filters:** **Project** dropdown/chip, **Category** dropdown/chip, and **`Upcoming (7d)`** toggle.
+  - **Main List:** `RecyclerView` displaying rounded **Category cards** ordered by `Category.sortOrder`, then name (`▼ / ▶` chevron + layers glyph + `<Category Name>` + `<N> tasks` pill badge; collapse state persisted in `SharedPreferences`). Task rows display a clickable check-circle button, `MM/DD/YYYY` due-date pill (**Red** for due today/`Today`/overdue, **Amber/Yellow** for due within 7 days), neutral Project chip with folder glyph, and task title.
+  - **Touch Interactions:** Tap check circle to **Complete/Advance**; tap row to **Edit**; **Delete Task** (with confirmation prompt) via long-press row action or **Delete** button inside the Task Editor.
+  - **Chrome & Sync Banner:** Friendly empty states, task count summary, `+` FloatingActionButton, top-bar **Undo** and **Sync Now** actions, clear sync status indicator (`Local-only`, `Syncing...`, `Synced`, `Offline`, `Auth Required`, `Update app required`), and overflow menu.
+- **Secondary Screens & Dialogs (Full Desktop Feature Parity):**
+  - **Task Editor:** Title, Project, Category, Due Date (`MM/DD/YYYY` + date picker with quick **Today**, **+7 Days**, and **Clear** buttons), plus **Delete** (with confirmation when editing).
+  - **Notes:** Sorted by Category → Project → Content, filterable by Project/Category (including `None` / stand-alone), multi-line input with `X / 500` character counter.
+  - **Templates:** Item builder + **Apply Template** with optional **Override Project**.
+  - **Recurring Tasks:** Full CRUD across all 10 frequencies + conditional **Every N days** when `Custom` is chosen, Start Date (`Today` shortcut), and automatic midnight/resume evaluation.
+  - **Projects & Categories:** Project CRUD; Category CRUD (`Sort Order`, `Next Category`), **Insert Before/After**, **Move Earlier/Later**, **Detach**, and **Waterfall Progression** chain viewer.
+  - **Completed Log:** Year selector + Project filter + **CSV & JSON Export/Download** via Android Storage Access Framework.
+  - **Settings:** Connect / Disconnect Google Drive (`drive.file`), sync status details, and **Light / Dark / System** theme toggle.
+  - **Help / About:** Displays `Cascade Checklist v<appVersion>+<buildNumber>`, MIT License, GitHub link, **"Get Desktop App (Linux .deb/Snap & Windows .exe/.msi)"** link (`https://github.com/johngavel/CheckList/releases/latest` plus Microsoft Store / Snap Store once published), Open Source Licenses, Quick Help, and **View / Copy / Share Diagnostic Log** (`logs/checklist.log` rotating 1 MB × 3 files under `Context.getFilesDir()/checklist/`).
 
 ---
 

@@ -1,0 +1,149 @@
+/*
+ * Copyright (c) 2026 John J. Gavel
+ * SPDX-License-Identifier: MIT
+ */
+
+package com.gavel.checklist.desktop.ui.dialogs;
+
+import com.gavel.checklist.core.BuildInfo;
+import com.gavel.checklist.desktop.app.DiagnosticLogManager;
+import com.gavel.checklist.desktop.theme.ThemeManager;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Frame;
+import java.io.IOException;
+import java.nio.file.Path;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
+
+/**
+ * Help / About dialog with app version, licenses, quick guide, Android link, and diagnostic log.
+ */
+public final class HelpAboutDialog extends JDialog {
+
+  private static final String RELEASES_URL =
+      "https://github.com/johngavel/CheckList/releases/latest";
+  private static final String GITHUB_URL = "https://github.com/johngavel/CheckList";
+  private static final int PAD = 16;
+  private static final int WIDTH = 680;
+  private static final int HEIGHT = 480;
+  private static final float TITLE_SCALE = 2.0f;
+
+  private final Path dataDir;
+
+  /** Creates and displays the Help / About dialog. */
+  public HelpAboutDialog(Frame owner, Path dataDir) {
+    super(owner, "About " + BuildInfo.APP_NAME, true);
+    this.dataDir = dataDir;
+    buildUi();
+    setSize(WIDTH, HEIGHT);
+    setLocationRelativeTo(owner);
+  }
+
+  private void buildUi() {
+    DialogSupport.bindEscapeToClose(this);
+    JPanel root = new JPanel(new BorderLayout(PAD, PAD));
+    root.setBorder(BorderFactory.createEmptyBorder(PAD, PAD, PAD, PAD));
+
+    JLabel header =
+        new JLabel(
+            BuildInfo.APP_NAME
+                + " v"
+                + BuildInfo.getVersion()
+                + " — Copyright (c) 2026 John J. Gavel (MIT)");
+    header.setFont(
+        header.getFont().deriveFont(Font.BOLD, header.getFont().getSize2D() + TITLE_SCALE));
+    root.add(header, BorderLayout.NORTH);
+
+    JTabbedPane tabs = new JTabbedPane();
+    tabs.addTab("Quick Help", readOnlyArea(quickHelpText()));
+    tabs.addTab("Open Source Licenses", readOnlyArea(openSourceLicensesText()));
+    tabs.addTab("Diagnostic Log", buildLogTab());
+    root.add(tabs, BorderLayout.CENTER);
+
+    JPanel south = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+    JButton androidBtn = new JButton("Get Android App");
+    ThemeManager.stylePrimaryButton(androidBtn);
+    androidBtn.addActionListener(ignored -> DialogSupport.openUrl(this, RELEASES_URL));
+    JButton githubBtn = new JButton("GitHub");
+    githubBtn.addActionListener(ignored -> DialogSupport.openUrl(this, GITHUB_URL));
+    JButton closeBtn = new JButton("Close");
+    closeBtn.addActionListener(ignored -> dispose());
+    south.add(androidBtn);
+    south.add(githubBtn);
+    south.add(closeBtn);
+    root.add(south, BorderLayout.SOUTH);
+    setContentPane(root);
+  }
+
+  private JPanel buildLogTab() {
+    JPanel panel = new JPanel(new BorderLayout(PAD, PAD));
+    String logText;
+    try {
+      logText = DiagnosticLogManager.readRecentLogTail(dataDir);
+    } catch (IOException ex) {
+      logText = "Unable to read log file: " + ex.getMessage();
+    }
+    JTextArea area = new JTextArea(logText);
+    area.setEditable(false);
+    panel.add(new JScrollPane(area), BorderLayout.CENTER);
+
+    JPanel bar = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+    JButton copyBtn = new JButton("Copy Diagnostic Log");
+    copyBtn.addActionListener(
+        ignored -> {
+          DialogSupport.copyToClipboard(area.getText());
+          JOptionPane.showMessageDialog(this, "Copied recent log entries to clipboard.");
+        });
+    bar.add(copyBtn);
+    panel.add(bar, BorderLayout.SOUTH);
+    return panel;
+  }
+
+  private static JScrollPane readOnlyArea(String content) {
+    JTextArea area = new JTextArea(content);
+    area.setEditable(false);
+    area.setLineWrap(true);
+    area.setWrapStyleWord(true);
+    return new JScrollPane(area);
+  }
+
+  private static String quickHelpText() {
+    return """
+        Cascade Checklist Quick Help
+
+        - Waterfall Progression: Completing a task logs the step into Completed-<Year>.json and
+          moves the task to its Category's configured Next Category (or marks it done if none).
+        - Undo (Ctrl+Z): Reverts the most recent completion (up to 50 steps) and removes its log entry.
+        - Due Date Cues: Red = overdue or due today; Yellow = due within 7 days.
+        - Notes: Can be Stand-alone, Project-only, or Project + Category (max 500 characters).
+        - Keyboard Shortcuts:
+          * Ctrl+N: New Task
+          * Ctrl+Z: Undo last completion
+          * F5: Sync Now
+          * Enter: Edit selected task
+          * Delete: Delete selected task
+          * Esc: Close active dialog
+        """;
+  }
+
+  private static String openSourceLicensesText() {
+    return """
+        Cascade Checklist uses the following open-source libraries:
+
+        - Gson (Apache License 2.0) — https://github.com/google/gson
+        - OkHttp (Apache License 2.0) — https://square.github.io/okhttp/
+        - FlatLaf (Apache License 2.0) — https://www.formdev.com/flatlaf/
+        - Google OAuth Client for Java (Apache License 2.0) — https://github.com/googleapis/google-oauth-java-client
+        - ArchUnit & JUnit 5 (Eclipse Public License 2.0 / Apache 2.0, test only)
+        """;
+  }
+}

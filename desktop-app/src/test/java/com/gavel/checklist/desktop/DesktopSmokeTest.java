@@ -15,9 +15,10 @@ import org.junit.jupiter.api.Test;
 class DesktopSmokeTest {
 
   @Test
-  void smokeTestFlag_returnsTrueAndAccentIsSteelBlue() {
+  void smokeTestFlag_initializesHeadlessStackAndReportsAccent() {
     assertEquals("#4682B4", ThemeManager.ACCENT_HEX);
     assertTrue(Main.runSmokeTestIfRequested(new String[] {"--smoke-test"}));
     assertFalse(Main.runSmokeTestIfRequested(new String[] {}));
+    assertFalse(ThemeManager.loadAppIcons().isEmpty());
   }
 }

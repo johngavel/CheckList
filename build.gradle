@@ -35,6 +35,7 @@ ext {
   gsonVersion = '2.11.0'
   okhttpVersion = '4.12.0'
   flatlafVersion = '3.5.4'
+  googleOauthClientVersion = '1.36.0'
   robolectricVersion = '4.14.1'
   androidXAppCompatVersion = '1.7.0'
   androidMaterialVersion = '1.12.0'
@@ -104,6 +105,7 @@ subprojects { sub ->
     sub.spotbugs {
       effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
       reportLevel = com.github.spotbugs.snom.Confidence.valueOf('MEDIUM')
+      excludeFilter = rootProject.file('config/spotbugs/exclude.xml')
     }
 
     sub.tasks.withType(Test).configureEach {

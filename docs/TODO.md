@@ -31,15 +31,15 @@ Local task list and backlog for the **Cascade Checklist** project.
 - [x] Add unit tests for models, waterfall/sort-order, recurrence, templates, notes, storage, and sync/conflict logic
 
 ## `desktop-app`
-- [ ] Set up `ThemeManager` (FlatLaf Light/Dark + `SteelBlue` `#4682B4` accent) and `SteelBlue` app icons (`icon.png`, `icon.ico`)
-- [ ] Build `MainFrame` (toolbar, Project/Category filters, collapsible Category sections, `Due Date | Project | Task` with red/yellow cues)
-- [ ] Build dialogs (Task, Notes with `X / 500` counter, Templates + Apply/Override, Recurring, Projects, Categories + Waterfall Progression, Completed Log + Year/Project filter + Export, Settings, Help / About with open-source licenses & quick help)
-- [ ] Wire midnight recurrence/date re-evaluation, single-instance `.lock`, rotating diagnostic logging, keyboard shortcuts, persisted UI/collapse state, graceful shutdown sync flush, `--smoke-test` flag, `SwingWorker` background sync, and Desktop OAuth 2.0 flow
+- [x] Set up `ThemeManager` (FlatLaf Light/Dark + `SteelBlue` `#4682B4` accent) and `SteelBlue` app icons (`icon.png`, `icon.ico`)
+- [x] Build `MainFrame` (responsive quarter-screen layout with compact `Menu ▾`, `VectorIcons`/`NavIcons`, paired `Project`/`Category` filters, `Upcoming (7d)`, collapsible Category cards, `Due Date | Project | Task` pills, and whole-row selection/unselection highlighting)
+- [x] Build dialogs (Task, Notes with `X / 500` counter, Templates + Apply/Override, Recurring, Projects, Categories + Waterfall Progression, Completed Log + Year/Project filter + Export, Settings, Help / About with open-source licenses & quick help)
+- [x] Wire midnight recurrence/date re-evaluation, single-instance `.lock`, rotating diagnostic logging, keyboard shortcuts, persisted UI/collapse state, graceful shutdown sync flush, `--smoke-test` flag, `SwingWorker` background sync, and Desktop OAuth 2.0 flow
 
 ## `android-app`
 - [x] Set up Android module (`minSdk 26`, `targetSdk 34`), `SteelBlue` theme/colors, adaptive launcher icon, and persistent release keystore *(skeleton & theme ready; launcher icon in Phase 4)*
-- [ ] Build `MainActivity` (Project/Category filters, collapsible Category `RecyclerView`, Undo/Sync, `Notes`, `Templates`, `Recurring`, `Projects`, `Categories` + Waterfall Progression, `Completed Log` + Export, `Help / About`)
-- [ ] Wire Google Sign-In / Credential Manager (`drive.file`), offline storage, Robolectric UI/system tests, and Windows-host Android 14 emulator testing
+- [ ] Build `MainActivity` (Project, Category & `Upcoming (7d)` filters, rounded collapsible Category `RecyclerView` with due/project pills, tap to Edit, check-circle Complete, long-press/editor Delete, Undo/Sync, `Notes` with filters/`X / 500`, `Templates`, `Recurring`, `Projects`, `Categories` + Insert/Reorder/Detach/Waterfall Progression, `Completed Log` + CSV/JSON Export, Settings with Light/Dark toggle, `Help / About` + Diagnostic Log)
+- [ ] Wire Google Sign-In / Credential Manager (`drive.file`), rotating `logs/checklist.log`, offline storage, midnight rollover refresh, Robolectric UI/system tests, and Windows-host Android 14 emulator testing
 
 ## Release & Polish
 - [ ] Add `CHANGELOG.md`, single-source versioning (`appVersion` / `versionCode` in `gradle.properties`), and auto-incrementing build numbers (`build-number.properties` locally, `GITHUB_RUN_NUMBER` in GitHub Actions)
