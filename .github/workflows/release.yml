@@ -81,6 +81,17 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - name: Ensure WiX Toolset v3 is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            choco install wixtoolset --version=3.14.1 -y --no-progress
+          }
+          $wixBin = "C:\Program Files (x86)\WiX Toolset v3.14\bin"
+          if (Test-Path $wixBin) {
+            $wixBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+
       - name: Build Windows .exe and .msi installers
         run: .\gradlew.bat --no-daemon :desktop-app:jpackageWindows
 

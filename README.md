@@ -6,14 +6,14 @@ Cross-platform **Cascade Checklist** application (Android `com.gavel.checklist` 
 
 ## Download & Install
 
-Pre-built packages are published on the [**GitHub Releases**](https://github.com/johngavel/CheckList/releases/latest) page:
+Pre-built packages are published on the [**GitHub Releases (`latest`)**](https://github.com/johngavel/CheckList/releases/latest) page (all [**All Releases**](https://github.com/johngavel/CheckList/releases)):
 
-| Platform | Package | Install / Run |
+| Platform | Download Location / Asset | Install / Run |
 | :--- | :--- | :--- |
-| **Linux (Ubuntu / Debian x64)** | `cascade-checklist_<version>-1_amd64.deb` | Download the `.deb` and run:<br>`sudo apt install ./cascade-checklist_*.deb` |
-| **Windows (x64)** | `Cascade Checklist-<version>.exe` or `.msi` | Download either installer and run it (no separate Java install required). |
-| **Cross-platform JAR** | `checklist-desktop.jar` | Requires Java 17+: `java -Xms32m -Xmx128m -jar checklist-desktop.jar` |
-| **Android (8.0+ / API 26+)** | `checklist-android.apk` | Download onto your device and open to sideload (allow *Install unknown apps*), or run `adb install -r checklist-android.apk`. |
+| **Windows (x64)** | Download `Cascade Checklist-<version>.exe` or `.msi` from [Latest Release](https://github.com/johngavel/CheckList/releases/latest) | Run either installer (no separate Java install required). |
+| **Android (8.0+ / API 26+)** | Direct APK: [checklist-android.apk](https://github.com/johngavel/CheckList/releases/latest/download/checklist-android.apk) ([Latest Release](https://github.com/johngavel/CheckList/releases/latest)) | Open the `.apk` on your device to install (allow *Install unknown apps*), or run `adb install -r checklist-android.apk`. |
+| **Linux (Ubuntu / Debian x64)** | Download `cascade-checklist_<version>-1_amd64.deb` from [Latest Release](https://github.com/johngavel/CheckList/releases/latest) | `sudo apt install ./cascade-checklist_*.deb` |
+| **Cross-platform JAR** | Direct JAR: [checklist-desktop.jar](https://github.com/johngavel/CheckList/releases/latest/download/checklist-desktop.jar) ([Latest Release](https://github.com/johngavel/CheckList/releases/latest)) | Requires Java 17+: `java -Xms32m -Xmx128m -jar checklist-desktop.jar` |
 
 *(Official **Google Play**, **Microsoft Store**, and **Ubuntu Snap Store** releases are planned after v1.0.0 stabilization — see `docs/PLAY_STORE_RELEASE.md` and `docs/IMPLEMENTATION_PLAN.md`.)*
 

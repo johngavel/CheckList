@@ -8,7 +8,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
-## [1.0.0] — Unreleased (Phase 5 Target)
+## [Unreleased]
+- Final cross-platform acceptance verification (Windows `.exe`/`.msi`, Android `.apk`, post-test reset) and `v1.0.0` promotion.
+
+---
+
+## [0.1.0] — 2026-12-21
 
 ### Added
 - **`sync-core` (Pure Java 17 Core):**
