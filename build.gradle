@@ -39,6 +39,8 @@ ext {
   robolectricVersion = '4.14.1'
   androidXAppCompatVersion = '1.7.0'
   androidMaterialVersion = '1.12.0'
+  androidXWorkVersion = '2.9.1'
+  playServicesAuthVersion = '21.3.0'
 }
 
 spotless {

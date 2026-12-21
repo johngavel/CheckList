@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="14"
+    android:viewportHeight="14">
+  <path
+      android:pathData="M7,2 A5,5 0 1,1 6.99,2 Z M7,7 V4.2 M7,7 L9.4,8"
+      android:strokeWidth="1.4"
+      android:strokeColor="@color/text_primary"
+      android:strokeLineCap="round"/>
+</vector>

@@ -220,20 +220,21 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 
 ---
 
-## Phase 4 — `android-app` (Java, API 26–34)
+## Phase 4 — `android-app` (Java, API 26–34) — **Completed (Ubuntu Build & Robolectric)**
 **Goal:** Build the Android client sharing `sync-core` in full feature & visual parity with Desktop, verified via Robolectric & Android 14 emulator.
 
-1. **Android module, theme & vector assets:**
-   - `build.gradle` (AGP, `minSdk 26`, `targetSdk 34`, release keystore signing, Android Lint)
-   - `res/values/colors.xml` (`accent = #4682B4`), `DayNight` `themes.xml`, Light/Dark/System preference in `SharedPreferences`, adaptive launcher icon (`mipmap-*`), and vector drawables matching Desktop glyphs
-2. **UI & screens (`com.gavel.checklist.android.ui`):**
-   - `MainActivity`: **Project**, **Category**, and **`Upcoming (7d)`** filters; `RecyclerView` with rounded **Category cards** (layers icon, `<N> tasks` pill, persisted collapse state), red/amber due-date pills, project chips, clickable check-circle completion, tap row to **Edit**, long-press/editor **Delete** with confirmation, empty states, task count & sync status (`Local-only`, `Syncing...`, `Synced`, `Offline`, `Auth Required`, `Update app required`), `+` FAB, Undo/Sync toolbar actions
-   - Overflow screens/dialogs: `Task Editor` (with **Today**, **+7 Days**, **Clear** shortcuts & **Delete**), `Notes` (Project/Category/`None` filters + `X / 500` counter), `Templates` (+ Apply/Override), `Recurring Tasks` (10 frequencies + Custom `N` days + `Today` shortcut), `Projects`, `Categories` (**Insert Before/After**, **Move Earlier/Later**, **Detach**, and **Waterfall Progression**), `Completed Log` (Year + Project filter + CSV/JSON Storage Access Framework export), `Settings` (Drive Connect/Disconnect + Light/Dark/System theme), `Help / About` (Companion Desktop link, Open Source Licenses, Quick Help, and Diagnostic Log viewer/share)
-3. **Android OAuth, Logging & Background Sync:**
-   - `AndroidOAuthTokenProvider` (Google Sign-In / Credential Manager with `drive.file`) + rotating `logs/checklist.log` (`1 MB × 3`, never logging secrets) + local-midnight recurrence/date refresh
-   - `ExecutorService` sync (launch/resume, ~5–10s debounced edit, 5-min periodic while open, optional 15-min `WorkManager`)
+1. **Android module, theme & vector assets — *Completed*:**
+   - Updated `build.gradle` and `android-app/build.gradle` with `androidx.work:work-runtime:2.9.1` and `com.google.android.gms:play-services-auth:21.3.0`.
+   - Added Light (`values/colors.xml`) + Dark (`values-night/colors.xml`) palettes (`accent = #4682B4`), `Theme.Material3.DayNight.NoActionBar` (`themes.xml`), adaptive SteelBlue launcher icons (`mipmap-anydpi-v26/*`), and vector drawables (`ic_brand_emblem`, nav/filter/row glyphs, `bg_card`, `bg_pill`).
+2. **UI & screens (`com.gavel.checklist.android.ui` & `dialogs`) — *Completed*:**
+   - `MainActivity`, `ChecklistSectionAdapter`, and `UiFormatters`: Project, Category, and `Upcoming (7d)` filters; rounded collapsible Category cards (layers glyph, `<N> tasks` pill, persisted collapse state); red/amber due pills & project chips; check-circle completion; tap row to Edit; long-press/editor Delete; empty states; task summary & sync status dot; `+` FAB; Undo/Sync toolbar actions.
+   - All secondary dialogs (`TaskEditorDialog`, `NotesDialog`, `TemplatesDialog`, `RecurringTasksDialog`, `ProjectsDialog`, `CategoriesDialog`, `CompletedLogDialog`, `SettingsDialog`, `HelpAboutDialog`, `DialogUiSupport`) including **Today/+7d/Clear**, `X / 500` counter + filtering, **Insert/Reorder/Detach/Waterfall Progression**, SAF CSV/JSON export, Light/Dark/System theme toggle, Desktop Companion link, and Diagnostic Log viewer/copy/share.
+3. **Android OAuth, Logging & Background Sync (`app` & `sync`) — *Completed*:**
+   - `ChecklistApp`, `AndroidPaths`, `AndroidPreferences`, and rotating `DiagnosticLogManager` (`logs/checklist.log`, `1 MB × 3` files).
+   - `AndroidOAuthTokenProvider` (`drive.file` via `GoogleSignIn`), `AndroidSyncController` (`ExecutorService` + `Handler` 6s debounce, 5-min foreground periodic, midnight rollover), and 15-min `DriveSyncWorker` (`WorkManager`).
 4. **Testing Gate:**
-   - **Robolectric** JVM UI/system tests pass and `:android-app:lint` passes on Ubuntu; signed `dist/checklist-android.apk` installs and runs on the Windows-host `checklist_api34` emulator (`adb install -r checklist-android.apk`).
+   - **Verified on Ubuntu:** `:android-app:lint`, Robolectric tests (`MainActivityTest`, `AndroidStorageAndLogTest`, `UiFormattersTest`), and signed release APK (`dist/checklist-android.apk`, `5.8M`) all pass in `./ci.sh` (`v0.1.0+41`, exit `0`).
+   - **Pending Phase 5 hardware step:** Install `dist/checklist-android.apk` onto the Windows-host `checklist_api34` Android 14 emulator (`adb install -r checklist-android.apk`).
 
 ---
 

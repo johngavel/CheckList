@@ -2,7 +2,7 @@
 
 # Checklist — Architecture & Design
 
-> Status: **v1 Active** — `sync-core` (Phase 2) & `desktop-app` (Phase 3) implemented; `android-app` (Phase 4) next.
+> Status: **v1 Code Complete** — `sync-core`, `desktop-app`, and `android-app` implemented & verified; Phase 5 (live Drive OAuth, emulator, & release) next.
 
 ---
 
@@ -59,10 +59,12 @@ Checklist/
 │   └── src/
 │       ├── main/AndroidManifest.xml
 │       ├── main/java/com/gavel/checklist/android/
-│       │   ├── ui/             # MainActivity, RecyclerView adapters, dialogs/activities
-│       │   └── auth/           # AndroidOAuthTokenProvider (Google Sign-In / Credential Manager)
-│       ├── main/res/           # layouts, menus, values/colors.xml (accent #4682B4), themes.xml, mipmap-* launcher icons
-│       └── test/java/com/gavel/checklist/android/
+│       │   ├── MainActivity.java
+│       │   ├── app/            # ChecklistApp, AndroidPaths, AndroidPreferences, DiagnosticLogManager
+│       │   ├── sync/           # AndroidOAuthTokenProvider (Google Sign-In), AndroidSyncController, DriveSyncWorker, SyncStatusListener
+│       │   └── ui/             # ChecklistSectionAdapter, UiFormatters, dialogs/ (TaskEditor, Notes, Templates, RecurringTasks, Projects, Categories, CompletedLog, Settings, HelpAbout, DialogUiSupport)
+│       ├── main/res/           # layouts, menus, vector drawables, values/ + values-night/ colors & DayNight theme (#4682B4), mipmap-* adaptive icons
+│       └── test/java/com/gavel/checklist/android/  # Robolectric MainActivityTest, AndroidStorageAndLogTest, UiFormattersTest
 ├── build.gradle                # Root Gradle config (Spotless, SpotBugs, shared Java 17 toolchain)
 ├── settings.gradle             # Includes :sync-core, :desktop-app, :android-app
 ├── gradle.properties           # JVM args, AndroidX flags, single-source appVersion & versionCode

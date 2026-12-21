@@ -78,6 +78,8 @@ dependencies {
   implementation project(':sync-core')
   implementation "androidx.appcompat:appcompat:${rootProject.ext.androidXAppCompatVersion}"
   implementation "com.google.android.material:material:${rootProject.ext.androidMaterialVersion}"
+  implementation "androidx.work:work-runtime:${rootProject.ext.androidXWorkVersion}"
+  implementation "com.google.android.gms:play-services-auth:${rootProject.ext.playServicesAuthVersion}"
 
   testImplementation 'junit:junit:4.13.2'
   testImplementation "org.robolectric:robolectric:${rootProject.ext.robolectricVersion}"

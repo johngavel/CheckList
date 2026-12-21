@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="14"
+    android:viewportHeight="14">
+  <path
+      android:pathData="M7,4.2 A2.8,2.8 0 1,1 6.99,4.2 Z M7,1.6 V3.1 M7,10.9 V12.4 M1.6,7 H3.1 M10.9,7 H12.4 M3.2,3.2 L4.3,4.3 M9.7,9.7 L10.8,10.8 M10.8,3.2 L9.7,4.3 M4.3,9.7 L3.2,10.8"
+      android:strokeWidth="1.4"
+      android:strokeColor="@color/text_primary"
+      android:strokeLineCap="round"/>
+</vector>

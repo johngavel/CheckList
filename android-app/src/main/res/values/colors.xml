@@ -3,4 +3,19 @@
 <resources>
   <color name="accent">#4682B4</color>
   <color name="accent_dark">#36648B</color>
+  <color name="canvas_bg">#F5F7FA</color>
+  <color name="card_bg">#FFFFFF</color>
+  <color name="card_border">#DCE1E8</color>
+  <color name="text_primary">#1E293B</color>
+  <color name="text_muted">#64748B</color>
+  <color name="overdue_bg">#FDE8E8</color>
+  <color name="overdue_fg">#A61B1B</color>
+  <color name="soon_bg">#FEF3C7</color>
+  <color name="soon_fg">#92400E</color>
+  <color name="chip_bg">#EDF2F7</color>
+  <color name="chip_fg">#334155</color>
+  <color name="sync_green">#22C55E</color>
+  <color name="sync_amber">#F59E0B</color>
+  <color name="sync_gray">#94A3B8</color>
+  <color name="danger_fg">#B91C1C</color>
 </resources>

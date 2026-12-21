@@ -37,9 +37,9 @@ Local task list and backlog for the **Cascade Checklist** project.
 - [x] Wire midnight recurrence/date re-evaluation, single-instance `.lock`, rotating diagnostic logging, keyboard shortcuts, persisted UI/collapse state, graceful shutdown sync flush, `--smoke-test` flag, `SwingWorker` background sync, and Desktop OAuth 2.0 flow
 
 ## `android-app`
-- [x] Set up Android module (`minSdk 26`, `targetSdk 34`), `SteelBlue` theme/colors, adaptive launcher icon, and persistent release keystore *(skeleton & theme ready; launcher icon in Phase 4)*
-- [ ] Build `MainActivity` (Project, Category & `Upcoming (7d)` filters, rounded collapsible Category `RecyclerView` with due/project pills, tap to Edit, check-circle Complete, long-press/editor Delete, Undo/Sync, `Notes` with filters/`X / 500`, `Templates`, `Recurring`, `Projects`, `Categories` + Insert/Reorder/Detach/Waterfall Progression, `Completed Log` + CSV/JSON Export, Settings with Light/Dark toggle, `Help / About` + Diagnostic Log)
-- [ ] Wire Google Sign-In / Credential Manager (`drive.file`), rotating `logs/checklist.log`, offline storage, midnight rollover refresh, Robolectric UI/system tests, and Windows-host Android 14 emulator testing
+- [x] Set up Android module (`minSdk 26`, `targetSdk 34`), `SteelBlue` Day/Night theme/colors, adaptive launcher icon, vector drawables, and persistent release keystore
+- [x] Build `MainActivity` (Project, Category & `Upcoming (7d)` filters, rounded collapsible Category `RecyclerView` with due/project pills, tap to Edit, check-circle Complete, long-press/editor Delete, Undo/Sync, `Notes` with filters/`X / 500`, `Templates`, `Recurring`, `Projects`, `Categories` + Insert/Reorder/Detach/Waterfall Progression, `Completed Log` + CSV/JSON Export, Settings with Light/Dark/System toggle, `Help / About` + Diagnostic Log)
+- [x] Wire Google Sign-In (`drive.file`), `AndroidSyncController` + 15-min `WorkManager`, rotating `logs/checklist.log`, offline storage, midnight rollover refresh, and Robolectric UI/unit tests *(Windows-host `checklist_api34` emulator live verification in Phase 5)*
 
 ## Release & Polish
 - [ ] Add `CHANGELOG.md`, single-source versioning (`appVersion` / `versionCode` in `gradle.properties`), and auto-incrementing build numbers (`build-number.properties` locally, `GITHUB_RUN_NUMBER` in GitHub Actions)

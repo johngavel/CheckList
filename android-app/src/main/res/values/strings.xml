@@ -2,4 +2,30 @@
 <!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
 <resources>
   <string name="app_name">Cascade Checklist</string>
+  <string name="cd_brand_emblem">Cascade Checklist logo</string>
+  <string name="cd_complete_task">Complete task</string>
+  <string name="cd_toggle_category">Toggle category visibility</string>
+  <string name="cd_new_task">New Task</string>
+  <string name="action_new_task">New Task</string>
+  <string name="action_undo">Undo</string>
+  <string name="action_sync">Sync Now</string>
+  <string name="action_notes">Notes</string>
+  <string name="action_templates">Templates</string>
+  <string name="action_recurring">Recurring Tasks</string>
+  <string name="action_projects">Projects</string>
+  <string name="action_categories">Categories &amp; Waterfall</string>
+  <string name="action_completed_log">Completed Log</string>
+  <string name="action_settings">Settings</string>
+  <string name="action_about">Help / About</string>
+  <string name="filter_project">Project</string>
+  <string name="filter_category">Category</string>
+  <string name="filter_upcoming">Upcoming (7d)</string>
+  <string name="col_due">DUE</string>
+  <string name="col_project">PROJECT</string>
+  <string name="col_task">TASK</string>
+  <string name="empty_title">All clear for now</string>
+  <string name="empty_subtitle">Tap + to create a task or adjust filters above.</string>
+  <string name="empty_cta">Create Task</string>
+  <string name="status_local_only">Local-only</string>
+  <string name="summary_zero">0 tasks</string>
 </resources>
