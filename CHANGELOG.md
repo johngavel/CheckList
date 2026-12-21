@@ -2,10 +2,29 @@
 
 # Changelog
 
-All notable changes to **Cascade Checklist** will be documented in this file.
+All notable changes to **Cascade Checklist** (`com.gavel.checklist`) are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses version + build stamping (`<appVersion>+<buildNumber>`).
 
-## [Unreleased]
-- Project documentation, coding standards, Gradle 8.10.2 multi-module skeleton (`:sync-core`, `:desktop-app`, `:android-app`), local CI/CD (`./ci.sh`, `./update-deps.sh`), and GitHub Actions (`ci.yml`, `release.yml`).
+---
+
+## [1.0.0] — Unreleased (Phase 5 Target)
+
+### Added
+- **`sync-core` (Pure Java 17 Core):**
+  - Domain models (`Project`, `Category`, `Task`, `CompletedLogEntry`, `RecurringTask`, `TaskTemplate`, `TemplateItem`, `Note`, `SyncState`) with single-line and length validations (`200` chars single-line, `500` chars notes).
+  - Global waterfall categories with cycle-safe `sortOrder` validation plus **Insert Before/After**, **Move Earlier/Later**, **Detach**, and **Progression Chains** view.
+  - Session **Undo** stack (up to 50 completions) that propagates undo tombstones cleanly to yearly completion logs (`completed-<YYYY>.json`) across syncs.
+  - Recurring task engine (`Daily`, `Weekdays`, `Weekly`, `Bi-weekly`, `Monthly`, `Bi-monthly`, `Quarterly`, `Semi-annual`, `Annual`, and `Custom` every `N` days) with deterministic occurrence IDs and catch-up.
+  - Reusable **Task Templates** with optional apply-time Project override, plus 3-mode **Notes** (stand-alone, project-only, project+category).
+  - Atomic JSON storage (`JsonStore` `.tmp` + `.bak`, `schemaVersion: 1`, 90-day tombstone pruning, lazy yearly logs) and two-way Google Drive REST v3 sync engine (`/GavelChecklistData/`, `drive.file` scope, single-flight coalescing, newer-`updatedAt` conflict resolution).
+- **`desktop-app` (Linux & Windows Swing + FlatLaf):**
+  - Modern FlatLaf Light/Dark UI (`SteelBlue` `#4682B4` accent), vector outline icons, responsive quarter-screen layout (`380×320` min bounds with compact `Menu ▾` overflow `< 860px`), and persistent window geometry.
+  - Collapsible Category cards, red/amber due-date urgency pills, project chips, `Upcoming (7d)` filter, whole-row selection/unselection highlighting (`Esc`, re-click, empty canvas click), double-click edit, single-instance lock, rotating diagnostic logs (`logs/checklist.log`), and loopback Google OAuth 2.0 sync.
+  - Full management dialogs, CSV/JSON log export, keyboard shortcuts (`Ctrl+N`, `Ctrl+Z`, `F5`, `Enter`, `Esc`, `Delete`), headless `--smoke-test`, and `jpackage` `.deb`/`.exe`/`.msi` + Shadow fat-JAR packaging.
+- **`android-app` (Android 8.0+ / API 26–34):**
+  - Material 3 Day/Night UI (`SteelBlue` `#4682B4`), adaptive launcher icon, and vector drawables matching the Desktop look and feel.
+  - `MainActivity` with collapsible Category cards, Project/Category/`Upcoming (7d)` filters, check-circle completion, tap-to-edit, long-press/editor delete, Undo/Sync toolbar actions, and secondary management dialogs (`Notes`, `Templates`, `Recurring`, `Projects`, `Categories` + Waterfall actions, `Completed Log` SAF CSV/JSON export, `Settings`, and `Help / About` with Diagnostic Log sharing).
+  - Google Sign-In (`drive.file`), `ExecutorService` debounced/foreground/midnight sync controller, and 15-minute `WorkManager` periodic background sync.
+- **CI/CD & Documentation:**
+  - Local `./ci.sh`, `./update-deps.sh`, Spotless, Checkstyle, PMD, SpotBugs, Android Lint, `codespell`, Robolectric tests, and GitHub Actions CI + release workflows.

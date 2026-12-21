@@ -61,8 +61,10 @@ tasks.register('jpackageDeb', Exec) {
     '--main-class', 'com.gavel.checklist.desktop.Main',
     '--java-options', '-Xms32m',
     '--java-options', '-Xmx128m',
+    '--java-options', '--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED',
     '--linux-shortcut',
     '--linux-menu-group', 'Utility',
+    '--resource-dir', file('src/main/packaging/linux').absolutePath,
     '--icon', file('src/main/resources/icons/icon.png').absolutePath,
     '--dest', outDir.absolutePath
   )

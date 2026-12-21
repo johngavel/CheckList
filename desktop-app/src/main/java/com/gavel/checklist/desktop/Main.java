@@ -16,10 +16,13 @@ import com.gavel.checklist.desktop.app.SingleInstanceLock;
 import com.gavel.checklist.desktop.theme.ThemeManager;
 import com.gavel.checklist.desktop.ui.MainFrame;
 import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.JOptionPane;
@@ -86,6 +89,7 @@ public final class Main {
       ChecklistService service = new ChecklistService(repository);
       service.initialize();
       DesktopSettings settings = new DesktopSettingsStore(dataDir).load();
+      configureLinuxDesktopWmClass();
       SwingUtilities.invokeLater(
           () -> {
             ThemeManager.applyTheme(settings.darkMode());
@@ -98,9 +102,24 @@ public final class Main {
           () ->
               JOptionPane.showMessageDialog(
                   null,
-                  "Failed to initialize application: " + ex.getMessage(),
+                  "Unable to start Cascade Checklist:\n" + ex.getMessage(),
                   BuildInfo.APP_NAME,
                   JOptionPane.ERROR_MESSAGE));
+    }
+  }
+
+  private static void configureLinuxDesktopWmClass() {
+    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+    if (!os.contains("linux")) {
+      return;
+    }
+    try {
+      Toolkit toolkit = Toolkit.getDefaultToolkit();
+      Field field = toolkit.getClass().getDeclaredField("awtAppClassName");
+      field.setAccessible(true);
+      field.set(toolkit, "cascade-checklist");
+    } catch (ReflectiveOperationException | RuntimeException ex) {
+      LOGGER.log(Level.FINE, "Skipping X11 WM_CLASS assignment", ex);
     }
   }
 }

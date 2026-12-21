@@ -25,6 +25,7 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Frame;
 import java.awt.GridBagLayout;
+import java.awt.Taskbar;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -124,6 +125,10 @@ final class MainFrameChrome {
     List<java.awt.Image> icons = ThemeManager.loadAppIcons();
     if (!icons.isEmpty()) {
       frame.setIconImages(icons);
+      if (Taskbar.isTaskbarSupported()
+          && Taskbar.getTaskbar().isSupported(Taskbar.Feature.ICON_IMAGE)) {
+        Taskbar.getTaskbar().setIconImage(icons.get(icons.size() - 1));
+      }
     }
   }
 
