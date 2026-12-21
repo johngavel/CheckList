@@ -113,12 +113,14 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
     private final ImageView chevronView;
     private final TextView titleView;
     private final TextView countView;
+    private final View columnHeaderView;
 
     HeaderHolder(@NonNull View itemView) {
       super(itemView);
       this.chevronView = itemView.findViewById(R.id.image_category_chevron);
       this.titleView = itemView.findViewById(R.id.text_category_title);
       this.countView = itemView.findViewById(R.id.text_category_count);
+      this.columnHeaderView = itemView.findViewById(R.id.container_column_header);
     }
 
     void bind(HeaderItem item, RowCallbacks callbacks) {
@@ -127,6 +129,7 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
       titleView.setText(item.category().name());
       int count = item.count();
       countView.setText(count + (count == 1 ? " task" : " tasks"));
+      columnHeaderView.setVisibility(item.collapsed() ? View.GONE : View.VISIBLE);
       itemView.setOnClickListener(ignored -> callbacks.onToggleCollapse().accept(item.category()));
     }
   }
@@ -164,11 +167,9 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
       LocalDate today = LocalDate.now();
       UiFormatters.DueUrgency urgency = UiFormatters.urgencyFor(dueDate, today);
       if (urgency == UiFormatters.DueUrgency.NONE) {
-        view.setText("No due");
-        applyBadgeStyle(
-            view,
-            ContextCompat.getColor(ctx, R.color.chip_bg),
-            ContextCompat.getColor(ctx, R.color.text_muted));
+        view.setText("—");
+        view.setBackground(null);
+        view.setTextColor(ContextCompat.getColor(ctx, R.color.text_muted));
       } else if (urgency == UiFormatters.DueUrgency.OVERDUE_OR_TODAY) {
         view.setText(dueDate.equals(today) ? "Today" : UiFormatters.formatUsDate(dueDate));
         applyBadgeStyle(
@@ -183,10 +184,8 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
             ContextCompat.getColor(ctx, R.color.soon_fg));
       } else {
         view.setText(UiFormatters.formatUsDate(dueDate));
-        applyBadgeStyle(
-            view,
-            ContextCompat.getColor(ctx, R.color.chip_bg),
-            ContextCompat.getColor(ctx, R.color.chip_fg));
+        view.setBackground(null);
+        view.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary));
       }
     }
 

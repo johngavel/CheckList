@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<resources>
+  <dimen name="col_done_width">48dp</dimen>
+  <dimen name="col_due_width">78dp</dimen>
+  <dimen name="col_project_width">84dp</dimen>
+</resources>

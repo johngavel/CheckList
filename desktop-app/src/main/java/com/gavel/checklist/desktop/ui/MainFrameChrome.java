@@ -142,7 +142,7 @@ final class MainFrameChrome {
     bar.setBackground(ThemeManager.cardBackground());
     bar.setBorder(
         BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(0, 0, 1, 0, ThemeManager.cardBorderColor()),
+            BorderFactory.createMatteBorder(0, 0, 2, 0, ThemeManager.ACCENT_COLOR),
             BorderFactory.createEmptyBorder(BAR_PAD_V, BAR_PAD_H, BAR_PAD_V, BAR_PAD_H)));
 
     JPanel left = buildPrimaryLeft(widgets, callbacks);

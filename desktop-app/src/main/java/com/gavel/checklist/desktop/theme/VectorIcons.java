@@ -100,7 +100,7 @@ public final class VectorIcons {
 
   /** Returns a clean completion circle glyph for task rows. */
   public static Icon checkCircle(boolean activeHover) {
-    Color stroke = activeHover ? ThemeManager.ACCENT_COLOR : defaultMutedFg();
+    Color stroke = ThemeManager.ACCENT_COLOR;
     return new SizedIcon(ICON_MEDIUM) {
       @Override
       public void paintIcon(Component c, Graphics g, int x, int y) {

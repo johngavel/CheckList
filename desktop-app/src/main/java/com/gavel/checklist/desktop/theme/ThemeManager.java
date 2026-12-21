@@ -30,7 +30,7 @@ public final class ThemeManager {
   private static final int SCROLLBAR_WIDTH = 10;
   private static final String[] ICON_RESOURCES = {"/icons/icon-64.png", "/icons/icon.png"};
 
-  private static final Color LIGHT_CANVAS = Color.decode("#F5F7FA");
+  private static final Color LIGHT_CANVAS = Color.decode("#EBF0F5");
   private static final Color LIGHT_CARD = Color.decode("#FFFFFF");
   private static final Color LIGHT_BORDER = Color.decode("#DCE1E8");
   private static final Color LIGHT_HOVER = Color.decode("#F3F6FA");
@@ -41,6 +41,8 @@ public final class ThemeManager {
   private static final Color LIGHT_SOON_FG = Color.decode("#92400E");
   private static final Color LIGHT_CHIP_BG = Color.decode("#EDF2F7");
   private static final Color LIGHT_CHIP_FG = Color.decode("#334155");
+  private static final Color LIGHT_ACCENT_PILL_BG = Color.decode("#E0ECF7");
+  private static final Color LIGHT_ACCENT_PILL_FG = Color.decode("#2B5B84");
 
   private static final Color DARK_CANVAS = Color.decode("#1E2024");
   private static final Color DARK_CARD = Color.decode("#26292E");
@@ -53,6 +55,8 @@ public final class ThemeManager {
   private static final Color DARK_SOON_FG = Color.decode("#FDE68A");
   private static final Color DARK_CHIP_BG = Color.decode("#343944");
   private static final Color DARK_CHIP_FG = Color.decode("#CBD5E1");
+  private static final Color DARK_ACCENT_PILL_BG = Color.decode("#233A50");
+  private static final Color DARK_ACCENT_PILL_FG = Color.decode("#93C5FD");
 
   private ThemeManager() {}
 
@@ -137,6 +141,14 @@ public final class ThemeManager {
 
   public static Color neutralChipForeground() {
     return isDarkActive() ? DARK_CHIP_FG : LIGHT_CHIP_FG;
+  }
+
+  public static Color accentPillBackground() {
+    return isDarkActive() ? DARK_ACCENT_PILL_BG : LIGHT_ACCENT_PILL_BG;
+  }
+
+  public static Color accentPillForeground() {
+    return isDarkActive() ? DARK_ACCENT_PILL_FG : LIGHT_ACCENT_PILL_FG;
   }
 
   /** Loads multi-resolution application icons from classpath resources. */

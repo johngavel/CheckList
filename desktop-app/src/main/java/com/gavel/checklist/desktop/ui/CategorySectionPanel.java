@@ -39,6 +39,7 @@ public final class CategorySectionPanel extends JPanel {
 
   private static final int SECTION_GAP = 10;
   private static final int HEADER_PAD_V = 9;
+  private static final int HEADER_ACCENT_BAR = 3;
   private static final float TITLE_SCALE = 1.5f;
 
   private final Category category;
@@ -91,8 +92,13 @@ public final class CategorySectionPanel extends JPanel {
     header.setOpaque(false);
     header.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     header.setBorder(
-        BorderFactory.createEmptyBorder(
-            HEADER_PAD_V, TaskRowSupport.HEADER_PAD_H, HEADER_PAD_V, TaskRowSupport.HEADER_PAD_H));
+        BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, HEADER_ACCENT_BAR, 0, 0, ThemeManager.ACCENT_COLOR),
+            BorderFactory.createEmptyBorder(
+                HEADER_PAD_V,
+                TaskRowSupport.HEADER_PAD_H,
+                HEADER_PAD_V,
+                TaskRowSupport.HEADER_PAD_H)));
 
     JPanel leftHeader = new JPanel(new FlowLayout(FlowLayout.LEFT, TaskRowSupport.HEADER_GAP, 0));
     leftHeader.setOpaque(false);
@@ -104,7 +110,7 @@ public final class CategorySectionPanel extends JPanel {
     String badgeText = count + (count == 1 ? " task" : " tasks");
     JLabel countBadge =
         TaskRowSupport.createPillLabel(
-            badgeText, ThemeManager.neutralChipBackground(), ThemeManager.neutralChipForeground());
+            badgeText, ThemeManager.accentPillBackground(), ThemeManager.accentPillForeground());
 
     header.add(leftHeader, BorderLayout.WEST);
     header.add(countBadge, BorderLayout.EAST);

@@ -14,6 +14,8 @@
   <color name="soon_fg">#FDE68A</color>
   <color name="chip_bg">#343944</color>
   <color name="chip_fg">#CBD5E1</color>
+  <color name="accent_pill_bg">#233A50</color>
+  <color name="accent_pill_fg">#93C5FD</color>
   <color name="sync_green">#22C55E</color>
   <color name="sync_amber">#F59E0B</color>
   <color name="sync_gray">#94A3B8</color>
