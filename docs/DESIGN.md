@@ -65,6 +65,7 @@ Checklist/
 ├── gradlew / gradlew.bat       # Gradle Wrapper scripts (Linux & Windows)
 ├── build-number.properties     # Gitignored local auto-incrementing buildNumber counter
 ├── ci.sh                       # Local CI/CD entry point (checks + dist/ packaging)
+├── update-deps.sh              # Local CI/CD maintenance script (Android SDK + Gradle/library update check)
 ├── .codespellrc                # Spellcheck config / ignore words
 ├── .gitignore
 ├── CHANGELOG.md                # Release notes for GitHub Releases
@@ -81,7 +82,7 @@ Checklist/
 ### 1.3 External Toolset & Local Environment Locations (Outside Repo)
 - **OpenJDK 17 (or 21):** `/usr/lib/jvm/java-17-openjdk-amd64` (provides `java`, `javac`, `jar`, `jpackage`)
 - **Gradle:** Pinned via `./gradlew` (no global Gradle install strictly required once wrapper is generated)
-- **Android SDK (`ANDROID_HOME`):** `~/Android/Sdk` (`platform-tools/adb`, `emulator/emulator`, `platforms/android-34`, `build-tools/34.0.0`, `system-images/android-34/google_apis/x86_64` AVD for Android 14 emulator testing), referenced by gitignored `local.properties` (`sdk.dir=...`)
+- **Android SDK (`ANDROID_HOME`):** `~/Android/Sdk` on Ubuntu (`platform-tools/adb`, `platforms/android-34`, `build-tools/34.0.0`), referenced by gitignored `local.properties` (`sdk.dir=...`). The Android 14 (`android-34` Google APIs) `checklist_api34` emulator runs on the **Windows host** (since the Ubuntu VMware guest lacks `/dev/kvm`).
 - **Spellcheck (`codespell`):** `/usr/bin/codespell` (or `~/.local/bin/codespell`)
 - **Local Signing & OAuth Secrets (never committed):**
   - Android persistent keystore: `~/.config/checklist-signing/release.jks` + `keystore.properties`
@@ -364,7 +365,7 @@ public interface AuthTokenProvider {
 
 ### 7.1 Build & Libraries
 - **JDK:** OpenJDK 17 (or 21)
-- **Build & Quality Plugins:** Gradle Wrapper (`./gradlew`) multi-project build, **Spotless** (Google Java Format + `licenseHeader`), **Checkstyle**, **PMD**, **SpotBugs**
+- **Build & Quality Plugins:** Gradle Wrapper (`./gradlew`) multi-project build, **Spotless** (Google Java Format + `licenseHeader`), **Checkstyle**, **PMD**, **SpotBugs**, **Gradle Versions Plugin** (`dependencyUpdates`)
 - **Libraries (`sync-core`):** Gson (pretty-printed JSON), OkHttp (direct Google Drive REST API v3 calls), JUnit 5 & **ArchUnit** for unit, integration, and boundary tests
 - **Libraries (`desktop-app`):** Java Swing + FlatLaf, `google-oauth-client-jetty` (app title `Cascade Checklist`, supports `--smoke-test` headless verification flag against a temp directory)
 - **Libraries (`android-app`):** Android Gradle Plugin (AGP, `applicationId "com.gavel.checklist"`, app title `Cascade Checklist`), AndroidX (`AppCompat`, `RecyclerView`, `Material`), Robolectric (JVM UI/system tests), Min SDK 26 (Android 8.0+) / Target SDK 34 (Android 14)
@@ -382,10 +383,11 @@ public interface AuthTokenProvider {
     - Two-device end-to-end sync simulation (`OkHttp MockWebServer` + two local repositories)
     - **Robolectric** Android UI/system tests on the JVM (plus optional Espresso/ADB on the Android 14 emulator)
     - Desktop fat-JAR launch smoke test (`java -jar dist/checklist-desktop.jar --smoke-test`)
+- **Dependency & SDK Maintenance (`./update-deps.sh`):** On-demand CI/CD maintenance script that updates Android CLI/SDK packages (`android update`, `android sdk update`) and reports available Gradle Wrapper & Java/Android dependency updates (`./gradlew dependencyUpdates`) while keeping `./ci.sh` builds pinned and reproducible.
 - **Local build numbering (`build-number.properties`, gitignored):** `./ci.sh` (or Gradle build task) auto-increments `buildNumber` on every local build, producing `appVersion+<buildNumber>` (displayed in Desktop/Android Help / About) without dirtying Git.
 - **Local artifact packaging (`dist/`, gitignored):**
   - **Desktop:** Runnable fat-JAR via **Gradle Shadow Plugin** (`dist/checklist-desktop.jar`) and native **`jpackage`** package (Ubuntu `.deb` when built on Linux; Windows `.exe` when built on Windows).
-  - **Android:** Signed release APK via **AGP** (`dist/checklist-android.apk`) using a persistent local keystore (`~/.config/checklist-signing/release.jks`), deployable to the Android 14 emulator via `adb install -r dist/checklist-android.apk`.
+  - **Android:** Signed release APK via **AGP** (`dist/checklist-android.apk`) using a persistent local keystore (`~/.config/checklist-signing/release.jks`), deployable to the Windows-host Android 14 emulator via `adb install -r checklist-android.apk`.
 
 ### 7.3 GitHub Actions CI/CD
 - **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, header check, `codespell`, `./gradlew check`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.

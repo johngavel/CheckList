@@ -7,46 +7,12 @@ Local task list and backlog for the **Cascade Checklist** project.
 ## Next Up — Tooling & Environment Setup
 *(Already installed on Ubuntu 26.04.1: `git`, `curl`, `unzip`, `dpkg-deb`)*
 
-- [ ] **OpenJDK 17 & `fakeroot`** (provides `java`, `javac`, `keytool`, `jpackage`, and `.deb` packaging):
-  ```bash
-  sudo apt update && sudo apt install -y openjdk-17-jdk fakeroot
-  ```
-- [ ] **`codespell`** (local CI spellcheck):
-  ```bash
-  sudo apt install -y codespell
-  ```
-- [ ] **Gradle** (used to bootstrap the `./gradlew` wrapper):
-  ```bash
-  sudo apt install -y gradle
-  ```
-- [ ] **Android SDK + Platform 34 + Build Tools + Android 14 Emulator (`checklist_api34`)**:
-  1. Download `commandlinetools-linux-*_latest.zip` from https://developer.android.com/studio#command-line-tools-only
-  2. Extract and install packages:
-     ```bash
-     mkdir -p ~/Android/Sdk/cmdline-tools
-     unzip ~/Downloads/commandlinetools-linux-*_latest.zip -d ~/Android/Sdk/cmdline-tools
-     mv ~/Android/Sdk/cmdline-tools/cmdline-tools ~/Android/Sdk/cmdline-tools/latest
-     ```
-  3. Add to `~/.bashrc` (then `source ~/.bashrc`):
-     ```bash
-     export ANDROID_HOME="$HOME/Android/Sdk"
-     export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-     ```
-  4. Accept licenses, install Android 14 SDK + emulator image, and create AVD:
-     ```bash
-     yes | sdkmanager --licenses
-     sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "emulator" "system-images;android-34;google_apis;x86_64"
-     avdmanager create avd -n checklist_api34 -k "system-images;android-34;google_apis;x86_64" -d "pixel_6"
-     ```
-- [ ] **Local `local.properties`** (gitignored, at `/home/user/Checklist/local.properties`):
-  ```properties
-  sdk.dir=/home/user/Android/Sdk
-  ```
-- [ ] **Persistent Android signing keystore** (`~/.config/checklist-signing/release.jks` + `keystore.properties`):
-  ```bash
-  mkdir -p ~/.config/checklist-signing
-  keytool -genkeypair -v -keystore ~/.config/checklist-signing/release.jks -alias checklist -keyalg RSA -keysize 2048 -validity 10000
-  ```
+- [x] **OpenJDK 17 & `fakeroot`**, **`codespell`**, and **Gradle** installed
+- [x] **Android SDK Command-Line Tools + Platform 34 + Build Tools 34.0.0** installed on Ubuntu (`~/Android/Sdk`)
+- [ ] **Android 14 Emulator (`checklist_api34`) on Windows host** (install Android Studio / Windows SDK + `system-images;android-34;google_apis;x86_64` and create `checklist_api34` AVD for APK testing)
+- [x] **Local `local.properties`** (gitignored, at `/home/user/Checklist/local.properties`)
+- [x] **Persistent Android signing keystore** generated at `~/.config/checklist-signing/release.jks`
+- [x] **Local `keystore.properties`** (gitignored, at `/home/user/Checklist/keystore.properties`)
 
 ## Requirements & Design
 - [x] Define v1 checklist and item fields
@@ -56,7 +22,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 ## `sync-core`
 - [ ] Initialize Gradle multi-module build (`settings.gradle`, `build.gradle`)
 - [ ] Add system-level tests (two-device sync simulation, Desktop `--smoke-test`, Android Robolectric UI tests, and `docs/TEST_PLAN.md`)
-- [ ] Set up local CI/CD (`./ci.sh`, Spotless + `licenseHeader`, Checkstyle, PMD, SpotBugs, Android Lint, header check, `codespell`, Shadow fat-JAR, `jpackage`, signed release APK with persistent keystore, and `dist/` artifact packaging)
+- [ ] Set up local CI/CD (`./ci.sh`, `./update-deps.sh`, Spotless + `licenseHeader`, Checkstyle, PMD, SpotBugs, Android Lint, header check, `codespell`, Shadow fat-JAR, `jpackage`, signed release APK with persistent keystore, and `dist/` artifact packaging)
 - [ ] Add GitHub Actions CI workflow (`.github/workflows/ci.yml` mirroring local verification on `push` to `main`) and tag-triggered release workflow (`.github/workflows/release.yml` for Ubuntu `.deb`, Windows `.exe` & `.msi`, fat-JAR, and Android `.apk`)
 - [ ] Implement domain models (`Project`, `Category`, `Task`, `CompletedLogEntry`, `RecurringTask`, `TaskTemplate`, `TemplateItem`, `Note`)
 - [ ] Implement services (`ChecklistService`, `WaterfallValidator`, `RecurrenceEngine`, `LogExporter`) with concise Javadoc on public APIs
@@ -73,7 +39,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 ## `android-app`
 - [ ] Set up Android module (`minSdk 26`, `targetSdk 34`), `SteelBlue` theme/colors, adaptive launcher icon, and persistent release keystore
 - [ ] Build `MainActivity` (Project/Category filters, collapsible Category `RecyclerView`, Undo/Sync, `Notes`, `Templates`, `Recurring`, `Projects`, `Categories` + Waterfall Progression, `Completed Log` + Export, `Help / About`)
-- [ ] Wire Google Sign-In / Credential Manager (`drive.file`), offline storage, Robolectric UI/system tests, and Android 14 emulator testing
+- [ ] Wire Google Sign-In / Credential Manager (`drive.file`), offline storage, Robolectric UI/system tests, and Windows-host Android 14 emulator testing
 
 ## Release & Polish
 - [ ] Add `CHANGELOG.md`, single-source versioning (`appVersion` / `versionCode` in `gradle.properties`), and auto-incrementing build numbers (`build-number.properties` locally, `GITHUB_RUN_NUMBER` in GitHub Actions)

@@ -23,6 +23,7 @@ Quick reference for building, testing, signing, and releasing **Cascade Checklis
 | File / Path | Purpose |
 | :--- | :--- |
 | `ci.sh` | Local CI/CD script (checks + builds `dist/` artifacts) |
+| `update-deps.sh` | Local CI/CD script to update Android SDK and check Gradle/library updates |
 | `build.gradle`, `settings.gradle` | Multi-module Gradle build (`:sync-core`, `:desktop-app`, `:android-app`) |
 | `gradle.properties` | Single source for `appVersion` & `versionCode` |
 | `build-number.properties` | *(Gitignored)* Auto-incremented local `buildNumber` (`appVersion+<buildNumber>`) |
@@ -69,6 +70,9 @@ git push origin main
 # Run full local CI/CD (checks + build dist/ artifacts)
 ./ci.sh
 
+# Update Android SDK & check Gradle/Java/Android dependency updates
+./update-deps.sh
+
 # Auto-format all Java files (Spotless)
 ./gradlew spotlessApply
 
@@ -87,11 +91,9 @@ java -jar dist/checklist-desktop.jar
 # Run Desktop headless smoke test
 java -jar dist/checklist-desktop.jar --smoke-test
 
-# Start the Android 14 emulator (if not already running)
-~/Android/Sdk/emulator/emulator -avd checklist_api34 &
-
-# Install signed Android APK onto the running Android 14 emulator
-adb install -r dist/checklist-android.apk
+# On Windows host: start the Android 14 emulator and install the built APK
+emulator -avd checklist_api34
+adb install -r checklist-android.apk
 ```
 
 ---

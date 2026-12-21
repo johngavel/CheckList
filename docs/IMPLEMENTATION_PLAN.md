@@ -6,8 +6,8 @@ Phased execution plan from environment & CI/CD setup through coding, testing, an
 
 ---
 
-## Phase 0 — Environment, Signing & Tooling Setup
-**Goal:** Prepare the local Ubuntu 26.04.1 machine with all required free/open-source SDKs, Android 14 emulator, and persistent signing keys. *(Already installed: `git`, `curl`, `unzip`, `dpkg-deb`.)*
+## Phase 0 — Environment, Signing & Tooling Setup *(Complete on Ubuntu)*
+**Goal:** Prepare the local Ubuntu 26.04.1 machine with all required free/open-source SDKs and persistent signing keys. *(Already installed: `git`, `curl`, `unzip`, `dpkg-deb`.)*
 
 ### Step 0.1 — Install OpenJDK 17, `fakeroot`, `codespell`, and Gradle
 ```bash
@@ -30,7 +30,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 ### Step 0.2 — Install Android SDK Command-Line Tools
 1. Download the latest Linux **Command line tools only** zip (`commandlinetools-linux-*_latest.zip`) from:
    https://developer.android.com/studio#command-line-tools-only
-2. Extract into the standard `cmdline-tools/latest` layout:
+2. Extract directly into `~/Android/Sdk/cmdline-tools/latest` *(make sure `cmdline-tools/` lives inside `~/Android/Sdk/`, not directly under `~/Android/`)*:
    ```bash
    mkdir -p ~/Android/Sdk/cmdline-tools
    unzip ~/Downloads/commandlinetools-linux-*_latest.zip -d ~/Android/Sdk/cmdline-tools
@@ -46,37 +46,29 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    EOF
    source ~/.bashrc
    ```
-4. **Verify:** `sdkmanager --version` prints a version without errors.
-
-### Step 0.3 — Install Android 14 (API 34) Packages & Create Emulator AVD
-1. Accept SDK licenses and install platform tools, API 34 SDK, build tools, emulator, and Google APIs x86_64 system image:
-   ```bash
-   yes | sdkmanager --licenses
-   sdkmanager \
-     "platform-tools" \
-     "platforms;android-34" \
-     "build-tools;34.0.0" \
-     "emulator" \
-     "system-images;android-34;google_apis;x86_64"
-   ```
-   *(The `google_apis` image includes Google Play Services, which is required for Google Sign-In and Drive OAuth inside the emulator.)*
-2. Create the `checklist_api34` AVD:
-   ```bash
-   avdmanager create avd \
-     -n checklist_api34 \
-     -k "system-images;android-34;google_apis;x86_64" \
-     -d "pixel_6"
-   ```
-3. *(Recommended)* Verify KVM hardware acceleration for smooth emulator performance:
-   ```bash
-   ls -l /dev/kvm
-   ```
-   *(If `/dev/kvm` exists and your user isn't in the `kvm` group: `sudo usermod -aG kvm "$USER"`, then log out/in.)*
 4. **Verify:**
    ```bash
-   adb version
-   emulator -list-avds   # should print: checklist_api34
+   which android           # should print: /home/user/Android/Sdk/cmdline-tools/latest/bin/android
+   android --version
    ```
+
+### Step 0.3 — Install Android 14 (API 34) Build Packages on Ubuntu
+*(Because Ubuntu runs inside a VMware guest without `/dev/kvm` nested VT-x, the Android emulator cannot run inside the Ubuntu VM—only the build/test SDK packages are needed on Ubuntu, while the Android 14 emulator runs on the **Windows host**.)*
+
+1. Install platform tools, API 34 SDK, and build tools on Ubuntu using Android CLI (`android sdk`, replacing deprecated `sdkmanager`):
+   ```bash
+   android sdk install \
+     "platform-tools" \
+     "platforms;android-34" \
+     "build-tools;34.0.0"
+   ```
+   *(Verified installed: `platform-tools` 37.0.3, `platforms;android-34`, `build-tools;34.0.0`.)*
+2. **Verify on Ubuntu:**
+   ```bash
+   adb version
+   ```
+3. **Android 14 Emulator Setup (on Windows Host):**
+   - On the **Windows** host (which has native hardware acceleration via Windows Hypervisor Platform), install Android Studio or Windows Android SDK Command-Line Tools, install `platforms;android-34` + `system-images;android-34;google_apis;x86_64`, and create AVD `checklist_api34` (`pixel_6`) to run/test `checklist-android.apk` via `adb install -r`.
 
 ### Step 0.4 — Create Persistent Android Signing Keystore & Local Config Files
 1. Generate the persistent release keystore **outside** the repository:
@@ -94,17 +86,27 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    ```
 3. Create `/home/user/Checklist/local.properties` *(gitignored)*:
    ```properties
+   # Copyright (c) 2026 John J. Gavel
+   # SPDX-License-Identifier: MIT
+
    sdk.dir=/home/user/Android/Sdk
    ```
-4. Create `/home/user/Checklist/keystore.properties` *(gitignored)*:
+4. Create `/home/user/Checklist/keystore.properties` *(gitignored, `chmod 600`)*:
    ```properties
+   # Copyright (c) 2026 John J. Gavel
+   # SPDX-License-Identifier: MIT
+
    storeFile=/home/user/.config/checklist-signing/release.jks
    storePassword=YOUR_STORE_PASSWORD
    keyAlias=checklist
    keyPassword=YOUR_KEY_PASSWORD
    ```
+5. **Verify keystore, permissions, and gitignore:**
+   - Run `chmod 600 /home/user/Checklist/keystore.properties`
+   - Verify `git check-ignore -v local.properties keystore.properties`
+   - Verify `storePassword`, `keyAlias`, and `keyPassword` with `keytool -list` and a temporary `jarsigner` test JAR check (`rm -rf` temp dir afterward).
 
-**Phase 0 Exit Criteria:** `java -version`, `jpackage --version`, `codespell --version`, `gradle --version`, `adb version`, `emulator -list-avds`, `local.properties`, `keystore.properties`, and `~/.config/checklist-signing/release.jks` are all in place and working.
+**Phase 0 Exit Criteria:** OpenJDK `17.0.21.1` (`java`, `javac`, `jpackage`, `keytool`, `jarsigner`), `codespell`, `gradle`, `fakeroot`, `adb` (`37.0.3`), `platforms;android-34`, `build-tools;34.0.0`, `local.properties`, `keystore.properties` (`-rw-------`), and `~/.config/checklist-signing/release.jks` are all verified on Ubuntu (`checklist_api34` AVD on Windows host deferred to Phase 4).
 
 ---
 
@@ -114,12 +116,13 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 1. **Root build & versioning files:**
    - `settings.gradle` (`:sync-core`, `:desktop-app`, `:android-app`)
    - `gradle.properties` (single-source `appVersion`, `versionCode`, JVM args, AndroidX flags)
-   - `build.gradle` (Java 17 toolchain, **Spotless** with Google Java Format + `licenseHeader`, **Checkstyle**, **PMD**, **SpotBugs**, **JUnit 5**) + `config/checkstyle/checkstyle.xml` & `config/pmd/ruleset.xml`
+   - `build.gradle` (Java 17 toolchain, **Spotless** with Google Java Format + `licenseHeader`, **Checkstyle**, **PMD**, **SpotBugs**, **JUnit 5**, and **`com.github.ben-manes.versions`** for dependency update checks) + `config/checkstyle/checkstyle.xml` & `config/pmd/ruleset.xml`
    - Generate `./gradlew` & `gradlew.bat`
    - Create `.codespellrc`, `CHANGELOG.md`, and gitignored `build-number.properties` auto-increment task
-2. **Local CI/CD (`./ci.sh`):**
-   - Runs `codespell`, copyright header check (`.md`/`.sh`/`.yml`/`.xml`), `./gradlew spotlessCheck checkstyleMain checkstyleTest pmdMain pmdTest spotbugsMain spotbugsTest :android-app:lint check`
-   - Packages `dist/checklist-desktop.jar` (**Shadow Plugin**), runs `--smoke-test`, builds native **`jpackage`** (`.deb` on Linux / `.exe` on Windows), and builds signed `dist/checklist-android.apk` (**AGP**)
+2. **Local CI/CD (`./ci.sh`) & Maintenance (`./update-deps.sh`):**
+   - `./ci.sh` runs `codespell`, copyright header check (`.md`/`.sh`/`.yml`/`.xml`), `./gradlew spotlessCheck checkstyleMain checkstyleTest pmdMain pmdTest spotbugsMain spotbugsTest :android-app:lint check`
+   - `./ci.sh` packages `dist/checklist-desktop.jar` (**Shadow Plugin**), runs `--smoke-test`, builds native **`jpackage`** (`.deb` on Linux / `.exe` on Windows), and builds signed `dist/checklist-android.apk` (**AGP**)
+   - `./update-deps.sh` updates Android CLI/SDK packages (`android update`, `android sdk update`) and checks Gradle & Java/Android dependency updates (`./gradlew dependencyUpdates`) on demand without breaking reproducible CI builds
 3. **GitHub Actions Workflows:**
    - `.github/workflows/ci.yml`: Mirrors local verification on every `push` to `main` using `GITHUB_RUN_NUMBER`
    - `.github/workflows/release.yml`: Triggered on `v*` tags; builds and attaches Ubuntu `.deb`, Windows `.exe`, `checklist-desktop.jar`, and Android `.apk` to a GitHub Release
@@ -190,7 +193,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    - `AndroidOAuthTokenProvider` (Google Sign-In / Credential Manager with `drive.file`)
    - `ExecutorService` sync (launch/resume, ~5–10s debounced edit, 5-min periodic while open, optional 15-min `WorkManager`)
 4. **Testing Gate:**
-   - **Robolectric** JVM UI/system tests pass, `:android-app:lint` passes, signed `dist/checklist-android.apk` installs and runs on `checklist_api34` emulator (`adb install -r dist/checklist-android.apk`)
+   - **Robolectric** JVM UI/system tests pass and `:android-app:lint` passes on Ubuntu; signed `dist/checklist-android.apk` installs and runs on the Windows-host `checklist_api34` emulator (`adb install -r checklist-android.apk`).
 
 ---
 
@@ -199,7 +202,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 
 1. **Google Cloud Project setup:** Create one Google Cloud Project (`drive.file` scope) with Desktop and Android OAuth Client IDs (using `release.jks` SHA-1).
 2. **Execute `docs/TEST_PLAN.md`:**
-   - Verify live Desktop (Linux/Windows) ↔ Google Drive (`/GavelChecklistData/`) ↔ Android 14 emulator (`checklist_api34`) sync, offline fallback, Undo across syncs, recurring midnight catch-up, templates, notes, and log exports.
+   - Verify live Desktop (Linux/Windows) ↔ Google Drive (`/GavelChecklistData/`) ↔ Windows-host Android 14 emulator (`checklist_api34`) sync, offline fallback, Undo across syncs, recurring midnight catch-up, templates, notes, and log exports.
    - Verify installing Ubuntu `.deb` locally (and Windows `.exe` on Windows).
 3. **Publish `v1.0.0` GitHub Release:**
    - Update `appVersion` / `versionCode` in `gradle.properties` and `CHANGELOG.md`, commit & push to `main` (`ci.yml` green).
