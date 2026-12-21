@@ -21,14 +21,14 @@ Local task list and backlog for the **Cascade Checklist** project.
 
 ## `sync-core`
 - [x] Initialize Gradle multi-module build (`settings.gradle`, `build.gradle`, Gradle 8.10.2 Wrapper)
-- [ ] Add system-level tests (two-device sync simulation, Desktop `--smoke-test`, Android Robolectric UI tests, and `docs/TEST_PLAN.md`) — *skeleton `--smoke-test`, ArchUnit, and Robolectric tests wired; two-device sync & `TEST_PLAN.md` next*
+- [ ] Add system-level tests (two-device sync simulation, Desktop `--smoke-test`, Android Robolectric UI tests, and `docs/TEST_PLAN.md`) — *`TwoDeviceSyncSimulationTest`, `--smoke-test`, ArchUnit, and Robolectric skeleton wired; full Desktop/Android UI & `TEST_PLAN.md` in Phases 3–5*
 - [x] Set up local CI/CD (`./ci.sh`, `./update-deps.sh`, Spotless + `licenseHeader`, Checkstyle, PMD, SpotBugs, Android Lint, header check, `codespell`, Shadow fat-JAR, `jpackage`, signed release APK with persistent keystore, and `dist/` artifact packaging)
 - [x] Add GitHub Actions CI workflow (`.github/workflows/ci.yml` mirroring local verification on `push` to `main`) and tag-triggered release workflow (`.github/workflows/release.yml` for Ubuntu `.deb`, Windows `.exe` & `.msi`, fat-JAR, and Android `.apk`)
-- [ ] Implement domain models (`Project`, `Category`, `Task`, `CompletedLogEntry`, `RecurringTask`, `TaskTemplate`, `TemplateItem`, `Note`)
-- [ ] Implement services (`ChecklistService`, `WaterfallValidator`, `RecurrenceEngine`, `LogExporter`) with concise Javadoc on public APIs
-- [ ] Implement local JSON storage repository (`JsonStore` atomic writes + `.bak` recovery, `schemaVersion: 1` wrapper, deterministic `SeedData`)
-- [ ] Implement Google Drive API v3 sync engine (`DriveSyncEngine`, `DriveHttpClient`, `AuthTokenProvider`)
-- [ ] Add unit tests for models, waterfall/sort-order, recurrence, templates, notes, storage, and sync/conflict logic
+- [x] Implement domain models (`Project`, `Category`, `Task`, `CompletedLogEntry`, `RecurringTask`, `TaskTemplate`, `TemplateItem`, `Note`)
+- [x] Implement services (`ChecklistService`, `WaterfallValidator`, `RecurrenceEngine`, `LogExporter`) with concise Javadoc on public APIs
+- [x] Implement local JSON storage repository (`JsonStore` atomic writes + `.bak` recovery, `schemaVersion: 1` wrapper, deterministic `SeedData`)
+- [x] Implement Google Drive API v3 sync engine (`DriveSyncEngine`, `DriveHttpClient`, `AuthTokenProvider`)
+- [x] Add unit tests for models, waterfall/sort-order, recurrence, templates, notes, storage, and sync/conflict logic
 
 ## `desktop-app`
 - [ ] Set up `ThemeManager` (FlatLaf Light/Dark + `SteelBlue` `#4682B4` accent) and `SteelBlue` app icons (`icon.png`, `icon.ico`)

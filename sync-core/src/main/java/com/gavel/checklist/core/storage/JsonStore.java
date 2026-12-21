@@ -1,0 +1,178 @@
+/*
+ * Copyright (c) 2026 John J. Gavel
+ * SPDX-License-Identifier: MIT
+ */
+
+package com.gavel.checklist.core.storage;
+
+import com.gavel.checklist.core.model.ChecklistConstants;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.reflect.TypeToken;
+import java.io.IOException;
+import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * UTF-8 JSON serializer/deserializer with {@code schemaVersion} validation, {@code .bak} backups,
+ * and atomic file replacement.
+ */
+public final class JsonStore {
+
+  private static final String SCHEMA_VERSION_FIELD = "schemaVersion";
+  private static final String TMP_SUFFIX = ".tmp";
+  private static final String BAK_SUFFIX = ".bak";
+
+  private final Gson gson;
+
+  /** Creates a new {@link JsonStore} using the shared {@link GsonFactory}. */
+  public JsonStore() {
+    this.gson = GsonFactory.getGson();
+  }
+
+  /**
+   * Reads a versioned list from {@code path}, returning an empty list if the file does not exist.
+   *
+   * @param path target JSON file
+   * @param itemClass element class inside the envelope
+   * @param <T> element type
+   * @return immutable list of deserialized items
+   * @throws IOException on read, parse, or unsupported {@code schemaVersion} errors
+   */
+  public <T> List<T> readList(Path path, Class<T> itemClass) throws IOException {
+    Objects.requireNonNull(path, "path must not be null");
+    Objects.requireNonNull(itemClass, "itemClass must not be null");
+    if (!Files.exists(path)) {
+      return List.of();
+    }
+    String json = Files.readString(path, StandardCharsets.UTF_8);
+    return parseListJson(json, itemClass);
+  }
+
+  /**
+   * Serializes {@code items} inside a {@link SchemaEnvelope} and writes atomically to {@code path}.
+   *
+   * @param path target JSON file
+   * @param items items to persist
+   * @param itemClass element class
+   * @param <T> element type
+   * @throws IOException on write errors
+   */
+  public <T> void writeList(Path path, List<T> items, Class<T> itemClass) throws IOException {
+    Objects.requireNonNull(path, "path must not be null");
+    Objects.requireNonNull(itemClass, "itemClass must not be null");
+    String json = toListJson(items, itemClass);
+    writeAtomic(path, json);
+  }
+
+  /**
+   * Parses a {@link SchemaEnvelope} JSON string into an immutable list while enforcing {@link
+   * ChecklistConstants#SCHEMA_VERSION}.
+   *
+   * @param json JSON string to parse
+   * @param itemClass element class
+   * @param <T> element type
+   * @return immutable list of parsed items
+   * @throws IOException if JSON is invalid or {@code schemaVersion} exceeds supported version
+   */
+  public <T> List<T> parseListJson(String json, Class<T> itemClass) throws IOException {
+    if (json == null || json.isBlank()) {
+      return List.of();
+    }
+    JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+    JsonElement versionEl = root.get(SCHEMA_VERSION_FIELD);
+    int version = versionEl == null ? ChecklistConstants.SCHEMA_VERSION : versionEl.getAsInt();
+    if (version > ChecklistConstants.SCHEMA_VERSION) {
+      throw new SchemaVersionException(version, ChecklistConstants.SCHEMA_VERSION);
+    }
+    Type envelopeType = TypeToken.getParameterized(SchemaEnvelope.class, itemClass).getType();
+    SchemaEnvelope<T> envelope = gson.fromJson(root, envelopeType);
+    if (envelope == null || envelope.items() == null) {
+      return List.of();
+    }
+    return List.copyOf(envelope.items());
+  }
+
+  /**
+   * Formats {@code items} inside a {@link SchemaEnvelope} JSON string.
+   *
+   * @param items items to serialize
+   * @param itemClass element class
+   * @param <T> element type
+   * @return pretty-printed JSON string
+   */
+  public <T> String toListJson(List<T> items, Class<T> itemClass) {
+    SchemaEnvelope<T> envelope = new SchemaEnvelope<>(ChecklistConstants.SCHEMA_VERSION, items);
+    Type envelopeType = TypeToken.getParameterized(SchemaEnvelope.class, itemClass).getType();
+    return gson.toJson(envelope, envelopeType) + System.lineSeparator();
+  }
+
+  /**
+   * Reads a single JSON object of {@code type} from {@code path}, returning {@code defaultValue} if
+   * the file does not exist.
+   *
+   * @param path target JSON file
+   * @param type object class
+   * @param defaultValue fallback when missing
+   * @param <T> object type
+   * @return deserialized object or {@code defaultValue}
+   * @throws IOException on I/O errors
+   */
+  public <T> T readObject(Path path, Class<T> type, T defaultValue) throws IOException {
+    Objects.requireNonNull(path, "path must not be null");
+    Objects.requireNonNull(type, "type must not be null");
+    if (!Files.exists(path)) {
+      return defaultValue;
+    }
+    String json = Files.readString(path, StandardCharsets.UTF_8);
+    T parsed = gson.fromJson(json, type);
+    return parsed == null ? defaultValue : parsed;
+  }
+
+  /**
+   * Serializes a single object as pretty JSON and writes atomically to {@code path}.
+   *
+   * @param path target JSON file
+   * @param value object to serialize
+   * @param <T> object type
+   * @throws IOException on write errors
+   */
+  public <T> void writeObject(Path path, T value) throws IOException {
+    Objects.requireNonNull(path, "path must not be null");
+    Objects.requireNonNull(value, "value must not be null");
+    writeAtomic(path, gson.toJson(value) + System.lineSeparator());
+  }
+
+  /**
+   * Writes UTF-8 text using a {@code .bak} backup copy, {@code .tmp} staging file, and atomic move.
+   *
+   * @param target destination file path
+   * @param content UTF-8 file contents
+   * @throws IOException on write or move failure
+   */
+  public void writeAtomic(Path target, String content) throws IOException {
+    Path parent = target.getParent();
+    if (parent != null) {
+      Files.createDirectories(parent);
+    }
+    if (Files.exists(target)) {
+      Path backup = target.resolveSibling(target.getFileName() + BAK_SUFFIX);
+      Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
+    }
+    Path temp = target.resolveSibling(target.getFileName() + TMP_SUFFIX);
+    Files.writeString(temp, content, StandardCharsets.UTF_8);
+    try {
+      Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    } catch (AtomicMoveNotSupportedException ex) {
+      Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+    }
+  }
+}

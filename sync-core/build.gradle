@@ -13,6 +13,7 @@ dependencies {
 
   testImplementation "org.junit.jupiter:junit-jupiter:${rootProject.ext.junitVersion}"
   testImplementation "com.tngtech.archunit:archunit-junit5:${rootProject.ext.archUnitVersion}"
+  testImplementation "com.squareup.okhttp3:mockwebserver:${rootProject.ext.okhttpVersion}"
   testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
