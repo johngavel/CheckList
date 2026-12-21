@@ -37,9 +37,9 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 - [x] Copy/build Windows installer (`gradlew.bat :desktop-app:jpackageWindows`), install `Cascade Checklist-<version>.exe` (or `.msi`), and launch from the Start Menu.
 - [x] Verify Light/Dark theme switch persists across restart and `%LOCALAPPDATA%\GavelChecklist\` holds state files cleanly.
 
-### 2.3 Android 14 Emulator (`checklist_api34` on Windows Host)
-- [ ] Boot `emulator -avd checklist_api34` and run `adb install -r checklist-android.apk`.
-- [ ] Launch **Cascade Checklist**, inspect Material3 Light/Dark cards, red/amber due pills, Project chips, `Upcoming (7d)` filter, `+` FAB, overflow screens, and `Help / About` (**Get Desktop App** link + Diagnostic Log).
+### 2.3 Android App (Physical Android Device)
+- [ ] Download `checklist-android.apk` from [GitHub Releases](https://github.com/johngavel/CheckList/releases/latest) onto the Android device (allow *Install unknown apps*) or install over USB with `adb install -r checklist-android.apk`.
+- [ ] Launch **Cascade Checklist**, inspect Light/Dark cards, SteelBlue accents, `DUE | PROJECT | TASK` horizontal task rows, red/amber due pills, Project chips, `Upcoming (7d)` filter, `+` FAB, overflow screens, and `Help / About` (**Get Desktop App** link + Diagnostic Log).
 
 ---
 
