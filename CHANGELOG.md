@@ -13,6 +13,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.1.1] — 2026-12-21
+
+### Changed
+- **Android UI layout parity:** Updated Android Category cards with `DUE | PROJECT | TASK` column headers and horizontal task rows (**Check Circle → Due Date → Project Chip → Task Title** matching Desktop).
+- **Light mode & SteelBlue accent polish:** Deepened Light mode canvas slightly (`#EBF0F5`) across Desktop and Android and added matching `SteelBlue` (`#4682B4`) accents (2px/2dp toolbar underline, 3px/3dp left category bar + layers tint + SteelBlue count pill, check-circle outline, and Android `Upcoming (7d)` checkbox tint).
+- **CI/CD workflows:** Upgraded GitHub Actions steps (`checkout@v7`, `setup-java@v6`, `upload-artifact@v7`, `download-artifact@v8`, `action-gh-release@v3`) to native Node 24 versions.
+
+---
+
 ## [0.1.0] — 2026-12-21
 
 ### Added
