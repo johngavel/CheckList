@@ -233,7 +233,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    - `ChecklistApp`, `AndroidPaths`, `AndroidPreferences`, and rotating `DiagnosticLogManager` (`logs/checklist.log`, `1 MB × 3` files).
    - `AndroidOAuthTokenProvider` (`drive.file` via `GoogleSignIn`), `AndroidSyncController` (`ExecutorService` + `Handler` 6s debounce, 5-min foreground periodic, midnight rollover), and 15-min `DriveSyncWorker` (`WorkManager`).
 4. **Testing Gate:**
-   - **Verified on Ubuntu:** `:android-app:lint`, Robolectric tests (`MainActivityTest`, `AndroidStorageAndLogTest`, `UiFormattersTest`), and signed release APK (`dist/checklist-android.apk`, `5.8M`) all pass in `./ci.sh` (`v0.1.0+41`, exit `0`).
+   - **Verified on Ubuntu & GitHub Actions:** Local `./ci.sh` (`v0.1.0+41`, exit `0`, signed `dist/checklist-android.apk` `5.8M`) and `.github/workflows/ci.yml` (`1fbdfc1`, `BUILD SUCCESSFUL in 2m 48s`, `96 actionable tasks: 96 executed`, `Smoke test passed: Cascade Checklist v0.1.0+8 accent=#4682B4`) both pass cleanly across `:android-app:lint`, Robolectric tests (`MainActivityTest`, `AndroidStorageAndLogTest`, `UiFormattersTest`), `:desktop-app:check`, and `:sync-core:check`.
    - **Pending Phase 5 hardware step:** Install `dist/checklist-android.apk` onto the Windows-host `checklist_api34` Android 14 emulator (`adb install -r checklist-android.apk`).
 
 ---
