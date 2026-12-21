@@ -110,7 +110,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 
 ---
 
-## Phase 1 — Gradle Multi-Module Skeleton & CI/CD Pipeline *(Local Complete; pending GitHub CI check)*
+## Phase 1 — Gradle Multi-Module Skeleton & CI/CD Pipeline *(Complete)*
 **Goal:** Stand up the pinned Gradle 8 wrapper, formatting, coding-standard enforcement, static analysis, spellcheck, packaging, and GitHub Actions workflows *before* writing feature code.
 
 ### Step 1.1 — Bootstrap Gradle 8 Wrapper & Root Configs *(Done)*
@@ -138,16 +138,16 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 1. Created & verified **`ci.sh`**: increments `buildNumber`, runs `codespell`, verifies non-Java MIT headers across tracked and untracked non-ignored files, runs `./gradlew spotlessCheck checkstyleMain checkstyleTest pmdMain pmdTest spotbugsMain spotbugsTest :android-app:lint check`, builds `dist/checklist-desktop.jar`, `dist/cascade-checklist_0.1.0-1_amd64.deb`, and signed `dist/checklist-android.apk`, and runs `java -jar dist/checklist-desktop.jar --smoke-test`.
 2. Created & verified **`update-deps.sh`**: runs `android update`, `android sdk update`, and `./gradlew dependencyUpdates`.
 
-### Step 1.5 — GitHub Actions CI/CD Workflows *(Created; pending push verification)*
+### Step 1.5 — GitHub Actions CI/CD Workflows *(CI Verified)*
 1. Created **`.github/workflows/ci.yml`** (triggers on `push` to `main` & `workflow_dispatch`):
-   - Installs JDK 17, Android SDK (`platforms;android-34`, `build-tools;34.0.0`), and `codespell`.
+   - Installs JDK 17 and `codespell`, uses the preinstalled `$ANDROID_HOME` `sdkmanager` (`platform-tools`, `platforms;android-34`, `build-tools;34.0.0`).
    - Mirrors all Step 1.4 checks (`codespell`, copyright headers, `spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, `./gradlew check` incl. ArchUnit & Robolectric), builds `checklist-desktop.jar` stamped with `GITHUB_RUN_NUMBER`, and runs `--smoke-test`.
 2. Created **`.github/workflows/release.yml`** (triggers on `v*` tags):
    - **`ubuntu-latest` job:** Runs verification, builds `checklist-desktop.jar`, Ubuntu `.deb` (`jpackage`), and Android `.apk` (signed using `ANDROID_KEYSTORE_*` GitHub Secrets if configured).
    - **`windows-latest` job:** Builds Windows `.exe` and `.msi` (`jpackage --type msi` for Microsoft Store ingestion).
    - **`release` job:** Creates the GitHub Release for the tag and attaches all 5 artifacts (`.deb`, `.exe`, `.msi`, `.jar`, `.apk`).
 
-**Phase 1 Exit Criteria:** `./ci.sh` and `./update-deps.sh` passed locally (`dist/` verified with runnable fat-JAR, Ubuntu `.deb`, signed `checklist-android.apk`, and `--smoke-test` exit `0`). Remaining step: push to `main` and confirm `.github/workflows/ci.yml` passes green on GitHub.
+**Phase 1 Exit Criteria:** All met — `./ci.sh` and `./update-deps.sh` passed locally (`dist/` verified with runnable fat-JAR, Ubuntu `.deb`, signed `checklist-android.apk`, and `--smoke-test` exit `0`), and `.github/workflows/ci.yml` passed green on GitHub (`v0.1.0+2`, 95 tasks executed, `--smoke-test` exit `0`).
 
 ---
 
