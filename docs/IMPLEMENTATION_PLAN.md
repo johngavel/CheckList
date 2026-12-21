@@ -216,7 +216,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 2. Added JUnit 5 tests (`DesktopSmokeTest`, `DesktopSettingsAndLogTest`, `DateFormatsTest`) verifying settings persistence, file locking, rotating logger, date formatting/highlighting, and smoke execution.
 3. Verified `./ci.sh` locally (`codespell`, headers, Spotless, Checkstyle, PMD, SpotBugs, Android Lint/tests, `:desktop-app:check`, `jpackageDeb`, `--smoke-test`, and `dist/` artifacts).
 
-**Phase 3 Exit Criteria:** Local `./ci.sh` verified green (`v0.1.0+37`, exit `0`, `--smoke-test` passing, `dist/checklist-desktop.jar` and `dist/cascade-checklist_0.1.0-1_amd64.deb` packaged) and Desktop GUI verified (responsive quarter-screen layout, vector icons, paired filter controls, persistent row selection highlighting, and click/background/`Esc` unselection); ready for Phase 3 commit/push to `main` and `.github/workflows/ci.yml` verification before Phase 4 (`android-app`).
+**Phase 3 Exit Criteria:** All met — local `./ci.sh` verified green (`v0.1.0+38`, exit `0`) and `.github/workflows/ci.yml` passed on GitHub (`c31eb3e`, `BUILD SUCCESSFUL in 3m 14s`, `96 actionable tasks: 96 executed`, `Smoke test passed: Cascade Checklist v0.1.0+6 accent=#4682B4`) with Desktop responsive UI, vector icons, paired filters, selection/unselection UX, OAuth sync, dialogs, and packaged artifacts verified; ready to begin Phase 4 (`android-app`).
 
 ---
 
