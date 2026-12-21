@@ -34,8 +34,8 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 - [x] Resize down to quarter-screen (`Menu ▾` collapses cleanly `< 860px`, paired Project/Category filters stay intact), close normally (`×`), and verify size & screen position restore on relaunch.
 
 ### 2.2 Desktop Windows (`.exe` / `.msi`)
-- [ ] Copy/build Windows installer (`gradlew.bat :desktop-app:jpackageWindows`), install `Cascade Checklist-<version>.exe` (or `.msi`), and launch from the Start Menu.
-- [ ] Verify Light/Dark theme switch persists across restart and `%LOCALAPPDATA%\GavelChecklist\` holds state files cleanly.
+- [x] Copy/build Windows installer (`gradlew.bat :desktop-app:jpackageWindows`), install `Cascade Checklist-<version>.exe` (or `.msi`), and launch from the Start Menu.
+- [x] Verify Light/Dark theme switch persists across restart and `%LOCALAPPDATA%\GavelChecklist\` holds state files cleanly.
 
 ### 2.3 Android 14 Emulator (`checklist_api34` on Windows Host)
 - [ ] Boot `emulator -avd checklist_api34` and run `adb install -r checklist-android.apk`.
