@@ -70,37 +70,40 @@ tasks.register('jpackageDeb', Exec) {
   )
 }
 
-tasks.register('jpackageWindows', Exec) {
-  dependsOn prepareJpackageInput
-  onlyIf { System.getProperty('os.name').toLowerCase().contains('windows') }
-  def outDir = distDir.asFile
-  inputs.dir(jpackageInputDir)
-  doFirst {
-    outDir.mkdirs()
-    delete fileTree(outDir) { include '*.exe', '*.msi' }
-  }
-  doLast {
-    ['exe', 'msi'].each { pkgType ->
-      project.exec {
-        commandLine(
-          'jpackage',
-          '--type', pkgType,
-          '--name', 'Cascade Checklist',
-          '--app-version', rootProject.ext.appVersion,
-          '--vendor', 'John J. Gavel',
-          '--description', 'Cascade Checklist desktop application',
-          '--input', jpackageInputDir.get().asFile.absolutePath,
-          '--main-jar', 'checklist-desktop.jar',
-          '--main-class', 'com.gavel.checklist.desktop.Main',
-          '--java-options', '-Xms32m',
-          '--java-options', '-Xmx128m',
-          '--win-shortcut',
-          '--win-menu',
-          '--win-per-user-install',
-          '--icon', file('src/main/resources/icons/icon.ico').absolutePath,
-          '--dest', outDir.absolutePath
-        )
-      }
+def registerWindowsInstaller = { String taskName, String pkgType ->
+  tasks.register(taskName, Exec) {
+    dependsOn prepareJpackageInput
+    onlyIf { System.getProperty('os.name').toLowerCase().contains('windows') }
+    def outDir = distDir.asFile
+    inputs.dir(jpackageInputDir)
+    doFirst {
+      outDir.mkdirs()
+      delete fileTree(outDir) { include "*.${pkgType}" }
     }
+    commandLine(
+      'jpackage',
+      '--type', pkgType,
+      '--name', 'Cascade Checklist',
+      '--app-version', rootProject.ext.appVersion,
+      '--vendor', 'John J. Gavel',
+      '--description', 'Cascade Checklist desktop application',
+      '--input', jpackageInputDir.get().asFile.absolutePath,
+      '--main-jar', 'checklist-desktop.jar',
+      '--main-class', 'com.gavel.checklist.desktop.Main',
+      '--java-options', '-Xms32m',
+      '--java-options', '-Xmx128m',
+      '--win-shortcut',
+      '--win-menu',
+      '--win-per-user-install',
+      '--icon', file('src/main/resources/icons/icon.ico').absolutePath,
+      '--dest', outDir.absolutePath
+    )
   }
+}
+
+registerWindowsInstaller('jpackageWindowsExe', 'exe')
+registerWindowsInstaller('jpackageWindowsMsi', 'msi')
+
+tasks.register('jpackageWindows') {
+  dependsOn 'jpackageWindowsExe', 'jpackageWindowsMsi'
 }
