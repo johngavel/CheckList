@@ -20,10 +20,10 @@ Local task list and backlog for the **Cascade Checklist** project.
 - [x] Choose Desktop UI toolkit (Swing)
 
 ## `sync-core`
-- [ ] Initialize Gradle multi-module build (`settings.gradle`, `build.gradle`)
-- [ ] Add system-level tests (two-device sync simulation, Desktop `--smoke-test`, Android Robolectric UI tests, and `docs/TEST_PLAN.md`)
-- [ ] Set up local CI/CD (`./ci.sh`, `./update-deps.sh`, Spotless + `licenseHeader`, Checkstyle, PMD, SpotBugs, Android Lint, header check, `codespell`, Shadow fat-JAR, `jpackage`, signed release APK with persistent keystore, and `dist/` artifact packaging)
-- [ ] Add GitHub Actions CI workflow (`.github/workflows/ci.yml` mirroring local verification on `push` to `main`) and tag-triggered release workflow (`.github/workflows/release.yml` for Ubuntu `.deb`, Windows `.exe` & `.msi`, fat-JAR, and Android `.apk`)
+- [x] Initialize Gradle multi-module build (`settings.gradle`, `build.gradle`, Gradle 8.10.2 Wrapper)
+- [ ] Add system-level tests (two-device sync simulation, Desktop `--smoke-test`, Android Robolectric UI tests, and `docs/TEST_PLAN.md`) — *skeleton `--smoke-test`, ArchUnit, and Robolectric tests wired; two-device sync & `TEST_PLAN.md` next*
+- [x] Set up local CI/CD (`./ci.sh`, `./update-deps.sh`, Spotless + `licenseHeader`, Checkstyle, PMD, SpotBugs, Android Lint, header check, `codespell`, Shadow fat-JAR, `jpackage`, signed release APK with persistent keystore, and `dist/` artifact packaging)
+- [x] Add GitHub Actions CI workflow (`.github/workflows/ci.yml` mirroring local verification on `push` to `main`) and tag-triggered release workflow (`.github/workflows/release.yml` for Ubuntu `.deb`, Windows `.exe` & `.msi`, fat-JAR, and Android `.apk`)
 - [ ] Implement domain models (`Project`, `Category`, `Task`, `CompletedLogEntry`, `RecurringTask`, `TaskTemplate`, `TemplateItem`, `Note`)
 - [ ] Implement services (`ChecklistService`, `WaterfallValidator`, `RecurrenceEngine`, `LogExporter`) with concise Javadoc on public APIs
 - [ ] Implement local JSON storage repository (`JsonStore` atomic writes + `.bak` recovery, `schemaVersion: 1` wrapper, deterministic `SeedData`)
@@ -37,7 +37,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 - [ ] Wire midnight recurrence/date re-evaluation, single-instance `.lock`, rotating diagnostic logging, keyboard shortcuts, persisted UI/collapse state, graceful shutdown sync flush, `--smoke-test` flag, `SwingWorker` background sync, and Desktop OAuth 2.0 flow
 
 ## `android-app`
-- [ ] Set up Android module (`minSdk 26`, `targetSdk 34`), `SteelBlue` theme/colors, adaptive launcher icon, and persistent release keystore
+- [x] Set up Android module (`minSdk 26`, `targetSdk 34`), `SteelBlue` theme/colors, adaptive launcher icon, and persistent release keystore *(skeleton & theme ready; launcher icon in Phase 4)*
 - [ ] Build `MainActivity` (Project/Category filters, collapsible Category `RecyclerView`, Undo/Sync, `Notes`, `Templates`, `Recurring`, `Projects`, `Categories` + Waterfall Progression, `Completed Log` + Export, `Help / About`)
 - [ ] Wire Google Sign-In / Credential Manager (`drive.file`), offline storage, Robolectric UI/system tests, and Windows-host Android 14 emulator testing
 

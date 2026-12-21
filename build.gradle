@@ -1,0 +1,120 @@
+/*
+ * Copyright (c) 2026 John J. Gavel
+ * SPDX-License-Identifier: MIT
+ */
+
+plugins {
+  id 'com.diffplug.spotless' version '6.25.0'
+  id 'com.github.spotbugs' version '6.0.26' apply false
+  id 'com.gradleup.shadow' version '8.3.5' apply false
+  id 'com.android.application' version '8.7.3' apply false
+  id 'com.github.ben-manes.versions' version '0.51.0'
+}
+
+def loadBuildNumber = {
+  def ciRun = System.getenv('GITHUB_RUN_NUMBER')
+  if (ciRun != null && !ciRun.trim().isEmpty()) {
+    return ciRun.trim()
+  }
+  def propsFile = rootProject.file('build-number.properties')
+  if (propsFile.exists()) {
+    def props = new Properties()
+    propsFile.withInputStream { props.load(it) }
+    return props.getProperty('buildNumber', '0').trim()
+  }
+  return '0'
+}
+
+ext {
+  appVersion = property('appVersion').toString()
+  appBuildNumber = loadBuildNumber()
+  appFullVersion = "${appVersion}+${appBuildNumber}"
+  appVersionCode = (property('versionCode') as int)
+  junitVersion = '5.11.4'
+  archUnitVersion = '1.3.0'
+  gsonVersion = '2.11.0'
+  okhttpVersion = '4.12.0'
+  flatlafVersion = '3.5.4'
+  robolectricVersion = '4.14.1'
+  androidXAppCompatVersion = '1.7.0'
+  androidMaterialVersion = '1.12.0'
+}
+
+spotless {
+  groovyGradle {
+    target '*.gradle'
+    indentWithSpaces(2)
+    trimTrailingWhitespace()
+    endWithNewline()
+    licenseHeader(
+      '/*\n * Copyright (c) 2026 John J. Gavel\n * SPDX-License-Identifier: MIT\n */\n\n',
+      '(plugins|pluginManagement|import|rootProject|def|ext|dependencies|android)'
+    )
+  }
+}
+
+subprojects { sub ->
+  sub.apply plugin: 'com.diffplug.spotless'
+
+  sub.spotless {
+    java {
+      target 'src/**/*.java'
+      googleJavaFormat('1.24.0')
+      licenseHeader(
+        '/*\n * Copyright (c) 2026 John J. Gavel\n * SPDX-License-Identifier: MIT\n */\n\n'
+      )
+    }
+    groovyGradle {
+      target '*.gradle'
+      indentWithSpaces(2)
+      trimTrailingWhitespace()
+      endWithNewline()
+      licenseHeader(
+        '/*\n * Copyright (c) 2026 John J. Gavel\n * SPDX-License-Identifier: MIT\n */\n\n',
+        '(plugins|import|dependencies|android|java|application|shadowJar|spotbugs)'
+      )
+    }
+  }
+
+  sub.plugins.withType(org.gradle.api.plugins.JavaPlugin) {
+    sub.apply plugin: 'checkstyle'
+    sub.apply plugin: 'pmd'
+    sub.apply plugin: 'com.github.spotbugs'
+
+    sub.java {
+      toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+      }
+    }
+
+    sub.checkstyle {
+      toolVersion = '10.20.2'
+      configDirectory = rootProject.file('config/checkstyle')
+      configFile = rootProject.file('config/checkstyle/checkstyle.xml')
+      maxWarnings = 0
+    }
+
+    sub.pmd {
+      toolVersion = '7.8.0'
+      ruleSetFiles = files(rootProject.file('config/pmd/ruleset.xml'))
+      ruleSets = []
+      consoleOutput = true
+    }
+
+    sub.spotbugs {
+      effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
+      reportLevel = com.github.spotbugs.snom.Confidence.valueOf('MEDIUM')
+    }
+
+    sub.tasks.withType(Test).configureEach {
+      useJUnitPlatform()
+    }
+  }
+}
+
+tasks.named('dependencyUpdates').configure {
+  rejectVersionIf {
+    def v = it.candidate.version.toLowerCase()
+    return v.contains('alpha') || v.contains('beta') || v.contains('-rc') || v.contains('-m')
+  }
+}

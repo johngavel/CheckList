@@ -1,0 +1,101 @@
+/*
+ * Copyright (c) 2026 John J. Gavel
+ * SPDX-License-Identifier: MIT
+ */
+
+plugins {
+  id 'application'
+  id 'com.gradleup.shadow'
+}
+
+application {
+  mainClass = 'com.gavel.checklist.desktop.Main'
+  applicationDefaultJvmArgs = ['-Xms32m', '-Xmx128m']
+}
+
+dependencies {
+  implementation project(':sync-core')
+  implementation "com.formdev:flatlaf:${rootProject.ext.flatlafVersion}"
+
+  testImplementation "org.junit.jupiter:junit-jupiter:${rootProject.ext.junitVersion}"
+  testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+def distDir = rootProject.layout.projectDirectory.dir('dist')
+
+tasks.named('shadowJar').configure {
+  archiveBaseName.set('checklist-desktop')
+  archiveClassifier.set('')
+  archiveVersion.set('')
+  destinationDirectory.set(distDir)
+  mergeServiceFiles()
+}
+
+def jpackageInputDir = layout.buildDirectory.dir('jpackage-input')
+
+def prepareJpackageInput = tasks.register('prepareJpackageInput', Copy) {
+  dependsOn tasks.named('shadowJar')
+  from(distDir.file('checklist-desktop.jar'))
+  into jpackageInputDir
+}
+
+tasks.register('jpackageDeb', Exec) {
+  dependsOn prepareJpackageInput
+  onlyIf { System.getProperty('os.name').toLowerCase().contains('linux') }
+  def outDir = distDir.asFile
+  inputs.dir(jpackageInputDir)
+  doFirst {
+    outDir.mkdirs()
+    delete fileTree(outDir) { include '*.deb' }
+  }
+  commandLine(
+    'jpackage',
+    '--type', 'deb',
+    '--name', 'cascade-checklist',
+    '--app-version', rootProject.ext.appVersion,
+    '--vendor', 'John J. Gavel',
+    '--description', 'Cascade Checklist desktop application',
+    '--input', jpackageInputDir.get().asFile.absolutePath,
+    '--main-jar', 'checklist-desktop.jar',
+    '--main-class', 'com.gavel.checklist.desktop.Main',
+    '--java-options', '-Xms32m',
+    '--java-options', '-Xmx128m',
+    '--linux-shortcut',
+    '--linux-menu-group', 'Utility',
+    '--dest', outDir.absolutePath
+  )
+}
+
+tasks.register('jpackageWindows', Exec) {
+  dependsOn prepareJpackageInput
+  onlyIf { System.getProperty('os.name').toLowerCase().contains('windows') }
+  def outDir = distDir.asFile
+  inputs.dir(jpackageInputDir)
+  doFirst {
+    outDir.mkdirs()
+    delete fileTree(outDir) { include '*.exe', '*.msi' }
+  }
+  doLast {
+    ['exe', 'msi'].each { pkgType ->
+      project.exec {
+        commandLine(
+          'jpackage',
+          '--type', pkgType,
+          '--name', 'Cascade Checklist',
+          '--app-version', rootProject.ext.appVersion,
+          '--vendor', 'John J. Gavel',
+          '--description', 'Cascade Checklist desktop application',
+          '--input', jpackageInputDir.get().asFile.absolutePath,
+          '--main-jar', 'checklist-desktop.jar',
+          '--main-class', 'com.gavel.checklist.desktop.Main',
+          '--java-options', '-Xms32m',
+          '--java-options', '-Xmx128m',
+          '--win-shortcut',
+          '--win-menu',
+          '--win-per-user-install',
+          '--dest', outDir.absolutePath
+        )
+      }
+    }
+  }
+}

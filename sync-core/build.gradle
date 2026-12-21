@@ -1,0 +1,41 @@
+/*
+ * Copyright (c) 2026 John J. Gavel
+ * SPDX-License-Identifier: MIT
+ */
+
+plugins {
+  id 'java-library'
+}
+
+dependencies {
+  api "com.google.code.gson:gson:${rootProject.ext.gsonVersion}"
+  api "com.squareup.okhttp3:okhttp:${rootProject.ext.okhttpVersion}"
+
+  testImplementation "org.junit.jupiter:junit-jupiter:${rootProject.ext.junitVersion}"
+  testImplementation "com.tngtech.archunit:archunit-junit5:${rootProject.ext.archUnitVersion}"
+  testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+def generatedVersionDir = layout.buildDirectory.dir('generated/resources/buildinfo')
+
+def generateBuildInfo = tasks.register('generateBuildInfo') {
+  def outDir = generatedVersionDir
+  def fullVer = rootProject.ext.appFullVersion
+  inputs.property('fullVersion', fullVer)
+  outputs.dir(outDir)
+  doLast {
+    def propsFile = outDir.get().file('checklist-version.properties').asFile
+    propsFile.parentFile.mkdirs()
+    propsFile.text = "version=${fullVer}\n"
+  }
+}
+
+sourceSets {
+  main {
+    resources.srcDir(generatedVersionDir)
+  }
+}
+
+tasks.named('processResources').configure {
+  dependsOn(generateBuildInfo)
+}

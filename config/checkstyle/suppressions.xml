@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<!DOCTYPE suppressions PUBLIC
+  "-//Checkstyle//DTD Suppressions 1.2//EN"
+  "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+
+<suppressions>
+  <!-- Allow test data literals, test_case_underscores, and omit Javadoc in test sources -->
+  <suppress checks="MagicNumber|MethodName|MissingJavadocType|MissingJavadocMethod"
+            files="[/\\]src[/\\]test[/\\]java[/\\]"/>
+
+  <!-- Javadoc is mandatory on public sync-core APIs; keep optional on UI modules -->
+  <suppress checks="MissingJavadocType|MissingJavadocMethod"
+            files="[/\\](desktop-app|android-app)[/\\]src[/\\]main[/\\]java[/\\]"/>
+</suppressions>

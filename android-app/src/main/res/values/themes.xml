@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<resources>
+  <style name="Theme.CascadeChecklist" parent="Theme.Material3.DayNight.NoActionBar">
+    <item name="colorPrimary">@color/accent</item>
+    <item name="colorPrimaryDark">@color/accent_dark</item>
+    <item name="colorSecondary">@color/accent</item>
+  </style>
+</resources>

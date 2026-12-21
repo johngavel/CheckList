@@ -46,14 +46,14 @@ All code must pass local `./ci.sh` and GitHub Actions CI before being considered
 
 ## 4. Copyright Header, Javadoc & Comments
 - **Copyright header (all authored project files):** Every authored file in the repository includes the MIT copyright header using its native comment syntax (enforced on Java/Gradle files by Spotless; excludes generated wrapper scripts and JSON files, which do not support comments):
-  - **Java (`.java`):**
+  - **Java (`.java`) & Gradle (`.gradle`):**
     ```java
     /*
      * Copyright (c) 2026 John J. Gavel
      * SPDX-License-Identifier: MIT
      */
     ```
-  - **Gradle (`.gradle`), Shell (`ci.sh`), YAML (`.yml`), Properties:**
+  - **Shell (`ci.sh`, `update-deps.sh`), YAML (`.yml`), Properties, `.codespellrc`:**
     ```sh
     # Copyright (c) 2026 John J. Gavel
     # SPDX-License-Identifier: MIT

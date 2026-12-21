@@ -1,0 +1,66 @@
+# Copyright (c) 2026 John J. Gavel
+# SPDX-License-Identifier: MIT
+
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 34 SDK components
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install codespell
+        run: sudo apt-get update && sudo apt-get install -y codespell
+
+      - name: Run codespell
+        run: codespell
+
+      - name: Check non-Java copyright headers
+        run: |
+          missing=0
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              gradle/wrapper/*|gradlew|gradlew.bat)
+                continue
+                ;;
+            esac
+            if ! head -n 5 "$file" | grep -q "Copyright (c) 2026 John J. Gavel"; then
+              echo "Missing copyright header: $file" >&2
+              missing=1
+            fi
+          done < <(git ls-files -z '*.md' '*.sh' '*.yml' '*.yaml' '*.xml' '*.properties' '.codespellrc')
+          test "$missing" -eq 0
+
+      - name: Run Spotless, Checkstyle, PMD, SpotBugs, Android Lint, and tests
+        run: |
+          ./gradlew --no-daemon \
+            spotlessCheck \
+            checkstyleMain checkstyleTest \
+            pmdMain pmdTest \
+            spotbugsMain spotbugsTest \
+            :android-app:lint \
+            check \
+            :desktop-app:shadowJar
+
+      - name: Run Desktop fat-JAR smoke test
+        run: java -jar dist/checklist-desktop.jar --smoke-test

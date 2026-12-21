@@ -110,51 +110,44 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 
 ---
 
-## Phase 1 — Gradle Multi-Module Skeleton & CI/CD Pipeline
+## Phase 1 — Gradle Multi-Module Skeleton & CI/CD Pipeline *(Local Complete; pending GitHub CI check)*
 **Goal:** Stand up the pinned Gradle 8 wrapper, formatting, coding-standard enforcement, static analysis, spellcheck, packaging, and GitHub Actions workflows *before* writing feature code.
 
-### Step 1.1 — Bootstrap Gradle 8 Wrapper & Root Configs
-*(Ubuntu `apt` installs `Gradle 4.4.1`, which cannot run modern Java 17 / AGP 8 builds directly, so we generate a pinned Gradle `8.10.2` Wrapper first and use `./gradlew` exclusively afterward.)*
-1. Create empty `settings.gradle` (`:sync-core`, `:desktop-app`, `:android-app`) and generate `./gradlew` + `gradlew.bat` + `gradle/wrapper/`.
-2. Create `gradle.properties` (single-source `appVersion=0.1.0`, `versionCode=1`, `android.useAndroidX=true`, JVM memory settings).
-3. Create `CHANGELOG.md` and `.codespellrc` (with MIT copyright headers).
-4. Add local auto-incrementing `build-number.properties` (gitignored) logic so local builds produce `appVersion+<buildNumber>` and GitHub Actions builds use `GITHUB_RUN_NUMBER`.
+### Step 1.1 — Bootstrap Gradle 8 Wrapper & Root Configs *(Done)*
+*(Ubuntu `apt` installs `Gradle 4.4.1`, which cannot run modern Java 17 / AGP 8 builds directly, so we generated a pinned Gradle `8.10.2` Wrapper first and regenerated its wrapper scripts using `8.10.2` directly.)*
+1. Created `settings.gradle` (`:sync-core`, `:desktop-app`, `:android-app`) and generated `./gradlew`, `gradlew.bat`, and `gradle/wrapper/`.
+2. Created `gradle.properties` (`appVersion=0.1.0`, `versionCode=1`, `android.useAndroidX=true`, `android.nonTransitiveRClass=true`, `-Xmx2048m`).
+3. Created `CHANGELOG.md` and `.codespellrc` (`ignore-words-list = errorprone` for PMD's built-in `errorprone.xml` ruleset).
+4. Configured local auto-incrementing `build-number.properties` (gitignored) in `build.gradle` + `ci.sh`, using `GITHUB_RUN_NUMBER` automatically in GitHub Actions.
 
-### Step 1.2 — Static Analysis, Formatting & Coding-Standard Configs
-1. Configure root `build.gradle` with **Java 17 toolchain**, **Spotless** (Google Java Format + `licenseHeader` for `.java` and `# Copyright` header for `.gradle`), **Checkstyle**, **PMD**, **SpotBugs**, **JUnit 5**, and **`com.github.ben-manes.versions`** (`dependencyUpdates`).
-2. Create `config/checkstyle/checkstyle.xml` enforcing:
-   - Method LOC `≤ 40`, file LOC `≤ 400`, parameter count `≤ 5`
-   - Standard Java naming, no wildcard imports, Javadoc on public `sync-core` APIs, no empty `catch` blocks, no magic numbers
-3. Create `config/pmd/ruleset.xml` enforcing:
-   - Cyclomatic complexity `≤ 10`, nesting depth `≤ 3`
+### Step 1.2 — Static Analysis, Formatting & Coding-Standard Configs *(Done)*
+1. Configured root `build.gradle` with **Java 17 toolchain**, **Spotless `6.25.0`** (Google Java Format `1.24.0` + `licenseHeader` for `.java` and `/* ... */` block headers for `.gradle`), **Checkstyle `10.20.2`**, **PMD `7.8.0`**, **SpotBugs `6.0.26`**, **JUnit `5.11.4`**, and **`com.github.ben-manes.versions` `0.51.0`** (`dependencyUpdates`).
+2. Created `config/checkstyle/checkstyle.xml` + `config/checkstyle/suppressions.xml` enforcing:
+   - Method LOC `≤ 40`, file LOC `≤ 400`, parameter count `≤ 5`, cyclomatic complexity `≤ 10`, nesting `≤ 3`
+   - Standard Java naming (allowing `method_condition_result` underscores in `src/test/java`), no wildcard imports, Javadoc on public `sync-core` APIs, no empty `catch` blocks, no magic numbers in `src/main/java`
+3. Created `config/pmd/ruleset.xml` enforcing:
+   - Cyclomatic complexity `≤ 10`, cognitive complexity `≤ 15`, nesting depth `≤ 3`, empty `catch`, and unused locals/fields/methods
 
-### Step 1.3 — Compilable Skeleton Modules (`:sync-core`, `:desktop-app`, `:android-app`)
-1. **`:sync-core`:** `build.gradle` + minimal `BuildInfo.java` + JUnit 5 smoke test + **ArchUnit** boundary test asserting zero Swing (`javax.swing`, `java.awt`) or Android (`android.*`) imports.
-2. **`:desktop-app`:** `build.gradle` (Application + **Shadow Plugin** fat-JAR → `dist/checklist-desktop.jar` + **`jpackage`** tasks for `.deb` on Linux / `.exe` & `.msi` on Windows) + minimal `Main.java` supporting `--smoke-test` + JUnit 5 smoke test.
-3. **`:android-app`:** `build.gradle` (**AGP 8.x**, `applicationId "com.gavel.checklist"`, `minSdk 26`, `targetSdk 34`, release signing via `keystore.properties` or CI env vars, Android Lint) + minimal `AndroidManifest.xml`, `res/values/colors.xml` (`#4682B4`), `themes.xml`, `MainActivity.java`, and **Robolectric** smoke test.
-4. Ensure every authored skeleton file has the MIT copyright header required by `CODING_STANDARDS.md`.
+### Step 1.3 — Compilable Skeleton Modules (`:sync-core`, `:desktop-app`, `:android-app`) *(Done)*
+1. **`:sync-core`:** `build.gradle`, `BuildInfo.java`, `BuildInfoTest.java`, and **ArchUnit `1.3.0`** `ModuleBoundaryTest.java` verifying zero Swing (`javax.swing`, `java.awt`), JavaFX, or Android (`android.*`, `androidx.*`) imports.
+2. **`:desktop-app`:** `build.gradle` (Application + **Shadow `8.3.5`** → `dist/checklist-desktop.jar` + `jpackageDeb` / `jpackageWindows` tasks), `ThemeManager.java` (FlatLaf `3.5.4`, `#4682B4`), `Main.java` (`--smoke-test`), and `DesktopSmokeTest.java`.
+3. **`:android-app`:** `build.gradle` (**AGP `8.7.3`**, `applicationId "com.gavel.checklist"`, `minSdk 26`, `targetSdk 34`, release signing via `keystore.properties` or `ANDROID_KEYSTORE_*` env vars, `packageApk`, Android Lint), `AndroidManifest.xml`, `colors.xml` (`#4682B4`), `strings.xml`, `themes.xml`, `MainActivity.java`, and **Robolectric `4.14.1`** `MainActivityTest.java` (SDK 34).
+4. Removed starter `.gitkeep` placeholders and verified MIT copyright headers across all authored files.
 
-### Step 1.4 — Local CI/CD (`./ci.sh`) & Maintenance (`./update-deps.sh`) Scripts
-1. Create **`ci.sh`** (executable, `set -euo pipefail`):
-   - Auto-increments `buildNumber` in gitignored `build-number.properties`.
-   - Runs `codespell`.
-   - Verifies `Copyright (c) 2026 John J. Gavel` headers on authored `.md`, `.sh`, `.yml`, and `.xml` files.
-   - Runs `./gradlew spotlessCheck checkstyleMain checkstyleTest pmdMain pmdTest spotbugsMain spotbugsTest :android-app:lint check`.
-   - Packages into `dist/`: `checklist-desktop.jar`, runs `java -jar dist/checklist-desktop.jar --smoke-test`, builds native Ubuntu `.deb` (`jpackage`), and builds signed `checklist-android.apk` (when `keystore.properties` is present).
-2. Create **`update-deps.sh`**:
-   - Updates Android CLI/SDK packages (`android update`, `android sdk update`).
-   - Runs `./gradlew dependencyUpdates` to report available Gradle Wrapper and Java/Android dependency updates without breaking pinned `./ci.sh` builds.
+### Step 1.4 — Local CI/CD (`./ci.sh`) & Maintenance (`./update-deps.sh`) Scripts *(Done)*
+1. Created & verified **`ci.sh`**: increments `buildNumber`, runs `codespell`, verifies non-Java MIT headers across tracked and untracked non-ignored files, runs `./gradlew spotlessCheck checkstyleMain checkstyleTest pmdMain pmdTest spotbugsMain spotbugsTest :android-app:lint check`, builds `dist/checklist-desktop.jar`, `dist/cascade-checklist_0.1.0-1_amd64.deb`, and signed `dist/checklist-android.apk`, and runs `java -jar dist/checklist-desktop.jar --smoke-test`.
+2. Created & verified **`update-deps.sh`**: runs `android update`, `android sdk update`, and `./gradlew dependencyUpdates`.
 
-### Step 1.5 — GitHub Actions CI/CD Workflows
-1. Create **`.github/workflows/ci.yml`** (triggers on `push` to `main` & `workflow_dispatch`):
+### Step 1.5 — GitHub Actions CI/CD Workflows *(Created; pending push verification)*
+1. Created **`.github/workflows/ci.yml`** (triggers on `push` to `main` & `workflow_dispatch`):
    - Installs JDK 17, Android SDK (`platforms;android-34`, `build-tools;34.0.0`), and `codespell`.
    - Mirrors all Step 1.4 checks (`codespell`, copyright headers, `spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, `./gradlew check` incl. ArchUnit & Robolectric), builds `checklist-desktop.jar` stamped with `GITHUB_RUN_NUMBER`, and runs `--smoke-test`.
-2. Create **`.github/workflows/release.yml`** (triggers on `v*` tags):
+2. Created **`.github/workflows/release.yml`** (triggers on `v*` tags):
    - **`ubuntu-latest` job:** Runs verification, builds `checklist-desktop.jar`, Ubuntu `.deb` (`jpackage`), and Android `.apk` (signed using `ANDROID_KEYSTORE_*` GitHub Secrets if configured).
    - **`windows-latest` job:** Builds Windows `.exe` and `.msi` (`jpackage --type msi` for Microsoft Store ingestion).
    - **`release` job:** Creates the GitHub Release for the tag and attaches all 5 artifacts (`.deb`, `.exe`, `.msi`, `.jar`, `.apk`).
 
-**Phase 1 Exit Criteria:** `./ci.sh` passes end-to-end locally (`dist/` contains runnable fat-JAR, Ubuntu `.deb`, and signed `checklist-android.apk`, and `--smoke-test` exits `0`), `./update-deps.sh` runs cleanly, and `.github/workflows/ci.yml` passes green on GitHub after pushing to `main`.
+**Phase 1 Exit Criteria:** `./ci.sh` and `./update-deps.sh` passed locally (`dist/` verified with runnable fat-JAR, Ubuntu `.deb`, signed `checklist-android.apk`, and `--smoke-test` exit `0`). Remaining step: push to `main` and confirm `.github/workflows/ci.yml` passes green on GitHub.
 
 ---
 

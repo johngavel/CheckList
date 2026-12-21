@@ -1,0 +1,6 @@
+# Copyright (c) 2026 John J. Gavel
+# SPDX-License-Identifier: MIT
+
+[codespell]
+skip = .git,.gradle,build,dist,gradle/wrapper,*.jar,*.apk,*.aab,*.jks,*.png,*.ico
+ignore-words-list = errorprone
