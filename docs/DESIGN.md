@@ -8,9 +8,65 @@
 
 ## 1. System Architecture
 
-Multi-module Gradle Java project with strict separation between shared business/sync logic and platform UIs:
+### 1.1 Architecture Overview
+Cascade Checklist follows an **offline-first, shared-core multi-module architecture** built in Java 17 with strict boundaries between platform UI layers and shared domain/storage/sync logic:
 
-### 1.1 Repository Layout
+- **Platform UI & Shell (`desktop-app`, `android-app`):** Handle UI rendering (`Swing` + FlatLaf on Linux/Windows; Material 3 Android Views on Android), platform-specific theme/UI state (`desktop-settings.json` / `SharedPreferences`), file-system paths (`AppPaths` / `AndroidPaths`), rotating diagnostic logs, background timers (launch, 6s edit debounce, 5-minute periodic, midnight rollover, and early-close flush), and OAuth 2.0 sign-in (`DesktopOAuthTokenProvider` loopback flow vs. `AndroidOAuthTokenProvider` Google Sign-In).
+- **Shared Core (`sync-core`):** Pure Java 17 library shared identically by Desktop and Android with zero Swing, AWT UI, or Android imports (enforced by ArchUnit). Owns all domain models, validation, waterfall rules (`WaterfallValidator`), recurring evaluation (`RecurrenceEngine`), completion log export (`LogExporter`), facade orchestration (`ChecklistService`), atomic local JSON persistence (`LocalRepository`, `JsonStore`, `SeedData`), and Google Drive REST v3 merge/sync (`DriveSyncEngine`, `DriveHttpClient`).
+- **Local-First Storage & Optional Cloud Sync:** All mutations commit immediately and atomically (`*.tmp` + `.bak`) to local JSON files under `<app-data-dir>`. Google Drive sync is optional; when connected via `AuthTokenProvider` (`drive.file` scope), `DriveSyncEngine` synchronizes `/GavelChecklistData/` using newer-`updatedAt`-wins conflict resolution and automatic case-insensitive catalog deduplication.
+
+### 1.2 System Architecture Diagram
+
+```mermaid
+flowchart TB
+    subgraph Desktop["Desktop Client (desktop-app — Swing + FlatLaf)"]
+        DUI["MainFrame & Dialogs"]
+        DTheme["ThemeManager & DesktopSettingsStore"]
+        DSync["DesktopSyncController (SwingWorker + Shutdown Flush)"]
+        DAuth["DesktopOAuthTokenProvider (Loopback Jetty)"]
+    end
+
+    subgraph Android["Android Client (android-app — Views + Material 3)"]
+        AUI["MainActivity & Dialogs"]
+        APrefs["AndroidPreferences"]
+        ASync["AndroidSyncController & DriveSyncWorker (WorkManager)"]
+        AAuth["AndroidOAuthTokenProvider (Google Sign-In)"]
+    end
+
+    subgraph Core["Shared Pure-Java Core (sync-core — Zero UI Dependencies)"]
+        Service["ChecklistService"]
+        Domain["WaterfallValidator, RecurrenceEngine, LogExporter"]
+        Repo["LocalRepository & JsonStore (Atomic .tmp/.bak + SeedData)"]
+        Engine["DriveSyncEngine & SyncMerger"]
+        Client["DriveHttpClient (OkHttp)"]
+        AuthIF["AuthTokenProvider (Interface)"]
+    end
+
+    LocalDisk[("Local Storage (<app-data-dir>/*.json)")]
+    GDrive[("Google Drive API v3 (/GavelChecklistData/)")]
+
+    DUI --> Service
+    DUI --> DTheme
+    DSync --> Service
+    DSync --> Engine
+    DAuth -.->|implements| AuthIF
+
+    AUI --> Service
+    AUI --> APrefs
+    ASync --> Service
+    ASync --> Engine
+    AAuth -.->|implements| AuthIF
+
+    Service --> Domain
+    Service --> Repo
+    Engine --> Repo
+    Engine --> Client
+    Client --> AuthIF
+    Repo <--> LocalDisk
+    Client <-->|drive.file HTTPS| GDrive
+```
+
+### 1.3 Repository Layout
 ```text
 Checklist/
 ├── .github/workflows/
@@ -80,12 +136,12 @@ Checklist/
 └── dist/                       # Gitignored local build artifacts (.jar, .deb/.exe, .apk)
 ```
 
-### 1.2 Dependency Rules
+### 1.4 Dependency Rules
 - `desktop-app` → depends on `sync-core`
 - `android-app` → depends on `sync-core`
 - `sync-core` → **zero** Swing, JavaFX, or Android SDK dependencies (fully unit-testable on the JVM), with concise **Javadoc** on all public service/sync interfaces (`ChecklistService`, `DriveSyncEngine`, `AuthTokenProvider`).
 
-### 1.3 External Toolset & Local Environment Locations (Outside Repo)
+### 1.5 External Toolset & Local Environment Locations (Outside Repo)
 - **OpenJDK 17 (or 21):** `/usr/lib/jvm/java-17-openjdk-amd64` (provides `java`, `javac`, `jar`, `jpackage`)
 - **Gradle:** Pinned via `./gradlew` (no global Gradle install strictly required once wrapper is generated)
 - **Android SDK (`ANDROID_HOME`):** `~/Android/Sdk` on Ubuntu (`platform-tools/adb`, `platforms/android-34`, `build-tools/34.0.0`), referenced by gitignored `local.properties` (`sdk.dir=...`). The Android 14 (`android-34` Google APIs) `checklist_api34` emulator runs on the **Windows host** (since the Ubuntu VMware guest lacks `/dev/kvm`).
