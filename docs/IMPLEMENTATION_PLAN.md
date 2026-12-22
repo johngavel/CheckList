@@ -121,7 +121,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 4. Configured local auto-incrementing `build-number.properties` (gitignored) in `build.gradle` + `ci.sh`, using `GITHUB_RUN_NUMBER` automatically in GitHub Actions.
 
 ### Step 1.2 — Static Analysis, Formatting & Coding-Standard Configs *(Done)*
-1. Configured root `build.gradle` with **Java 17 toolchain**, **Spotless `8.12.0`** (Google Java Format `1.24.0` + `licenseHeader` for `.java` and `/* ... */` block headers for `.gradle`), **Checkstyle `10.20.2`**, **PMD `7.8.0`**, **SpotBugs `6.5.15`**, **JUnit `5.11.4`**, and **`com.github.ben-manes.versions` `0.51.0`** (`dependencyUpdates`).
+1. Configured root `build.gradle` with **Java 17 toolchain**, **Spotless `8.12.0`** (Google Java Format `1.24.0` + `licenseHeader` for `.java` and `/* ... */` block headers for `.gradle`), **Checkstyle `10.20.2`**, **PMD `7.8.0`**, **SpotBugs `6.5.15`**, **JUnit `5.11.4`**, and **`com.github.ben-manes.versions` `0.54.0`** (`dependencyUpdates`).
 2. Created `config/checkstyle/checkstyle.xml` + `config/checkstyle/suppressions.xml` enforcing:
    - Method LOC `≤ 40`, file LOC `≤ 400`, parameter count `≤ 5`, cyclomatic complexity `≤ 10`, nesting `≤ 3`
    - Standard Java naming (allowing `method_condition_result` underscores in `src/test/java`), no wildcard imports, Javadoc on public `sync-core` APIs, no empty `catch` blocks, no magic numbers in `src/main/java`
