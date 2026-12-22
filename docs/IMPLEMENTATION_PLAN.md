@@ -111,17 +111,17 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 ---
 
 ## Phase 1 — Gradle Multi-Module Skeleton & CI/CD Pipeline *(Complete)*
-**Goal:** Stand up the pinned Gradle 8 wrapper, formatting, coding-standard enforcement, static analysis, spellcheck, packaging, and GitHub Actions workflows *before* writing feature code.
+**Goal:** Stand up the pinned Gradle 9 wrapper, formatting, coding-standard enforcement, static analysis, spellcheck, packaging, and GitHub Actions workflows *before* writing feature code.
 
-### Step 1.1 — Bootstrap Gradle 8 Wrapper & Root Configs *(Done)*
-*(Ubuntu `apt` installs `Gradle 4.4.1`, which cannot run modern Java 17 / AGP 8 builds directly, so we generated a pinned Gradle `8.10.2` Wrapper first and regenerated its wrapper scripts using `8.10.2` directly.)*
+### Step 1.1 — Bootstrap Gradle 9 Wrapper & Root Configs *(Done)*
+*(Ubuntu `apt` installs `Gradle 4.4.1`, which cannot run modern Java 17 / AGP 9 builds directly, so we use the pinned Gradle `9.6.0` Wrapper.)*
 1. Created `settings.gradle` (`:sync-core`, `:desktop-app`, `:android-app`) and generated `./gradlew`, `gradlew.bat`, and `gradle/wrapper/`.
 2. Created `gradle.properties` (`appVersion=0.1.0`, `versionCode=1`, `android.useAndroidX=true`, `android.nonTransitiveRClass=true`, `-Xmx2048m`).
 3. Created `CHANGELOG.md` and `.codespellrc` (`ignore-words-list = errorprone` for PMD's built-in `errorprone.xml` ruleset).
 4. Configured local auto-incrementing `build-number.properties` (gitignored) in `build.gradle` + `ci.sh`, using `GITHUB_RUN_NUMBER` automatically in GitHub Actions.
 
 ### Step 1.2 — Static Analysis, Formatting & Coding-Standard Configs *(Done)*
-1. Configured root `build.gradle` with **Java 17 toolchain**, **Spotless `6.25.0`** (Google Java Format `1.24.0` + `licenseHeader` for `.java` and `/* ... */` block headers for `.gradle`), **Checkstyle `10.20.2`**, **PMD `7.8.0`**, **SpotBugs `6.0.26`**, **JUnit `5.11.4`**, and **`com.github.ben-manes.versions` `0.51.0`** (`dependencyUpdates`).
+1. Configured root `build.gradle` with **Java 17 toolchain**, **Spotless `8.12.0`** (Google Java Format `1.24.0` + `licenseHeader` for `.java` and `/* ... */` block headers for `.gradle`), **Checkstyle `10.20.2`**, **PMD `7.8.0`**, **SpotBugs `6.5.15`**, **JUnit `5.11.4`**, and **`com.github.ben-manes.versions` `0.51.0`** (`dependencyUpdates`).
 2. Created `config/checkstyle/checkstyle.xml` + `config/checkstyle/suppressions.xml` enforcing:
    - Method LOC `≤ 40`, file LOC `≤ 400`, parameter count `≤ 5`, cyclomatic complexity `≤ 10`, nesting `≤ 3`
    - Standard Java naming (allowing `method_condition_result` underscores in `src/test/java`), no wildcard imports, Javadoc on public `sync-core` APIs, no empty `catch` blocks, no magic numbers in `src/main/java`
@@ -130,8 +130,8 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 
 ### Step 1.3 — Compilable Skeleton Modules (`:sync-core`, `:desktop-app`, `:android-app`) *(Done)*
 1. **`:sync-core`:** `build.gradle`, `BuildInfo.java`, `BuildInfoTest.java`, and **ArchUnit `1.3.0`** `ModuleBoundaryTest.java` verifying zero Swing (`javax.swing`, `java.awt`), JavaFX, or Android (`android.*`, `androidx.*`) imports.
-2. **`:desktop-app`:** `build.gradle` (Application + **Shadow `8.3.5`** → `dist/checklist-desktop.jar` + `jpackageDeb` / `jpackageWindows` tasks), `ThemeManager.java` (FlatLaf `3.5.4`, `#4682B4`), `Main.java` (`--smoke-test`), and `DesktopSmokeTest.java`.
-3. **`:android-app`:** `build.gradle` (**AGP `8.7.3`**, `applicationId "com.gavel.checklist"`, `minSdk 26`, `targetSdk 34`, release signing via `keystore.properties` or `ANDROID_KEYSTORE_*` env vars, `packageApk`, Android Lint), `AndroidManifest.xml`, `colors.xml` (`#4682B4`), `strings.xml`, `themes.xml`, `MainActivity.java`, and **Robolectric `4.14.1`** `MainActivityTest.java` (SDK 34).
+2. **`:desktop-app`:** `build.gradle` (Application + **Shadow `9.6.1`** → `dist/checklist-desktop.jar` + `jpackageDeb` / `jpackageWindows` tasks), `ThemeManager.java` (FlatLaf `3.5.4`, `#4682B4`), `Main.java` (`--smoke-test`), and `DesktopSmokeTest.java`.
+3. **`:android-app`:** `build.gradle` (**AGP `9.5.3`**, `applicationId "com.gavel.checklist"`, `minSdk 26`, `targetSdk 34`, release signing via `keystore.properties` or `ANDROID_KEYSTORE_*` env vars, `packageApk`, Android Lint), `AndroidManifest.xml`, `colors.xml` (`#4682B4`), `strings.xml`, `themes.xml`, `MainActivity.java`, and **Robolectric `4.14.1`** `MainActivityTest.java` (SDK 34).
 4. Removed starter `.gitkeep` placeholders and verified MIT copyright headers across all authored files.
 
 ### Step 1.4 — Local CI/CD (`./ci.sh`) & Maintenance (`./update-deps.sh`) Scripts *(Done)*
@@ -140,7 +140,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 
 ### Step 1.5 — GitHub Actions CI/CD Workflows *(CI Verified)*
 1. Created **`.github/workflows/ci.yml`** (triggers on `push` to `main` & `workflow_dispatch`):
-   - Installs JDK 17 and `codespell`, uses the preinstalled `$ANDROID_HOME` `sdkmanager` (`platform-tools`, `platforms;android-34`, `build-tools;34.0.0`).
+   - Installs JDK 17 and `codespell`, uses the preinstalled `$ANDROID_HOME` `sdkmanager` (`platform-tools`, `platforms;android-34`, `build-tools;34.0.0`, `build-tools;36.0.0`).
    - Mirrors all Step 1.4 checks (`codespell`, copyright headers, `spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, `./gradlew check` incl. ArchUnit & Robolectric), builds `checklist-desktop.jar` stamped with `GITHUB_RUN_NUMBER`, and runs `--smoke-test`.
 2. Created **`.github/workflows/release.yml`** (triggers on `v*` tags):
    - **`ubuntu-latest` job:** Runs verification, builds `checklist-desktop.jar`, Ubuntu `.deb` (`jpackage`), and Android `.apk` (signed using `ANDROID_KEYSTORE_*` GitHub Secrets if configured).

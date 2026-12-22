@@ -8,7 +8,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 *(Already installed on Ubuntu 26.04.1: `git`, `curl`, `unzip`, `dpkg-deb`)*
 
 - [x] **OpenJDK 17 & `fakeroot`**, **`codespell`**, and **Gradle** installed
-- [x] **Android SDK Command-Line Tools + Platform 34 + Build Tools 34.0.0** installed on Ubuntu (`~/Android/Sdk`)
+- [x] **Android SDK Command-Line Tools + Platform 34 + Build Tools 34.0.0 / 36.0.0** installed on Ubuntu (`~/Android/Sdk`)
 - [ ] **Android 14 Emulator (`checklist_api34`) on Windows host** (install Android Studio / Windows SDK + `system-images;android-34;google_apis;x86_64` and create `checklist_api34` AVD for APK testing)
 - [x] **Local `local.properties`** (gitignored, at `/home/user/Android/Checklist/local.properties`)
 - [x] **Persistent Android signing keystore** generated at `~/.config/checklist-signing/release.jks`
@@ -20,7 +20,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 - [x] Choose Desktop UI toolkit (Swing)
 
 ## `sync-core`
-- [x] Initialize Gradle multi-module build (`settings.gradle`, `build.gradle`, Gradle 8.10.2 Wrapper)
+- [x] Initialize Gradle multi-module build (`settings.gradle`, `build.gradle`, Gradle 9.6.0 Wrapper)
 - [ ] Add system-level tests (two-device sync simulation, Desktop `--smoke-test`, Android Robolectric UI tests, and `docs/TEST_PLAN.md`) — *`TwoDeviceSyncSimulationTest`, `--smoke-test`, ArchUnit, and Robolectric skeleton wired; full Desktop/Android UI & `TEST_PLAN.md` in Phases 3–5*
 - [x] Set up local CI/CD (`./ci.sh`, `./update-deps.sh`, Spotless + `licenseHeader`, Checkstyle, PMD, SpotBugs, Android Lint, header check, `codespell`, Shadow fat-JAR, `jpackage`, signed release APK with persistent keystore, and `dist/` artifact packaging)
 - [x] Add GitHub Actions CI workflow (`.github/workflows/ci.yml` mirroring local verification on `push` to `main`) and tag-triggered release workflow (`.github/workflows/release.yml` for Ubuntu `.deb`, Windows `.exe` & `.msi`, fat-JAR, and Android `.apk`)

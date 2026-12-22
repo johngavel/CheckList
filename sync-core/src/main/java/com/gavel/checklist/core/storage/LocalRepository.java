@@ -159,7 +159,9 @@ public final class LocalRepository {
     }
     try (Stream<Path> files = Files.list(dataDir)) {
       return files
-          .map(p -> p.getFileName().toString())
+          .map(Path::getFileName)
+          .filter(Objects::nonNull)
+          .map(Path::toString)
           .map(LocalRepository::parseCompletedLogYear)
           .filter(Objects::nonNull)
           .sorted(Comparator.reverseOrder())

@@ -144,7 +144,7 @@ Checklist/
 ### 1.5 External Toolset & Local Environment Locations (Outside Repo)
 - **OpenJDK 17 (or 21):** `/usr/lib/jvm/java-17-openjdk-amd64` (provides `java`, `javac`, `jar`, `jpackage`)
 - **Gradle:** Pinned via `./gradlew` (no global Gradle install strictly required once wrapper is generated)
-- **Android SDK (`ANDROID_HOME`):** `~/Android/Sdk` on Ubuntu (`platform-tools/adb`, `platforms/android-34`, `build-tools/34.0.0`), referenced by gitignored `local.properties` (`sdk.dir=...`). The Android 14 (`android-34` Google APIs) `checklist_api34` emulator runs on the **Windows host** (since the Ubuntu VMware guest lacks `/dev/kvm`).
+- **Android SDK (`ANDROID_HOME`):** `~/Android/Sdk` on Ubuntu (`platform-tools/adb`, `platforms/android-34`, `build-tools/34.0.0`, `build-tools/36.0.0`), referenced by gitignored `local.properties` (`sdk.dir=...`). The Android 14 (`android-34` Google APIs) `checklist_api34` emulator runs on the **Windows host** (since the Ubuntu VMware guest lacks `/dev/kvm`).
 - **Spellcheck (`codespell`):** `/usr/bin/codespell` (or `~/.local/bin/codespell`)
 - **Local Signing & OAuth Secrets (never committed):**
   - Android persistent keystore: `~/.config/checklist-signing/release.jks` + `keystore.properties`
