@@ -2,7 +2,7 @@
 
 # Checklist — Architecture & Design
 
-> Status: **v0.1.2 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified; Phase 5 physical Android device & cross-device Drive verification in progress.
+> Status: **v0.1.3 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified; Phase 5 physical Android device & cross-device Drive verification in progress.
 
 ---
 

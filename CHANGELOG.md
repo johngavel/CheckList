@@ -13,6 +13,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.1.3] — 2026-12-22
+
+### Changed
+- **Build toolchain & CI hygiene:** Upgraded to Gradle `9.6.0`, AGP `9.5.3`, Spotless `8.12.0`, SpotBugs `6.5.15`, Shadow `9.6.1`, and `com.github.ben-manes.versions` `0.54.0` (resolving SDK XML v4 warnings and Gradle 9 compatibility).
+- **Zero-warning & zero-deprecation cleanup:** Eliminated all Gradle 10 Groovy DSL assignment deprecations (`android-app/build.gradle`), Shadow `DuplicatesStrategy` warnings (`desktop-app/build.gradle`), and Android Lint warnings (enabled `warningsAsErrors = true` with Data Extraction Rules, RTL support, `<monochrome>` launcher icon, `DiffUtil` adapter updates, overdraw/layout cleanup, and localized string/plural resources), and codified the Zero-Warning / Zero-Deprecation Gate in `docs/REQUIREMENTS.md`.
+- **Traceability documentation:** Added `docs/TRACEABILITY_MATRIX.md` linking requirements, design, code, automated tests (`33/33`), and physical-device acceptance scope.
+
+---
+
 ## [0.1.2] — 2026-12-22
 
 ### Changed
