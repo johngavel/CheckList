@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.Spinner;
 import android.widget.TextView;
+import com.gavel.checklist.R;
 import com.gavel.checklist.android.ui.UiFormatters;
 import com.gavel.checklist.core.model.CompletedLogEntry;
 import com.gavel.checklist.core.model.Project;
@@ -68,7 +69,7 @@ public final class CompletedLogDialog {
     Spinner yearSpinner = DialogUiSupport.buildSpinner(context, yearChoices, null);
     Spinner projSpinner = DialogUiSupport.buildSpinner(context, projectChoices, "");
     TextView emptyHint = new TextView(context);
-    emptyHint.setText("No completed entries match the selected year/project.");
+    emptyHint.setText(R.string.log_empty_filter);
     ListView listView = new ListView(context);
     LinearLayout.LayoutParams lp =
         new LinearLayout.LayoutParams(

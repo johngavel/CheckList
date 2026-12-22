@@ -6,7 +6,6 @@
   <string name="cd_complete_task">Complete task</string>
   <string name="cd_toggle_category">Toggle category visibility</string>
   <string name="cd_new_task">New Task</string>
-  <string name="action_new_task">New Task</string>
   <string name="action_undo">Undo</string>
   <string name="action_sync">Sync Now</string>
   <string name="action_notes">Notes</string>
@@ -28,4 +27,14 @@
   <string name="empty_cta">Create Task</string>
   <string name="status_local_only">Local-only</string>
   <string name="summary_zero">0 tasks</string>
+  <string name="log_empty_filter">No completed entries match the selected year/project.</string>
+  <string name="note_char_count">%1$d / %2$d</string>
+  <string name="action_disconnect">Disconnect</string>
+  <string name="theme_system">Follow System</string>
+  <string name="theme_light">Light</string>
+  <string name="theme_dark">Dark</string>
+  <plurals name="task_count">
+    <item quantity="one">%d task</item>
+    <item quantity="other">%d tasks</item>
+  </plurals>
 </resources>

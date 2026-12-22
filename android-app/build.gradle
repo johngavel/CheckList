@@ -19,15 +19,15 @@ def hasReleaseSigning =
         (ciKeystorePath != null && !ciKeystorePath.trim().isEmpty() && file(ciKeystorePath).exists())
 
 android {
-  namespace 'com.gavel.checklist'
-  compileSdk 34
+  namespace = 'com.gavel.checklist'
+  compileSdk = 34
 
   defaultConfig {
-    applicationId 'com.gavel.checklist'
-    minSdk 26
-    targetSdk 34
-    versionCode rootProject.ext.appVersionCode
-    versionName rootProject.ext.appFullVersion
+    applicationId = 'com.gavel.checklist'
+    minSdk = 26
+    targetSdk = 34
+    versionCode = rootProject.ext.appVersionCode
+    versionName = rootProject.ext.appFullVersion
   }
 
   compileOptions {
@@ -55,9 +55,9 @@ android {
 
   buildTypes {
     release {
-      minifyEnabled false
+      minifyEnabled = false
       if (hasReleaseSigning) {
-        signingConfig signingConfigs.release
+        signingConfig = signingConfigs.release
       }
     }
   }
@@ -69,8 +69,12 @@ android {
   }
 
   lint {
-    abortOnError true
-    checkReleaseBuilds false
+    abortOnError = true
+    warningsAsErrors = true
+    // Intentionally pinned to Android SDK 34 (CI/local SDK) and compatible dependencies
+    // monitored via ./update-deps.sh.
+    disable 'OldTargetApi', 'GradleDependency'
+    checkReleaseBuilds = false
   }
 }
 

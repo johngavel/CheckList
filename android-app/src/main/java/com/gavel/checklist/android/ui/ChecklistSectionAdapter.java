@@ -15,6 +15,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 import com.gavel.checklist.R;
 import com.gavel.checklist.core.model.Category;
@@ -59,7 +60,7 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
       List<Category> categories,
       Map<String, Project> projectsById,
       Set<String> collapsedCategoryIds) {
-    items.clear();
+    List<RowItem> next = new ArrayList<>();
     Map<String, List<Task>> grouped = UiFormatters.groupTasksByCategory(tasks, categories);
     for (Category category : categories) {
       List<Task> catTasks = grouped.getOrDefault(category.id(), List.of());
@@ -67,16 +68,50 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
         continue;
       }
       boolean collapsed = collapsedCategoryIds.contains(category.id());
-      items.add(new HeaderItem(category, catTasks.size(), collapsed));
+      next.add(new HeaderItem(category, catTasks.size(), collapsed));
       if (!collapsed) {
         for (Task task : catTasks) {
           Project proj = projectsById.get(task.projectId());
           String projectName = proj == null ? "Unknown" : proj.name();
-          items.add(new TaskItem(task, projectName));
+          next.add(new TaskItem(task, projectName));
         }
       }
     }
-    notifyDataSetChanged();
+    List<RowItem> previous = new ArrayList<>(items);
+    DiffUtil.DiffResult diff =
+        DiffUtil.calculateDiff(
+            new DiffUtil.Callback() {
+              @Override
+              public int getOldListSize() {
+                return previous.size();
+              }
+
+              @Override
+              public int getNewListSize() {
+                return next.size();
+              }
+
+              @Override
+              public boolean areItemsTheSame(int oldPos, int newPos) {
+                RowItem o = previous.get(oldPos);
+                RowItem n = next.get(newPos);
+                if (o instanceof HeaderItem oh && n instanceof HeaderItem nh) {
+                  return oh.category().id().equals(nh.category().id());
+                }
+                if (o instanceof TaskItem oldTask && n instanceof TaskItem newTask) {
+                  return oldTask.task().id().equals(newTask.task().id());
+                }
+                return false;
+              }
+
+              @Override
+              public boolean areContentsTheSame(int oldPos, int newPos) {
+                return previous.get(oldPos).equals(next.get(newPos));
+              }
+            });
+    items.clear();
+    items.addAll(next);
+    diff.dispatchUpdatesTo(this);
   }
 
   @Override
@@ -128,7 +163,8 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
           item.collapsed() ? R.drawable.ic_chevron_right : R.drawable.ic_chevron_down);
       titleView.setText(item.category().name());
       int count = item.count();
-      countView.setText(count + (count == 1 ? " task" : " tasks"));
+      countView.setText(
+          itemView.getResources().getQuantityString(R.plurals.task_count, count, count));
       columnHeaderView.setVisibility(item.collapsed() ? View.GONE : View.VISIBLE);
       itemView.setOnClickListener(ignored -> callbacks.onToggleCollapse().accept(item.category()));
     }

@@ -15,6 +15,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
+import com.gavel.checklist.R;
 import com.gavel.checklist.android.ui.UiFormatters;
 import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.ChecklistConstants;
@@ -206,7 +207,10 @@ public final class NotesDialog {
     }
     TextView counterView = new TextView(context);
     counterView.setText(
-        contentField.getText().length() + " / " + ChecklistConstants.MAX_NOTE_LENGTH);
+        context.getString(
+            R.string.note_char_count,
+            contentField.getText().length(),
+            ChecklistConstants.MAX_NOTE_LENGTH));
     contentField.addTextChangedListener(
         new TextWatcher() {
           @Override
@@ -214,7 +218,9 @@ public final class NotesDialog {
 
           @Override
           public void onTextChanged(CharSequence s, int start, int before, int count) {
-            counterView.setText(s.length() + " / " + ChecklistConstants.MAX_NOTE_LENGTH);
+            counterView.setText(
+                context.getString(
+                    R.string.note_char_count, s.length(), ChecklistConstants.MAX_NOTE_LENGTH));
           }
 
           @Override

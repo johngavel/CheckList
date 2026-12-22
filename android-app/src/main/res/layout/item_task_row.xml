@@ -2,10 +2,13 @@
 <!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@color/card_bg"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    tools:ignore="Overdraw">
 
   <LinearLayout
       android:layout_width="match_parent"
@@ -47,32 +50,21 @@
         android:layout_height="wrap_content"
         android:layout_marginEnd="6dp">
 
-      <LinearLayout
+      <TextView
+          android:id="@+id/text_task_project"
           android:layout_width="wrap_content"
           android:layout_height="wrap_content"
           android:background="@drawable/bg_pill"
+          android:drawablePadding="3dp"
+          android:ellipsize="end"
           android:gravity="center_vertical"
-          android:orientation="horizontal"
+          android:maxLines="1"
           android:paddingHorizontal="6dp"
-          android:paddingVertical="2dp">
-
-        <ImageView
-            android:layout_width="11dp"
-            android:layout_height="11dp"
-            android:layout_marginEnd="3dp"
-            android:contentDescription="@string/filter_project"
-            android:src="@drawable/ic_folder"/>
-
-        <TextView
-            android:id="@+id/text_task_project"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/chip_fg"
-            android:textSize="11sp"
-            android:textStyle="bold"/>
-      </LinearLayout>
+          android:paddingVertical="2dp"
+          android:textColor="@color/chip_fg"
+          android:textSize="11sp"
+          android:textStyle="bold"
+          app:drawableStartCompat="@drawable/ic_folder_micro"/>
     </FrameLayout>
 
     <TextView

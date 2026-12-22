@@ -4,8 +4,7 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/canvas_bg">
+    android:layout_height="match_parent">
 
   <LinearLayout
       android:layout_width="match_parent"
@@ -20,27 +19,16 @@
         android:elevation="1dp"
         app:titleTextColor="@color/text_primary">
 
-      <LinearLayout
+      <TextView
           android:layout_width="wrap_content"
           android:layout_height="wrap_content"
+          android:drawablePadding="8dp"
           android:gravity="center_vertical"
-          android:orientation="horizontal">
-
-        <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:layout_marginEnd="8dp"
-            android:contentDescription="@string/cd_brand_emblem"
-            android:src="@drawable/ic_brand_emblem"/>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/app_name"
-            android:textColor="@color/text_primary"
-            android:textSize="17sp"
-            android:textStyle="bold"/>
-      </LinearLayout>
+          android:text="@string/app_name"
+          android:textColor="@color/text_primary"
+          android:textSize="17sp"
+          android:textStyle="bold"
+          app:drawableStartCompat="@drawable/ic_brand_emblem"/>
     </com.google.android.material.appbar.MaterialToolbar>
 
     <View
@@ -63,48 +51,50 @@
           android:gravity="center_vertical"
           android:orientation="horizontal">
 
-        <LinearLayout
+        <RelativeLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_weight="1">
 
           <ImageView
+              android:id="@+id/icon_project_filter"
               android:layout_width="16dp"
               android:layout_height="16dp"
+              android:layout_alignParentStart="true"
+              android:layout_centerVertical="true"
               android:layout_marginEnd="4dp"
               android:contentDescription="@string/filter_project"
               android:src="@drawable/ic_folder"/>
 
           <Spinner
               android:id="@+id/spinner_project_filter"
-              android:layout_width="0dp"
+              android:layout_width="match_parent"
               android:layout_height="40dp"
-              android:layout_weight="1"/>
-        </LinearLayout>
+              android:layout_toEndOf="@id/icon_project_filter"/>
+        </RelativeLayout>
 
-        <LinearLayout
+        <RelativeLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_weight="1">
 
           <ImageView
+              android:id="@+id/icon_category_filter"
               android:layout_width="16dp"
               android:layout_height="16dp"
+              android:layout_alignParentStart="true"
+              android:layout_centerVertical="true"
               android:layout_marginEnd="4dp"
               android:contentDescription="@string/filter_category"
               android:src="@drawable/ic_layers"/>
 
           <Spinner
               android:id="@+id/spinner_category_filter"
-              android:layout_width="0dp"
+              android:layout_width="match_parent"
               android:layout_height="40dp"
-              android:layout_weight="1"/>
-        </LinearLayout>
+              android:layout_toEndOf="@id/icon_category_filter"/>
+        </RelativeLayout>
       </LinearLayout>
 
       <LinearLayout

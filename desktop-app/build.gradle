@@ -29,6 +29,12 @@ tasks.named('shadowJar').configure {
   archiveClassifier.set('')
   archiveVersion.set('')
   destinationDirectory.set(distDir)
+  filesMatching('META-INF/*.kotlin_module') {
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+  }
+  filesMatching('META-INF/services/**') {
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+  }
   mergeServiceFiles()
 }
 

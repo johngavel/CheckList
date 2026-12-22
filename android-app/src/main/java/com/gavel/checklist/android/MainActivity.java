@@ -281,7 +281,8 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     boolean empty = adapter.getItemCount() == 0;
     recyclerView.setVisibility(empty ? View.GONE : View.VISIBLE);
     emptyStateView.setVisibility(empty ? View.VISIBLE : View.GONE);
-    summaryView.setText(tasks.size() + (tasks.size() == 1 ? " task" : " tasks"));
+    summaryView.setText(
+        getResources().getQuantityString(R.plurals.task_count, tasks.size(), tasks.size()));
     updateToolbarMenuState();
   }
 
