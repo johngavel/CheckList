@@ -23,6 +23,8 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import javax.swing.SwingUtilities;
@@ -38,6 +40,7 @@ public final class DesktopSyncController {
   private static final int DEBOUNCE_DELAY_MS = 6_000;
   private static final int PERIODIC_INTERVAL_MS = 300_000;
   private static final int MIDNIGHT_SAFETY_BUFFER_MS = 1_500;
+  private static final long SHUTDOWN_WAIT_MS = 2_500L;
 
   private final LocalRepository repository;
   private final ChecklistService service;
@@ -48,6 +51,7 @@ public final class DesktopSyncController {
   private final Timer periodicTimer;
   private Timer midnightTimer;
   private volatile boolean syncInFlight;
+  private volatile SyncWorker activeSyncWorker;
 
   public DesktopSyncController(
       LocalRepository repository,
@@ -126,7 +130,9 @@ public final class DesktopSyncController {
     }
     syncInFlight = true;
     notifyStatus(SyncStatusListener.SyncBannerState.SYNCING, "Syncing...");
-    new SyncWorker().execute();
+    SyncWorker worker = new SyncWorker();
+    activeSyncWorker = worker;
+    worker.execute();
   }
 
   /** Connects Google Drive via loopback OAuth on a background worker and runs initial sync. */
@@ -144,7 +150,7 @@ public final class DesktopSyncController {
     notifyStatus(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
   }
 
-  /** Stops background timers and flushes any pending debounced sync before exit. */
+  /** Stops background timers and flushes any pending or in-flight sync before exit. */
   public void shutdown() {
     boolean hadPendingDebounce = debounceTimer.isRunning();
     debounceTimer.stop();
@@ -152,12 +158,27 @@ public final class DesktopSyncController {
     if (midnightTimer != null) {
       midnightTimer.stop();
     }
+    awaitInFlightWorker();
     if (hadPendingDebounce && isSyncEnabled() && !syncInFlight) {
       try {
         syncEngine.syncNow();
       } catch (AuthException | SyncException | SchemaVersionException ex) {
         LOGGER.log(Level.INFO, "Shutdown sync did not complete; local changes saved", ex);
       }
+    }
+  }
+
+  private void awaitInFlightWorker() {
+    SyncWorker worker = activeSyncWorker;
+    if (worker == null || worker.isDone()) {
+      return;
+    }
+    try {
+      worker.get(SHUTDOWN_WAIT_MS, TimeUnit.MILLISECONDS);
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+    } catch (ExecutionException | TimeoutException ex) {
+      LOGGER.log(Level.INFO, "In-flight sync did not complete before exit", ex);
     }
   }
 
@@ -205,6 +226,7 @@ public final class DesktopSyncController {
     @Override
     protected void done() {
       syncInFlight = false;
+      activeSyncWorker = null;
       try {
         SyncResult result = get();
         if (!result.syncEnabled()) {

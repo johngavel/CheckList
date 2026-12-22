@@ -2,7 +2,7 @@
 
 # Checklist — Requirements
 
-> Status: **v1 Active** — `sync-core` & `desktop-app` implemented; `android-app` next (paired with `DESIGN.md`).
+> Status: **v0.1.1 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified; Phase 5 physical Android device & cross-device Drive acceptance in progress (paired with `DESIGN.md`).
 
 ## 1. Overview & Goals
 - **Problem Statement:** Many tasks go through multiple stages before they are truly done, recurring tasks must happen reliably on schedule, and at the end of the year it should be easy to review everything you have worked on.
@@ -35,7 +35,7 @@
 - **Waterfall & sort-order enforcement:** Waterfall links must be acyclic and strictly follow `sortOrder` (`category.sortOrder < nextCategory.sortOrder`).
 - **Inserting, re-sorting & detaching in a waterfall:** Users can insert a new or unlinked category before or after an existing category in a chain, **re-sort (move earlier/later)** categories within a waterfall chain (automatically updating `nextCategoryId` links and `sortOrder` values to keep `sortOrder` strictly increasing), and **detach** a category from a waterfall (bridging `A → C` and setting `B.nextCategoryId = null` without deleting `B` or its tasks).
 - **Waterfall progression view:** Users can view the full category waterfall progression (showing linked chains such as `Design → Implement → Test` as well as standalone categories).
-- **Deletion rule:** A Category cannot be deleted if any open task, active recurring task, active template item, or active note is assigned to it.
+- **Deletion rule:** A Category cannot be deleted if any open task, active recurring task, active template item, or active note is assigned to it. Deleting an unused middle Category in a waterfall (`A → B → C`) automatically bridges its link (`A → C`).
 
 ### 2.3 Tasks & Waterfall Completion
 - Every **Task** is associated with:
@@ -48,7 +48,7 @@
   - If the task's current Category has a `nextCategory`, the task **moves to that next Category** (remaining in the open task list).
   - If the task's current Category has **no** `nextCategory`, the task is **completely finished** and **removed from the open task list**.
 - **Undo completion:**
-  - The user can **undo** an accidental task completion within the current session (up to 50 entries, persisting across syncs), which restores the task to its previous Category (and back into the open task list if it had finished) and removes/tombstones the corresponding entry from the yearly completed log.
+  - The user can **undo** an accidental task completion within the current app session (up to 50 entries; the in-memory undo stack clears when the app restarts), which restores the task to its previous Category (and back into the open task list if it had finished) and removes/tombstones the corresponding entry from the yearly completed log so the undo persists across syncs.
 - **Editing & deleting a task:**
   - Any task can be edited to change its **Project**, **Category** (allowing manual moves forward/backward or skipping), **Title**, and **Due Date**.
   - **Deleting a task** removes it from the open task list **without** recording it in the yearly completed log (deleting is distinct from completing).
@@ -61,7 +61,7 @@
   - **Start Date** (`LocalDate`)
   - **Frequency:** `Daily`, `Weekdays` (Mon–Fri), `Weekly`, `Bi-weekly`, `Monthly`, `Bi-monthly` (every 2 months), `Quarterly` (every 3 months), `Semi-annual` (every 6 months), `Annual` (yearly), or `Custom` (every `N` days, `N >= 1`)
 - Users can create, edit, and delete Recurring Tasks.
-- **Triggering:** When a recurring task's scheduled date arrives (`nextRunDate <= today`, evaluated on app launch, after sync, and automatically at **local midnight** if the app stays running), it automatically creates a normal open **Task** (with **no due date**) in the open task list for **each** missed recurrence and advances `nextRunDate` past today according to its frequency.
+- **Triggering & anchor-day rule:** When a recurring task's scheduled date arrives (`nextRunDate <= today`, evaluated on app launch, after sync, and automatically at **local midnight** if the app stays running), it automatically creates a normal open **Task** (with **no due date**) in the open task list for **each** missed recurrence and advances `nextRunDate` past today according to its frequency. Month-based schedules (`Monthly`, `Bi-monthly`, `Quarterly`, `Semi-annual`, `Annual`) **preserve the original `Start Date` anchor day**, clamping to the last day of shorter months only when needed (e.g., `Jan 31 → Feb 28/29 → Mar 31`).
 - Once created, the generated task behaves like any normal task (can be edited, deleted, or completed through the waterfall).
 
 ### 2.5 Task Templates (Reusable Task Lists)
@@ -78,32 +78,34 @@
 - Each Note can be:
   - **Stand-alone** (no Project and no Category)
   - **Project-only** (associated with a **Project**, no Category)
-  - **Project & Category** (associated with both a **Project** and a **Category**)
+  - **Project & Category** (associated with both a **Project** and a **Category**; selecting a Category requires selecting a Project, as Category-only notes are not supported)
 - Notes are displayed sorted by **Category** (`sortOrder`, then name, with uncategorized/no-category notes sorted after categorized notes), then **Project** (no-project notes after assigned projects), then **Content** (with optional Project/Category filtering, including `None` / stand-alone).
 
 ### 2.7 Views & Sorting
-- **Open Task List:** Grouped by **Category** (each Category rendered as a **collapsible section** ordered by `sortOrder`, then name), with tasks inside each section sorted by **Due Date** (dated tasks chronologically, followed by tasks with no due date), then **Project**, then **Task title**. Users can filter the open task list by **Project**, **Category** (labels paired with their dropdowns so they stay together on narrow widths), and an **Upcoming (7d)** quick toggle (no text search in v1). Clicking any task row selects and highlights it for contextual **Complete**, **Edit**, and **Delete** actions (`Enter` / double-click edits; `Delete` deletes; clicking the selected row again, clicking empty background space, or pressing `Esc` clears selection; clicking the check icon completes/advances directly).
+- **Open Task List:** Grouped by **Category** (each Category rendered as a **collapsible section** ordered by `sortOrder`, then name), with tasks inside each section sorted by **Due Date** (dated tasks chronologically, followed by tasks with no due date), then **Project**, then **Task title**. Users can filter the open task list by **Project**, **Category** (labels paired with their dropdowns so they stay together on narrow widths), and an **Upcoming (7d)** quick toggle (no text search in v1). Clicking the check circle completes/advances a task directly; on **Desktop**, clicking a task row selects and highlights it for contextual **Complete**, **Edit**, and **Delete** actions (`Enter` / double-click edits; `Delete` deletes; clicking the selected row again, clicking empty background space, or pressing `Esc` clears selection); on **Android**, tapping a row opens **Edit** and long-pressing (or the editor dialog) provides **Delete**.
 - **Due date visual cues:**
   - Highlight in **red** if due today or overdue (`dueDate <= today`).
   - Highlight in **yellow** if due within 7 days (`today < dueDate <= today + 7 days`).
-- **Yearly Completed Log:** Viewable history of completed tasks grouped/stored by completion year, with a **year selector** and **Project filter** (`All` or specific Project), plus an option to **download/export** the log (e.g., CSV or JSON) to a user-chosen location on the device.
-- **Help / About:** Accessible view displaying app name (`Cascade Checklist`), version + build number (`v<version>+<buildNumber>`), copyright & MIT license, GitHub repository link, a **"Get Companion App"** link pointing to where to download the other platform (Desktop → Android APK/Play Store; Android → Desktop Linux `.deb`/Snap & Windows `.exe`/`.msi` via GitHub Releases / stores), third-party open-source license notices, and a quick-help summary (waterfall completion, due-date colors, and keyboard shortcuts).
+- **Yearly Completed Log:** Viewable history of completed tasks grouped/stored by completion year, with a **year selector** and **Project filter** (`All` or specific Project), plus an option to **download/export** the log (CSV or JSON in UI; Markdown also supported in `sync-core`) to a user-chosen location on the device.
+- **Help / About:** Accessible view displaying app name (`Cascade Checklist`), version + build number (`v<version>+<buildNumber>`), copyright & MIT license, GitHub repository link, a **"Get Companion App"** link pointing to where to download the other platform (Desktop → Android APK/Play Store; Android → Desktop Linux `.deb`/Snap & Windows `.exe`/`.msi` via GitHub Releases / stores), third-party open-source license notices, a quick-help summary (waterfall completion, due-date colors, and keyboard shortcuts), and a **Diagnostic Log** viewer / copy / share action (`logs/checklist.log`).
 
 ## 3. Google Drive Sync Requirements
-- **Optional / Manual setup:** Google Drive Sync is **set up manually** by the user (not required on first launch). If sync is not configured, initial and ongoing local-only usage is completely valid; existing local data syncs once Google Drive is connected later.
-- **Storage location in Drive:** A **visible** folder in Google Drive with a unique, dedicated name (e.g., `/GavelChecklistData/` — finalized in Design) so files are easy to locate and back up without colliding with existing folders.
+- **Optional / Manual setup & Disconnect:** Google Drive Sync is **set up manually** by the user (not required on first launch). If sync is not configured, initial and ongoing local-only usage is completely valid; existing local data syncs once Google Drive is connected later. Users may also **Disconnect** Google Drive in Settings at any time to stop syncing and clear local OAuth tokens while keeping all local tasks and history completely intact.
+- **Storage location in Drive:** A **visible** dedicated folder `/GavelChecklistData/` in Google Drive so files are easy to locate and back up without colliding with existing folders.
 - **Permissions scope:** Restrict Google Drive access strictly to the folder and files created by the app (`drive.file` scope), with Desktop and Android OAuth clients sharing the same Google Cloud Project.
-- **Sync triggers:**
+- **Sync triggers & closed-early handling:**
   - Automatically on **app launch / resume** (when sync is configured and Google Drive is reachable).
   - **Debounced auto-sync** after local edits (after ~5–10 seconds of inactivity).
   - **Periodic background check** every **5 minutes** while open (plus optional **15-minute `WorkManager`** sync on Android).
   - On-demand via a **manual Sync Now button**.
+  - **Closing before sync finishes:** Every local edit is saved atomically to disk immediately, so closing early never loses local data. On clean Desktop exit, any pending debounced sync is flushed synchronously before closing (best-effort); on Android (or if an upload is interrupted/offline on either platform), unsynced local changes reconcile automatically on the next app launch/resume or periodic background sync via timestamp merge.
+- **Timezones:** Modification and completion timestamps are recorded in **UTC** for timezone-safe cross-device sync, while due dates (`today`), recurring schedules (`local midnight`), and yearly log display/year grouping automatically evaluate against each device's **local system timezone** (no manual timezone setting required).
 - **Offline behavior:** If Google Drive is unavailable or offline, all data is stored locally and the app remains fully usable; local changes sync on the next successful sync.
 - **Conflict resolution:** **Newer timestamp wins** (per entity: Task, Recurring Task, Template, Note, Project, Category, and Yearly Completed Log entries so Undo deletions propagate cleanly).
 
 ## 4. Platform Requirements
 - **Accent color & theming:** Default UI accent color is **`SteelBlue` (`#4682B4`)**, centralized in a single theme configuration per platform so it can be changed easily in the future. Both platforms must support **Light and Dark themes**.
-- **Consistent look and feel:** Both `desktop-app` and `android-app` must share a cohesive visual design and full feature parity — matching iconography, rounded Category cards (`<N> tasks` count pills), red/amber due-date urgency pills, neutral Project chips, clean task rows with clickable check-circle completion, `Upcoming (7d)` filtering, and equivalent management workflows adapted naturally for desktop vs touch interaction.
+- **Consistent look and feel:** Both `desktop-app` and `android-app` must share a cohesive visual design and full feature parity — matching iconography, soft cool-gray Light mode canvas (`#F5F7FA`), `SteelBlue` accents, rounded Category cards (`<N> tasks` count pills), uniform horizontal task rows (`Check Circle | Due Date | Project | Task`) with clickable check-circle completion, red/amber due-date urgency pills, neutral Project chips, `Upcoming (7d)` filtering, and equivalent management workflows adapted naturally for desktop vs touch interaction.
 
 ### 4.1 Desktop App (`desktop-app`)
 - **UI toolkit:** **Swing** with FlatLaf Light/Dark theming, custom vector outline icons (`NavIcons`/`VectorIcons`), and `SteelBlue` app branding
@@ -112,8 +114,9 @@
 - **Target OS:** Linux and Windows
 
 ### 4.2 Android App (`android-app`)
-- **Minimum / target Android API level:** Defined in `DESIGN.md`
-- **Authentication:** Google Sign-In / Credential Manager
+- **UI & persisted state:** Material 3 / AppCompat Android Views with matching vector icons, **Light / Dark / System** theme toggle, and persisted theme & collapsed category state across launches
+- **Minimum / target Android API level:** `minSdk 26` (Android 8.0+) / `targetSdk 34` (Android 14)
+- **Authentication:** Google Sign-In (`drive.file` scope)
 - **Offline local persistence:** Local JSON/file storage matching `sync-core`
 
 ## 5. Non-Functional Requirements
@@ -127,7 +130,7 @@
 ## 6. CI/CD Requirements
 
 ### 6.1 Local CI/CD
-- **Entry point:** Single local command/script (e.g., `./ci.sh` / `./gradlew check`) that runs all verification and packaging steps locally.
+- **Entry point:** Single local command/script (`./ci.sh` / `./gradlew check`) that runs all verification and packaging steps locally, plus an on-demand maintenance script (`./update-deps.sh`) that updates the Android SDK and reports available Gradle/library dependency updates.
 - **Verification on every run:**
   - Compile and run all unit, integration, and system tests (including two-device sync simulation in `sync-core`, Desktop fat-JAR `--smoke-test`, and Android Robolectric UI tests).
   - Run automated code formatting, coding-standard / LOC & complexity checks (Checkstyle, PMD), static bug analysis, copyright header verification, Android lint, and spellcheck.

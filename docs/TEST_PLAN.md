@@ -60,7 +60,11 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 - [x] **Connect Desktop:** Open **Settings → Connect Google Drive**, complete loopback OAuth consent, verify status reads `Synced at <time>` and `/GavelChecklistData/` appears in Google Drive with synced JSON files.
 - [ ] **Connect Android:** Open **Settings → Connect Drive**, select the Google account, grant `drive.file`, verify sync pulls all Desktop projects, categories, tasks, notes, templates, recurring schedules, and logs.
 - [ ] **Two-Way Sync & Debounce:** Create/edit/complete a task on Android, wait ~6–10 seconds (or tap `Sync Now`), then click `Sync` on Desktop (or wait for 5-min timer) and verify exact state match.
-- [ ] **Undo Sync Propagation:** Complete a task on Desktop → sync → click **Undo** on Desktop → sync → confirm Android shows the task restored and the tombstone removed the entry from Android's Completed Log.
+- [ ] **Undo Sync Propagation:** Complete a task on Desktop → sync → click **Undo** on Desktop → sync → confirm Android shows the task restored and the tombstone removed the entry from Android's Completed Log (also verify restarting either app clears the in-memory undo stack while keeping the synced tombstone intact).
+- [ ] **Disconnect & Early-Close Sync Resilience:**
+  - Make an edit on Desktop and close within `< 6s` (debounce window) and verify changes flush or reconcile cleanly without data loss.
+  - Edit on Android, immediately background/swipe away within `< 6s`, and verify WorkManager/next launch reconciles the edit cleanly to Drive.
+  - Click **Disconnect** in **Settings** on Desktop and Android, confirm local tasks/notes/logs remain intact while sync reverts to `Local-only`, then reconnect.
 - [ ] **Offline Resilience & Conflict Resolution:** Disconnect network on one device, make edits on both devices (editing different fields/records and the same task at different timestamps), reconnect, sync both, and verify no data loss and **newer `updatedAt` wins** cleanly.
 
 ---

@@ -2,7 +2,7 @@
 
 # Checklist — Architecture & Design
 
-> Status: **v1 Code Complete** — `sync-core`, `desktop-app`, and `android-app` implemented & verified; Phase 5 (live Drive OAuth, emulator, & release) next.
+> Status: **v0.1.1 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified; Phase 5 physical Android device & cross-device Drive verification in progress.
 
 ---
 
@@ -216,8 +216,8 @@ When the user completes a task `T` currently in category `C`:
      - Set `T.deleted = true` (removes `T` from the open task list)
      - Set `T.updatedAt = now`
 3. **Undo completion (`undoCompletion`):**
-   - `sync-core` returns a `CompletionReceipt` (holding `taskId`, `previousCategoryId`, `wasFinished`, and `logEntryId`) pushed onto an **in-memory session undo stack** (capped at 50 entries, cleared on app exit; survives syncs).
-   - Calling `undoCompletion(receipt)` restores `T.categoryId = receipt.previousCategoryId`, sets `T.deleted = false`, updates `T.updatedAt = now`, and marks `logEntry.deleted = true` (`logEntry.updatedAt = now`) in `completed-<YYYY>.json` so the undo propagates on sync.
+   - `sync-core` returns a `CompletionReceipt` (holding `taskId`, `previousCategoryId`, `wasFinished`, and `logEntryId`) pushed onto an **in-memory session undo stack** (capped at 50 entries; clears when the app restarts).
+   - Calling `undoCompletion(receipt)` restores `T.categoryId = receipt.previousCategoryId`, sets `T.deleted = false`, updates `T.updatedAt = now`, and marks `logEntry.deleted = true` (`logEntry.updatedAt = now`) in `completed-<YYYY>.json` so the undo deletion persists across syncs.
 
 ### 3.4 Adding, Editing & Deleting Entities
 - **Add / Edit task:** Any open task can be created or edited to change its `title`, `projectId`, `categoryId`, or `dueDate`, updating `updatedAt = now` (duplicate task titles are allowed).
@@ -278,10 +278,11 @@ Data is stored as UTF-8 JSON files wrapped with a `schemaVersion` (`{ "schemaVer
 
 ## 5. Google Drive Sync Design
 
-### 5.1 Manual Setup & Offline-First Behavior
+### 5.1 Manual Setup, Disconnect & Offline-First Behavior
 - Sync is **disabled by default** (`syncEnabled = false` in `sync-state.json`).
 - All create/edit/complete/log operations work purely against local storage; Google Drive is never required for initial or offline use.
 - When the user manually connects Google Drive in Settings, `syncEnabled` becomes `true` and an initial sync merges existing local data with Drive.
+- Users may click **Disconnect** in Settings at any time (`disconnectDrive` / `disableDriveSync`), which sets `syncEnabled = false`, clears cached OAuth tokens, cancels timers and periodic `WorkManager` jobs, and keeps all local data intact.
 
 ### 5.2 Drive Folder & Files
 - **Visible Drive folder:** `/GavelChecklistData/` in the user's Google Drive root (unique name, visible in Drive UI for easy inspection/backup).
@@ -313,8 +314,9 @@ Sync runs automatically (when `syncEnabled` and Drive is reachable) on:
 2. **Yearly log files (`completed-<YYYY>.json`):**
    - For each year present locally or remotely, merge entries by `CompletedLogEntry.id` using **newer `updatedAt` wins** (so Undo tombstones propagate cleanly), prune `deleted = true` tombstones older than 90 days, and sort by `completedAt` (only `!entry.deleted` entries are shown in the UI and exported).
    - Save locally if remote had new/updated entries; upload to Drive if local had new/updated entries.
-3. **Failure handling & non-blocking execution:**
+3. **Failure handling, early close & non-blocking execution:**
    - Sync runs on a background thread (`SwingWorker` on Desktop, `ExecutorService` on Android) so the UI stays responsive, disabling `Sync Now` while in flight.
+   - **Closing before sync finishes:** Every edit is saved atomically to local disk immediately. On clean Desktop exit, `DesktopSyncController.shutdown()` stops timers, flushes any pending debounced sync synchronously, and briefly awaits an active `SyncWorker` (up to `2.5s`) before closing. On Android, `AndroidSyncController.onForegroundStop()` immediately promotes any pending debounced edit to a one-time `DriveSyncWorker` (`WorkManager` with `NetworkType.CONNECTED`). Any interrupted or offline upload reconciles automatically on the next launch/resume or periodic background sync.
    - If Drive is unreachable or auth fails, keep all local data intact, log the diagnostic error (never tokens), record the status for the UI indicator, and retry on the next sync trigger.
    - If a remote file has a higher `schemaVersion` than the running app supports, abort syncing that file safely and notify the user to update.
 
@@ -327,14 +329,14 @@ public interface AuthTokenProvider {
 }
 ```
 - **`desktop-app`:** Loopback OAuth 2.0 (`google-oauth-client-jetty`) requesting the `drive.file` scope, storing refresh tokens in `<desktop-data-dir>/tokens/` (outside the repo).
-- **`android-app`:** Google Sign-In / Credential Manager requesting the `drive.file` scope (both Desktop and Android OAuth Client IDs live in the same Google Cloud Project so both can access `/GavelChecklistData/`).
+- **`android-app`:** Google Sign-In requesting the `drive.file` scope (both Desktop and Android OAuth Client IDs live in the same Google Cloud Project so both can access `/GavelChecklistData/`).
 
 ---
 
 ## 6. UI Design (v1)
 
 ### 6.0 Theme & Accent Color
-- **Default Accent Color:** `SteelBlue` (`#4682B4`), centralized in one place per platform for easy future changes:
+- **Default Accent Color & Canvas:** `SteelBlue` (`#4682B4`) accent paired with a soft cool-gray Light canvas (`#F5F7FA`) and dark slate Dark canvas, centralized in one theme configuration per platform:
   - **`desktop-app`:** Single `ACCENT_HEX` constant in `ThemeManager` applied globally via FlatLaf (`@accentColor` extra defaults) across both Light and Dark modes.
   - **`android-app`:** Single `<color name="accent">#4682B4</color>` entry in `res/values/colors.xml` referenced by `themes.xml`.
 
@@ -353,7 +355,7 @@ public interface AuthTokenProvider {
   - Scrollable rounded **Category cards** (ordered by `Category.sortOrder`, then name), each header displaying a collapse chevron, category layers icon, `<Category Name>`, and a pill `<N> tasks` count (collapse state persisted in `desktop-settings.json`).
   - Inside each expanded card: `DUE | PROJECT | TASK` column headers and fixed-height rows (`MM/DD/YYYY` due dates with **Red** pill for due today/overdue and **Amber/Yellow** pill for due within 7 days; neutral pill with micro folder icon for Project).
   - **Row interactions & highlighting:** Single-clicking anywhere on a row (title, due pill, project chip, or blank space, excluding the Complete circle) selects and highlights the entire row (`#D6E6F7` light / `#2B4661` dark fill + `4px` left `SteelBlue` bar + accent top/bottom borders) while keeping the highlight intact when the mouse leaves toward toolbar actions; clicking an already-selected row again, clicking the empty canvas/viewport background, or pressing `Esc` clears selection; hovering highlights unselected rows; double-clicking ensures selection and opens **Edit**; clicking the check circle completes/advances directly; **Delete** prompts for confirmation.
-- **Graceful shutdown:** Closing the window persists window geometry/settings, flushes or cancels background sync timers, and releases `.lock`.
+- **Graceful shutdown:** Closing the window persists window geometry/settings, flushes any pending debounced sync (or briefly awaits an in-flight `SyncWorker` up to `2.5s`), stops background timers, and releases `.lock`.
 - **Keyboard shortcuts:** `Ctrl+N` (New Task), `Ctrl+Z` (Undo), `F5` (Sync Now), `Enter` (Edit selected / Save dialog), `Esc` (Close dialog / Unselect task), `Delete` (Delete selected task with confirmation).
 - **Dialogs:**
   - **Task Dialog:** Title, Project dropdown, Category dropdown, Due Date (`MM/DD/YYYY` with quick **Today**, **+7 Days**, and **Clear** buttons)
@@ -407,13 +409,13 @@ public interface AuthTokenProvider {
   - **`codespell`** (spellcheck across code and `docs/`, configured via `.codespellrc`)
   - **JUnit 5** unit, integration, and system tests across `sync-core`, `desktop-app`, and `android-app`:
     - Two-device end-to-end sync simulation (`OkHttp MockWebServer` + two local repositories)
-    - **Robolectric** Android UI/system tests on the JVM (plus optional Espresso/ADB on the Android 14 emulator)
+    - **Robolectric** Android UI/system tests on the JVM (plus manual verification on a physical Android device or emulator)
     - Desktop fat-JAR launch smoke test (`java -jar dist/checklist-desktop.jar --smoke-test`)
 - **Dependency & SDK Maintenance (`./update-deps.sh`):** On-demand CI/CD maintenance script that updates Android CLI/SDK packages (`android update`, `android sdk update`) and reports available Gradle Wrapper & Java/Android dependency updates (`./gradlew dependencyUpdates`) while keeping `./ci.sh` builds pinned and reproducible.
 - **Local build numbering (`build-number.properties`, gitignored):** `./ci.sh` (or Gradle build task) auto-increments `buildNumber` on every local build, producing `appVersion+<buildNumber>` (displayed in Desktop/Android Help / About) without dirtying Git.
 - **Local artifact packaging (`dist/`, gitignored):**
   - **Desktop:** Runnable fat-JAR via **Gradle Shadow Plugin** (`dist/checklist-desktop.jar`) and native **`jpackage`** package (Ubuntu `.deb` when built on Linux; Windows `.exe` when built on Windows).
-  - **Android:** Signed release APK via **AGP** (`dist/checklist-android.apk`) using a persistent local keystore (`~/.config/checklist-signing/release.jks`), deployable to the Windows-host Android 14 emulator via `adb install -r checklist-android.apk`.
+  - **Android:** Signed release APK via **AGP** (`dist/checklist-android.apk`) using a persistent local keystore (`~/.config/checklist-signing/release.jks`), installable on an Android device or emulator via `adb install -r checklist-android.apk`.
 
 ### 7.3 GitHub Actions CI/CD
 - **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, header check, `codespell`, `./gradlew check`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.

@@ -198,7 +198,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 
 ### Step 3.2 — Google Drive OAuth & Background Sync (`com.gavel.checklist.desktop.sync`) — *Completed*
 1. **`DesktopOAuthTokenProvider`:** Loopback `AuthorizationCodeFlow` OAuth 2.0 (`drive.file`) reading Desktop `oauth-client.json` (or env vars) and storing refresh tokens in `<desktop-data-dir>/tokens/`, plus `isConfigured()`, `connectInteractive()`, and `disconnect()`.
-2. **`DesktopSyncController`:** Coordinates `DriveSyncEngine` on background `SwingWorker` threads for launch sync, ~6s debounced edit sync, 5-minute periodic sync, manual `Sync Now`, midnight recurrence/date rollover timer, `SyncStatusListener` callbacks (`Local-only`, `Syncing...`, `Synced`, `Offline`, `Auth Required`, `Update app required`), and graceful shutdown flush.
+2. **`DesktopSyncController`:** Coordinates `DriveSyncEngine` on background `SwingWorker` threads for launch sync, ~6s debounced edit sync, 5-minute periodic sync, manual `Sync Now`, midnight recurrence/date rollover timer, `SyncStatusListener` callbacks (`Local-only`, `Syncing...`, `Synced`, `Offline`, `Auth Required`, `Update app required`), **Disconnect** (clears cached tokens while preserving local data), and graceful shutdown flush (flushing pending debounced sync or briefly awaiting an active `SyncWorker` up to `2.5s`).
 
 ### Step 3.3 — Main Window, Responsive Layout & Task Presentation (`com.gavel.checklist.desktop.ui`) — *Completed*
 1. **`DateFormats`, `WrapLayout`, `TaskFilterHelper`, `TaskRowSupport` & `CategorySectionPanel`:** `MM/dd/yyyy` formatting/parsing, rounded elevated Category cards with `DUE | PROJECT | TASK` columns and urgency/neutral pills (Red `<= today`, Amber/Yellow `<= +7 days`), collapsible Category headers with layers icon and count badge (persisted in `desktop-settings.json`), project chips with `folderMicro`, whole-row mouse/hover forwarding (including child labels) with live `activeSelectedTaskId` highlighting (`4px` left `SteelBlue` strip + accent tint/border), toggle/background/`Esc` unselection, and wrapping filter/action bar with atomic `pairedControl` pairs (`Project` + dropdown, `Category` + dropdown, `Upcoming (7d)`, `Complete`, `Edit`, `Delete`).
@@ -231,10 +231,10 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    - All secondary dialogs (`TaskEditorDialog`, `NotesDialog`, `TemplatesDialog`, `RecurringTasksDialog`, `ProjectsDialog`, `CategoriesDialog`, `CompletedLogDialog`, `SettingsDialog`, `HelpAboutDialog`, `DialogUiSupport`) including **Today/+7d/Clear**, `X / 500` counter + filtering, **Insert/Reorder/Detach/Waterfall Progression**, SAF CSV/JSON export, Light/Dark/System theme toggle, Desktop Companion link, and Diagnostic Log viewer/copy/share.
 3. **Android OAuth, Logging & Background Sync (`app` & `sync`) — *Completed*:**
    - `ChecklistApp`, `AndroidPaths`, `AndroidPreferences`, and rotating `DiagnosticLogManager` (`logs/checklist.log`, `1 MB × 3` files).
-   - `AndroidOAuthTokenProvider` (`drive.file` via `GoogleSignIn`), `AndroidSyncController` (`ExecutorService` + `Handler` 6s debounce, 5-min foreground periodic, midnight rollover), and 15-min `DriveSyncWorker` (`WorkManager`).
+   - `AndroidOAuthTokenProvider` (`drive.file` via `GoogleSignIn`), `AndroidSyncController` (`ExecutorService` + `Handler` 6s debounce, 5-min foreground periodic, midnight rollover, immediate one-time `WorkManager` flush when backgrounded with a pending debounce, and Disconnect clearing tokens while keeping local data), and 15-min `DriveSyncWorker` (`WorkManager`).
 4. **Testing Gate:**
    - **Verified on Ubuntu & GitHub Actions:** Local `./ci.sh` (`v0.1.0+41`, exit `0`, signed `dist/checklist-android.apk` `5.8M`) and `.github/workflows/ci.yml` (`1fbdfc1`, `BUILD SUCCESSFUL in 2m 48s`, `96 actionable tasks: 96 executed`, `Smoke test passed: Cascade Checklist v0.1.0+8 accent=#4682B4`) both pass cleanly across `:android-app:lint`, Robolectric tests (`MainActivityTest`, `AndroidStorageAndLogTest`, `UiFormattersTest`), `:desktop-app:check`, and `:sync-core:check`.
-   - **Pending Phase 5 hardware step:** Install `dist/checklist-android.apk` onto the Windows-host `checklist_api34` Android 14 emulator (`adb install -r checklist-android.apk`).
+   - **Pending Phase 5 device step:** Install `dist/checklist-android.apk` onto a physical Android device (or emulator) to complete `docs/TEST_PLAN.md` Sections 2.3–6.
 
 ---
 
@@ -243,8 +243,8 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 
 1. **Google Cloud Project setup:** Create one Google Cloud Project (`drive.file` scope) with Desktop and Android OAuth Client IDs (using `release.jks` SHA-1).
 2. **Execute `docs/TEST_PLAN.md`:**
-   - Verify live Desktop (Linux/Windows) ↔ Google Drive (`/GavelChecklistData/`) ↔ Windows-host Android 14 emulator (`checklist_api34`) sync, offline fallback, Undo across syncs, recurring midnight catch-up, templates, notes, and log exports.
-   - Verify installing Ubuntu `.deb` locally (and Windows `.exe` on Windows).
+   - Verify live Desktop (Linux/Windows) ↔ Google Drive (`/GavelChecklistData/`) ↔ physical Android device sync, Disconnect (tokens cleared, local data preserved), closing early before sync finishes, offline fallback, Undo across syncs, recurring midnight catch-up, templates, notes, and log exports.
+   - Verify installing Ubuntu `.deb` locally and Windows `.exe` / `.msi` on Windows *(done for `v0.1.0`/`v0.1.1`)*.
 3. **Publish `v1.0.0` GitHub Release:**
    - Update `appVersion` / `versionCode` in `gradle.properties` and `CHANGELOG.md`, commit & push to `main` (`ci.yml` green).
    - Tag and push `git tag v1.0.0 && git push origin v1.0.0` → `.github/workflows/release.yml` publishes Ubuntu `.deb`, Windows `.exe`, `checklist-desktop.jar`, and `checklist-android.apk`.

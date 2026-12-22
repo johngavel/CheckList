@@ -14,9 +14,16 @@ import android.content.Context;
 import com.gavel.checklist.android.app.AndroidPaths;
 import com.gavel.checklist.android.app.AndroidPreferences;
 import com.gavel.checklist.android.app.DiagnosticLogManager;
+import com.gavel.checklist.android.sync.AndroidOAuthTokenProvider;
+import com.gavel.checklist.android.sync.AndroidSyncController;
+import com.gavel.checklist.core.model.SyncState;
+import com.gavel.checklist.core.service.ChecklistService;
+import com.gavel.checklist.core.storage.LocalRepository;
+import com.gavel.checklist.core.storage.SeedData;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.logging.FileHandler;
 import java.util.logging.Logger;
 import org.junit.Test;
@@ -59,5 +66,29 @@ public class AndroidStorageAndLogTest {
     Path logZero = AndroidPaths.logsDir(tempDir).resolve("checklist.log.0");
     assertTrue(Files.exists(logZero) || Files.exists(AndroidPaths.mainLogFile(tempDir)));
     assertTrue(tail.contains("Android log sanity check"));
+  }
+
+  @Test
+  public void syncController_promotesPendingDebounceOnStopAndDisconnectKeepsLocalData()
+      throws IOException {
+    Context ctx = RuntimeEnvironment.getApplication();
+    Path tempDir = Files.createTempDirectory("checklist-android-sync-");
+    LocalRepository repository = new LocalRepository(tempDir);
+    ChecklistService service = new ChecklistService(repository);
+    service.initialize();
+    service.createTask(
+        "Android local task", SeedData.GENERAL_PROJECT_ID, SeedData.HIGH_PRIORITY_ID, null);
+    repository.saveSyncState(new SyncState(true, "folder-1", Instant.now()));
+
+    AndroidPreferences prefs = new AndroidPreferences(ctx);
+    AndroidSyncController controller =
+        new AndroidSyncController(
+            ctx, repository, service, new AndroidOAuthTokenProvider(ctx, prefs));
+    controller.scheduleDebouncedSync();
+    controller.onForegroundStop();
+    controller.disableDriveSync();
+
+    assertFalse(controller.isSyncEnabled());
+    assertEquals(1, service.listTasks().size());
   }
 }

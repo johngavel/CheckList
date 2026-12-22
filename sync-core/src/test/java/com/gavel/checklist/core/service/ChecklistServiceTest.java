@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.ChecklistConstants;
 import com.gavel.checklist.core.model.CompletedLogEntry;
 import com.gavel.checklist.core.model.Note;
@@ -145,5 +146,20 @@ class ChecklistServiceTest {
             RecurrenceFrequency.WEEKLY,
             null));
     assertEquals(1, service.generateDueRecurringTasks());
+  }
+
+  @Test
+  void deleteCategory_unusedMiddleStage_bridgesWaterfallLink() throws IOException {
+    Category stageA = service.createCategory("Stage A", 10, null);
+    Category stageC = service.createCategory("Stage C", 30, null);
+    service.updateCategoryWaterfall(stageA.id(), stageA.sortOrder(), stageC.id());
+    Category stageB = service.insertCategoryAfter(stageA.id(), "Stage B");
+    service.deleteCategory(stageB.id());
+    Category bridgedA =
+        service.listCategories().stream()
+            .filter(c -> c.id().equals(stageA.id()))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(stageC.id(), bridgedA.nextCategoryId());
   }
 }

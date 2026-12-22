@@ -10,7 +10,9 @@ import android.os.Handler;
 import android.os.Looper;
 import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
+import androidx.work.OneTimeWorkRequest;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import com.gavel.checklist.android.sync.SyncStatusListener.SyncBannerState;
@@ -42,6 +44,7 @@ public final class AndroidSyncController {
 
   private static final Logger LOGGER = Logger.getLogger(AndroidSyncController.class.getName());
   private static final String PERIODIC_WORK_NAME = "checklist-drive-sync";
+  private static final String IMMEDIATE_WORK_NAME = "checklist-drive-sync-now";
   private static final long DEBOUNCE_DELAY_MS = 6_000L;
   private static final long PERIODIC_FOREGROUND_MS = 300_000L;
   private static final long WORK_INTERVAL_MINUTES = 15L;
@@ -57,6 +60,7 @@ public final class AndroidSyncController {
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private SyncStatusListener listener;
   private volatile boolean foregrounded;
+  private volatile boolean pendingDebouncedSync;
   private volatile SyncBannerState currentState = SyncBannerState.LOCAL_ONLY;
   private volatile String currentMessage = "Local-only";
 
@@ -109,6 +113,11 @@ public final class AndroidSyncController {
     foregrounded = false;
     mainHandler.removeCallbacks(periodicForegroundTask);
     mainHandler.removeCallbacks(midnightRolloverTask);
+    if (pendingDebouncedSync && isSyncEnabled()) {
+      pendingDebouncedSync = false;
+      mainHandler.removeCallbacks(debouncedSyncTask);
+      enqueueImmediateOneTimeSync();
+    }
   }
 
   public boolean isSyncEnabled() {
@@ -125,6 +134,7 @@ public final class AndroidSyncController {
 
   public void scheduleDebouncedSync() {
     if (isSyncEnabled()) {
+      pendingDebouncedSync = true;
       mainHandler.removeCallbacks(debouncedSyncTask);
       mainHandler.postDelayed(debouncedSyncTask, DEBOUNCE_DELAY_MS);
     }
@@ -137,6 +147,8 @@ public final class AndroidSyncController {
   }
 
   public void triggerSyncNow() {
+    pendingDebouncedSync = false;
+    mainHandler.removeCallbacks(debouncedSyncTask);
     if (!isSyncEnabled()) {
       publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
       return;
@@ -177,6 +189,7 @@ public final class AndroidSyncController {
   }
 
   public void disableDriveSync() {
+    pendingDebouncedSync = false;
     mainHandler.removeCallbacks(debouncedSyncTask);
     try {
       SyncState existing = repository.loadSyncState();
@@ -185,7 +198,7 @@ public final class AndroidSyncController {
     } catch (IOException ex) {
       LOGGER.log(Level.WARNING, "Failed to disable sync state cleanly", ex);
     }
-    cancelPeriodicWork();
+    cancelScheduledWork();
     tokenProvider.disconnect(() -> publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only"));
   }
 
@@ -208,12 +221,10 @@ public final class AndroidSyncController {
 
   private void ensurePeriodicWorkScheduled() {
     try {
-      Constraints constraints =
-          new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
       PeriodicWorkRequest request =
           new PeriodicWorkRequest.Builder(
                   DriveSyncWorker.class, WORK_INTERVAL_MINUTES, TimeUnit.MINUTES)
-              .setConstraints(constraints)
+              .setConstraints(networkConstraints())
               .build();
       WorkManager.getInstance(appContext)
           .enqueueUniquePeriodicWork(PERIODIC_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request);
@@ -222,9 +233,28 @@ public final class AndroidSyncController {
     }
   }
 
-  private void cancelPeriodicWork() {
+  private void enqueueImmediateOneTimeSync() {
     try {
-      WorkManager.getInstance(appContext).cancelUniqueWork(PERIODIC_WORK_NAME);
+      OneTimeWorkRequest request =
+          new OneTimeWorkRequest.Builder(DriveSyncWorker.class)
+              .setConstraints(networkConstraints())
+              .build();
+      WorkManager.getInstance(appContext)
+          .enqueueUniqueWork(IMMEDIATE_WORK_NAME, ExistingWorkPolicy.REPLACE, request);
+    } catch (IllegalStateException ex) {
+      LOGGER.log(Level.FINE, "WorkManager unavailable in test context", ex);
+    }
+  }
+
+  private static Constraints networkConstraints() {
+    return new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
+  }
+
+  private void cancelScheduledWork() {
+    try {
+      WorkManager manager = WorkManager.getInstance(appContext);
+      manager.cancelUniqueWork(PERIODIC_WORK_NAME);
+      manager.cancelUniqueWork(IMMEDIATE_WORK_NAME);
     } catch (IllegalStateException ex) {
       LOGGER.log(Level.FINE, "WorkManager unavailable in test context", ex);
     }
