@@ -133,14 +133,17 @@
 - **Entry point:** Single local command/script (`./ci.sh` / `./gradlew check`) that runs all verification and packaging steps locally, plus an on-demand maintenance script (`./update-deps.sh`) that updates the Android SDK and reports available Gradle/library dependency updates.
 - **Verification on every run:**
   - Compile and run all unit, integration, and system tests (including two-device sync simulation in `sync-core`, Desktop fat-JAR `--smoke-test`, and Android Robolectric UI tests).
-  - Run automated code formatting, coding-standard / LOC & complexity checks (Checkstyle, PMD), static bug analysis, copyright header verification, Android lint, and spellcheck.
+  - Run automated code formatting, coding-standard / LOC & complexity checks (Checkstyle `maxWarnings = 0`, PMD), static bug analysis (SpotBugs), copyright header verification, Android lint, and spellcheck.
+- **Zero Warnings & Zero Deprecations Gate:**
+  - **Build scripts & packaging:** Gradle Groovy build scripts must avoid deprecated DSL syntax (e.g., Gradle 10 assignment deprecations under `--warning-mode all`), and fat-JAR Shadow packaging must explicitly configure per-pattern `DuplicatesStrategy` rules so Kotlin module metadata and service files merge without warnings.
+  - **Compiler & static checks:** All modules must compile cleanly with zero `-Xlint:deprecation` or `-Xlint:unchecked` warnings, zero PMD/SpotBugs/Checkstyle warnings, and strict Android Lint enforcement (`warningsAsErrors = true`, intentionally exempting only `OldTargetApi` and `GradleDependency` where SDK/library versions are pinned to the repository's target Android SDK).
 - **Auto-incrementing local build number:** Every local build automatically increments a local gitignored build number (`buildNumber`) appended to the app version (e.g., `0.1.0+<buildNumber>`).
 - **Local artifact packaging:** Automatically package distributable build artifacts into a gitignored output directory (`dist/`):
   - **Desktop:** Native `jpackage` package (Ubuntu `.deb` on Linux; Windows `.exe` on Windows) plus runnable fat-JAR (`checklist-desktop.jar`).
   - **Android:** Signed release APK (`checklist-android.apk`) using a persistent personal keystore (kept outside Git) for in-place updates and stable OAuth SHA-1.
 
 ### 6.2 GitHub Actions CI/CD
-- **Continuous Integration (`.github/workflows/ci.yml`):** Mirrors the local verification checks (unit/integration tests, formatting, Checkstyle, PMD complexity/LOC, static bug analysis, copyright header verification, Android lint, and spellcheck) automatically on every `push` to `main`, using GitHub's `github.run_number` as the build number.
+- **Continuous Integration (`.github/workflows/ci.yml`):** Mirrors the local verification checks (unit/integration tests, formatting, Checkstyle, PMD complexity/LOC, static bug analysis, copyright header verification, Android lint with `warningsAsErrors = true`, deprecation/warning-free build execution, and spellcheck) automatically on every `push` to `main`, using GitHub's `github.run_number` as the build number.
 - **Release Packaging (`.github/workflows/release.yml`):** Triggered on milestone version tags (e.g., `v1.0.0`) to build and attach the **Ubuntu `.deb`**, **Windows `.exe` & `.msi`**, runnable fat-JAR, and **Android `.apk`** to a GitHub Release, stamped with the tag version and `github.run_number` (e.g., `1.0.0+<run_number>`).
 
 ### 6.3 App Store Distribution (Public Release)
