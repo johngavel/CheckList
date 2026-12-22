@@ -9,7 +9,7 @@ Quick reference for building, testing, signing, and releasing **Cascade Checklis
 ## 1. Repository & Key Locations
 - **GitHub Repo:** `https://github.com/johngavel/CheckList` (`git@github.com:johngavel/CheckList.git`)
 - **App Name / Android ID:** `Cascade Checklist` (`com.gavel.checklist`)
-- **Local Repo:** `/home/user/Checklist`
+- **Local Repo:** `/home/user/Android/Checklist`
 - **Desktop Data Dir:**
   - Linux: `~/.local/share/gavel-checklist/`
   - Windows: `%LOCALAPPDATA%\GavelChecklist\`
@@ -49,7 +49,7 @@ Quick reference for building, testing, signing, and releasing **Cascade Checklis
 
 ## 3. Daily Git Commands (Single-Branch `main` Workflow)
 ```bash
-cd /home/user/Checklist
+cd /home/user/Android/Checklist
 
 # Check status & diff
 git status

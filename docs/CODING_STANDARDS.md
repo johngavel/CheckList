@@ -2,7 +2,7 @@
 
 # Checklist — Software Coding Standards
 
-Engineering standards for all Java, Android, and build/CI code in `/home/user/Checklist`.
+Engineering standards for all Java, Android, and build/CI code in `/home/user/Android/Checklist`.
 
 ---
 

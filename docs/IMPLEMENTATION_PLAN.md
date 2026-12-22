@@ -84,14 +84,14 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    ```bash
    keytool -list -v -keystore ~/.config/checklist-signing/release.jks -alias checklist | grep SHA1
    ```
-3. Create `/home/user/Checklist/local.properties` *(gitignored)*:
+3. Create `/home/user/Android/Checklist/local.properties` *(gitignored)*:
    ```properties
    # Copyright (c) 2026 John J. Gavel
    # SPDX-License-Identifier: MIT
 
    sdk.dir=/home/user/Android/Sdk
    ```
-4. Create `/home/user/Checklist/keystore.properties` *(gitignored, `chmod 600`)*:
+4. Create `/home/user/Android/Checklist/keystore.properties` *(gitignored, `chmod 600`)*:
    ```properties
    # Copyright (c) 2026 John J. Gavel
    # SPDX-License-Identifier: MIT
@@ -102,7 +102,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    keyPassword=YOUR_KEY_PASSWORD
    ```
 5. **Verify keystore, permissions, and gitignore:**
-   - Run `chmod 600 /home/user/Checklist/keystore.properties`
+   - Run `chmod 600 /home/user/Android/Checklist/keystore.properties`
    - Verify `git check-ignore -v local.properties keystore.properties`
    - Verify `storePassword`, `keyAlias`, and `keyPassword` with `keytool -list` and a temporary `jarsigner` test JAR check (`rm -rf` temp dir afterward).
 
