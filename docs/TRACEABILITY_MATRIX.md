@@ -2,15 +2,15 @@
 
 # Checklist — Requirements, Design, Code & Test Traceability Matrix
 
-> Status: **v0.1.2 Active (`main` @ `969b173`)** — Traces all functional and non-functional requirements in [REQUIREMENTS.md](REQUIREMENTS.md) through [DESIGN.md](DESIGN.md) to pure-Java `:sync-core`, Desktop Swing `:desktop-app`, Android Views `:android-app`, automated unit/integration/Robolectric tests, and manual physical-device / live Drive acceptance checks in [TEST_PLAN.md](TEST_PLAN.md).
+> Status: **v0.1.3+ Verified (`main`)** — Traces all functional and non-functional requirements in [REQUIREMENTS.md](REQUIREMENTS.md) through [DESIGN.md](DESIGN.md) to pure-Java `:sync-core`, Desktop Swing `:desktop-app`, Android Views `:android-app`, automated unit/integration/Robolectric tests, and manual physical-device / live Drive acceptance checks in [TEST_PLAN.md](TEST_PLAN.md).
 
 ---
 
 ## 1. Automated Verification Summary
 
 - **Module Boundary (ArchUnit):** `ModuleBoundaryTest.syncCore_mustNotDependOnSwingOrAndroid()` enforces zero `javax.swing..`, `java.awt..`, `javafx..`, `android..`, or `androidx..` imports in `:sync-core`.
-- **Static Analysis & Lint:** `./ci.sh` enforces `codespell`, MIT copyright headers across non-Java files, Spotless `8.12.0` (`Google Java Format 1.24.0`), Checkstyle `10.20.2`, PMD `7.8.0`, SpotBugs `6.5.15`, `:android-app:lint`, and `java -jar dist/checklist-desktop.jar --smoke-test`.
-- **Automated Test Inventory (`33` total: `20` JUnit 5/ArchUnit `:sync-core` tests + `6` JUnit 5 `:desktop-app` tests + `7` Robolectric SDK 34 `:android-app` tests):**
+- **Static Analysis & Lint:** `./ci.sh` enforces `codespell`, MIT copyright headers across non-Java files, Spotless `8.12.0` (`Google Java Format 1.24.0`), Checkstyle `10.26.1`, PMD `7.8.0`, SpotBugs `6.5.15`, `:android-app:lint` (`warningsAsErrors = true`), and `java -jar dist/checklist-desktop.jar --smoke-test`.
+- **Automated Test Inventory (`33` total: `20` JUnit 6/ArchUnit `:sync-core` tests + `6` JUnit 6 `:desktop-app` tests + `7` Robolectric SDK 34 `:android-app` tests):**
   - `:sync-core` (`20` tests): `BuildInfoTest` (`1`), `ModuleBoundaryTest` (`1`), `ValidationUtilsAndModelTest` (`3`), `ChecklistServiceTest` (`4`), `LogExporterTest` (`1`), `RecurrenceEngineTest` (`2`), `WaterfallValidatorTest` (`3`), `JsonStoreAndSeedDataTest` (`3`), `TwoDeviceSyncSimulationTest` (`2`)
   - `:desktop-app` (`6` tests): `DesktopSettingsAndLogTest` (`4`), `DesktopSmokeTest` (`1`), `DateFormatsTest` (`1`)
   - `:android-app` (`7` tests): `AndroidStorageAndLogTest` (`3`), `MainActivityTest` (`2`), `UiFormattersTest` (`2`)

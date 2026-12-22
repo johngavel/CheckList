@@ -20,7 +20,7 @@ def hasReleaseSigning =
 
 android {
   namespace = 'com.gavel.checklist'
-  compileSdk = 34
+  compileSdk = 36
 
   defaultConfig {
     applicationId = 'com.gavel.checklist'
