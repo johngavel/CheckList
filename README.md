@@ -35,6 +35,7 @@ gradlew.bat :desktop-app:jpackageWindows
 - `docs/` — Requirements and architecture/design documentation
   - `docs/REQUIREMENTS.md` — Functional and non-functional requirements
   - `docs/DESIGN.md` — System architecture, data model, sync protocol, and UI design
+  - `docs/TRACEABILITY_MATRIX.md` — End-to-end Requirements → Design → Code → Test traceability matrix
   - `docs/CODING_STANDARDS.md` — Java, Android, formatting, testing, and security standards
   - `docs/IMPLEMENTATION_PLAN.md` — Phased plan covering CI/CD tools, coding, testing, and deployment
   - `docs/PLAY_STORE_RELEASE.md` — Guide for publishing `android-app` to the Google Play Store
