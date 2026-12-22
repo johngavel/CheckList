@@ -9,7 +9,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ---
 
 ## [Unreleased]
-- Final cross-platform acceptance verification (Windows `.exe`/`.msi`, Android `.apk`, post-test reset) and `v1.0.0` promotion.
+- Physical Android device installation/verification, live cross-device Drive sync checks, post-test cleanup, and `v1.0.0` promotion.
+
+---
+
+## [0.1.2] — 2026-12-22
+
+### Changed
+- **Sync lifecycle & early-close resilience:** `DesktopSyncController.shutdown()` now briefly awaits any active `SyncWorker` (up to `2.5s`) before flushing pending debounced changes, and `AndroidSyncController.onForegroundStop()` immediately promotes pending debounced edits to a one-time `DriveSyncWorker` (`WorkManager` with `NetworkType.CONNECTED`).
+- **Documentation & tests:** Added System Architecture Overview and Mermaid diagram to `docs/DESIGN.md`; updated `REQUIREMENTS.md`, `IMPLEMENTATION_PLAN.md`, and `TEST_PLAN.md` for `/home/user/Android/Checklist` paths and Phase 5 verification; added Desktop/Android disconnect & flush tests and middle-Category deletion bridging test.
 
 ---
 

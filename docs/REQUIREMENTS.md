@@ -2,7 +2,7 @@
 
 # Checklist — Requirements
 
-> Status: **v0.1.1 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified; Phase 5 physical Android device & cross-device Drive acceptance in progress (paired with `DESIGN.md`).
+> Status: **v0.1.2 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified; Phase 5 physical Android device & cross-device Drive acceptance in progress (paired with `DESIGN.md`).
 
 ## 1. Overview & Goals
 - **Problem Statement:** Many tasks go through multiple stages before they are truly done, recurring tasks must happen reliably on schedule, and at the end of the year it should be easy to review everything you have worked on.
