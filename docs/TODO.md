@@ -7,8 +7,8 @@ Local task list and backlog for the **Cascade Checklist** project.
 ## Next Up — Tooling & Environment Setup
 *(Already installed on Ubuntu 26.04.1: `git`, `curl`, `unzip`, `dpkg-deb`)*
 
-- [x] **OpenJDK 17 & `fakeroot`**, **`codespell`**, and **Gradle** installed
-- [x] **Android SDK Command-Line Tools + Platform 34 + Build Tools 34.0.0 / 36.0.0** installed on Ubuntu (`~/Android/Sdk`)
+- [x] **OpenJDK 21 & `fakeroot`**, **`codespell`**, and **Gradle** installed
+- [x] **Android SDK Command-Line Tools + Platform 34 / 36 + Build Tools 34.0.0 / 36.0.0** installed on Ubuntu (`~/Android/Sdk`)
 - [ ] **Android 14 Emulator (`checklist_api34`) on Windows host** (install Android Studio / Windows SDK + `system-images;android-34;google_apis;x86_64` and create `checklist_api34` AVD for APK testing)
 - [x] **Local `local.properties`** (gitignored, at `/home/user/Android/Checklist/local.properties`)
 - [x] **Persistent Android signing keystore** generated at `~/.config/checklist-signing/release.jks`

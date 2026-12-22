@@ -21,7 +21,7 @@ All code must pass local `./ci.sh` and GitHub Actions CI before being considered
 ---
 
 ## 2. Architecture & Module Boundaries
-- **`sync-core`:** Pure Java 17 only—**never** import `javax.swing.*`, `java.awt.*` UI classes, or `android.*`.
+- **`sync-core`:** Pure Java 21 only—**never** import `javax.swing.*`, `java.awt.*` UI classes, or `android.*`.
 - **UI modules (`desktop-app`, `android-app`):** Handle UI rendering, user input, OS paths, OAuth UI flows, and background threading (`SwingWorker` / `ExecutorService`). Keep all domain rules (sorting, waterfall validation, recurrence, templates, sync merge, export) inside `sync-core`.
 - **Theme centralization:** Never hardcode `#4682B4` (`SteelBlue`) across UI files—reference `ThemeManager` (`desktop-app`) or `@color/accent` (`android-app`).
 

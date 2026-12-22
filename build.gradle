@@ -86,12 +86,12 @@ subprojects { sub ->
 
     sub.java {
       toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
+        languageVersion = JavaLanguageVersion.of(21)
       }
     }
 
     sub.checkstyle {
-      toolVersion = '10.26.1'
+      toolVersion = '14.5.0'
       configDirectory = rootProject.file('config/checkstyle')
       configFile = rootProject.file('config/checkstyle/checkstyle.xml')
       maxWarnings = 0

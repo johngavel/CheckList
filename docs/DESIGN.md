@@ -9,10 +9,10 @@
 ## 1. System Architecture
 
 ### 1.1 Architecture Overview
-Cascade Checklist follows an **offline-first, shared-core multi-module architecture** built in Java 17 with strict boundaries between platform UI layers and shared domain/storage/sync logic:
+Cascade Checklist follows an **offline-first, shared-core multi-module architecture** built in Java 21 with strict boundaries between platform UI layers and shared domain/storage/sync logic:
 
 - **Platform UI & Shell (`desktop-app`, `android-app`):** Handle UI rendering (`Swing` + FlatLaf on Linux/Windows; Material 3 Android Views on Android), platform-specific theme/UI state (`desktop-settings.json` / `SharedPreferences`), file-system paths (`AppPaths` / `AndroidPaths`), rotating diagnostic logs, background timers (launch, 6s edit debounce, 5-minute periodic, midnight rollover, and early-close flush), and OAuth 2.0 sign-in (`DesktopOAuthTokenProvider` loopback flow vs. `AndroidOAuthTokenProvider` Google Sign-In).
-- **Shared Core (`sync-core`):** Pure Java 17 library shared identically by Desktop and Android with zero Swing, AWT UI, or Android imports (enforced by ArchUnit). Owns all domain models, validation, waterfall rules (`WaterfallValidator`), recurring evaluation (`RecurrenceEngine`), completion log export (`LogExporter`), facade orchestration (`ChecklistService`), atomic local JSON persistence (`LocalRepository`, `JsonStore`, `SeedData`), and Google Drive REST v3 merge/sync (`DriveSyncEngine`, `DriveHttpClient`).
+- **Shared Core (`sync-core`):** Pure Java 21 library shared identically by Desktop and Android with zero Swing, AWT UI, or Android imports (enforced by ArchUnit). Owns all domain models, validation, waterfall rules (`WaterfallValidator`), recurring evaluation (`RecurrenceEngine`), completion log export (`LogExporter`), facade orchestration (`ChecklistService`), atomic local JSON persistence (`LocalRepository`, `JsonStore`, `SeedData`), and Google Drive REST v3 merge/sync (`DriveSyncEngine`, `DriveHttpClient`).
 - **Local-First Storage & Optional Cloud Sync:** All mutations commit immediately and atomically (`*.tmp` + `.bak`) to local JSON files under `<app-data-dir>`. Google Drive sync is optional; when connected via `AuthTokenProvider` (`drive.file` scope), `DriveSyncEngine` synchronizes `/GavelChecklistData/` using newer-`updatedAt`-wins conflict resolution and automatic case-insensitive catalog deduplication.
 
 ### 1.2 System Architecture Diagram
@@ -121,7 +121,7 @@ Checklist/
 │       │   └── ui/             # ChecklistSectionAdapter, UiFormatters, dialogs/ (TaskEditor, Notes, Templates, RecurringTasks, Projects, Categories, CompletedLog, Settings, HelpAbout, DialogUiSupport)
 │       ├── main/res/           # layouts, menus, vector drawables, values/ + values-night/ colors & DayNight theme (#4682B4), mipmap-* adaptive icons
 │       └── test/java/com/gavel/checklist/android/  # Robolectric MainActivityTest, AndroidStorageAndLogTest, UiFormattersTest
-├── build.gradle                # Root Gradle config (Spotless, SpotBugs, shared Java 17 toolchain)
+├── build.gradle                # Root Gradle config (Spotless, SpotBugs, shared Java 21 toolchain)
 ├── settings.gradle             # Includes :sync-core, :desktop-app, :android-app
 ├── gradle.properties           # JVM args, AndroidX flags, single-source appVersion & versionCode
 ├── gradlew / gradlew.bat       # Gradle Wrapper scripts (Linux & Windows)
@@ -142,7 +142,7 @@ Checklist/
 - `sync-core` → **zero** Swing, JavaFX, or Android SDK dependencies (fully unit-testable on the JVM), with concise **Javadoc** on all public service/sync interfaces (`ChecklistService`, `DriveSyncEngine`, `AuthTokenProvider`).
 
 ### 1.5 External Toolset & Local Environment Locations (Outside Repo)
-- **OpenJDK 17 (or 21):** `/usr/lib/jvm/java-17-openjdk-amd64` (provides `java`, `javac`, `jar`, `jpackage`)
+- **OpenJDK 21:** `/usr/lib/jvm/java-21-openjdk-amd64` (provides `java`, `javac`, `jar`, `jpackage`)
 - **Gradle:** Pinned via `./gradlew` (no global Gradle install strictly required once wrapper is generated)
 - **Android SDK (`ANDROID_HOME`):** `~/Android/Sdk` on Ubuntu (`platform-tools/adb`, `platforms/android-34`, `build-tools/34.0.0`, `build-tools/36.0.0`), referenced by gitignored `local.properties` (`sdk.dir=...`). The Android 14 (`android-34` Google APIs) `checklist_api34` emulator runs on the **Windows host** (since the Ubuntu VMware guest lacks `/dev/kvm`).
 - **Spellcheck (`codespell`):** `/usr/bin/codespell` (or `~/.local/bin/codespell`)
@@ -448,7 +448,7 @@ public interface AuthTokenProvider {
 ## 7. Build, Tooling & CI/CD
 
 ### 7.1 Build & Libraries
-- **JDK:** OpenJDK 17 (or 21)
+- **JDK:** OpenJDK 21
 - **Build & Quality Plugins:** Gradle Wrapper (`./gradlew`) multi-project build, **Spotless** (Google Java Format + `licenseHeader`), **Checkstyle**, **PMD**, **SpotBugs**, **Gradle Versions Plugin** (`dependencyUpdates`)
 - **Libraries (`sync-core`):** Gson (pretty-printed JSON), OkHttp (direct Google Drive REST API v3 calls), JUnit 5 & **ArchUnit** for unit, integration, and boundary tests
 - **Libraries (`desktop-app`):** Java Swing + FlatLaf, `google-oauth-client-jetty` (app title `Cascade Checklist`, supports `--smoke-test` headless verification flag against a temp directory)

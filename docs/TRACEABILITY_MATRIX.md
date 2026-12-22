@@ -9,7 +9,7 @@
 ## 1. Automated Verification Summary
 
 - **Module Boundary (ArchUnit):** `ModuleBoundaryTest.syncCore_mustNotDependOnSwingOrAndroid()` enforces zero `javax.swing..`, `java.awt..`, `javafx..`, `android..`, or `androidx..` imports in `:sync-core`.
-- **Static Analysis & Lint:** `./ci.sh` enforces `codespell`, MIT copyright headers across non-Java files, Spotless `8.12.0` (`Google Java Format 1.24.0`), Checkstyle `10.26.1`, PMD `7.8.0`, SpotBugs `6.5.15`, `:android-app:lint` (`warningsAsErrors = true`), and `java -jar dist/checklist-desktop.jar --smoke-test`.
+- **Static Analysis & Lint:** `./ci.sh` enforces `codespell`, MIT copyright headers across non-Java files, Spotless `8.12.0` (`Google Java Format 1.24.0`), Checkstyle `14.5.0`, PMD `7.8.0`, SpotBugs `6.5.15`, `:android-app:lint` (`warningsAsErrors = true`), and `java -jar dist/checklist-desktop.jar --smoke-test`.
 - **Automated Test Inventory (`33` total: `20` JUnit 6/ArchUnit `:sync-core` tests + `6` JUnit 6 `:desktop-app` tests + `7` Robolectric SDK 34 `:android-app` tests):**
   - `:sync-core` (`20` tests): `BuildInfoTest` (`1`), `ModuleBoundaryTest` (`1`), `ValidationUtilsAndModelTest` (`3`), `ChecklistServiceTest` (`4`), `LogExporterTest` (`1`), `RecurrenceEngineTest` (`2`), `WaterfallValidatorTest` (`3`), `JsonStoreAndSeedDataTest` (`3`), `TwoDeviceSyncSimulationTest` (`2`)
   - `:desktop-app` (`6` tests): `DesktopSettingsAndLogTest` (`4`), `DesktopSmokeTest` (`1`), `DateFormatsTest` (`1`)
