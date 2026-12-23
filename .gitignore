@@ -27,6 +27,8 @@ build-number.properties
 *.log
 credentials.json
 client_secret*.json
+oauth-client.json
+desktop-oauth-client.json
 tokens/
 *.jks
 *.keystore

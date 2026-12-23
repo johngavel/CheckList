@@ -385,7 +385,7 @@ public interface AuthTokenProvider {
     boolean isConfigured();
 }
 ```
-- **`desktop-app`:** Loopback OAuth 2.0 (`google-oauth-client-jetty`) requesting the `drive.file` scope, storing refresh tokens in `<desktop-data-dir>/tokens/` (outside the repo).
+- **`desktop-app`:** Loopback OAuth 2.0 (`google-oauth-client-jetty`) requesting the `drive.file` scope, storing refresh tokens in `<desktop-data-dir>/tokens/` (outside the repo). Credentials resolve in order: runtime `<dataDir>/oauth-client.json`, `CHECKLIST_GOOGLE_CLIENT_ID`/`CHECKLIST_GOOGLE_CLIENT_SECRET` env vars, or the build-time bundled `/com/gavel/checklist/desktop/oauth-client.json` resource (injected from `DESKTOP_OAUTH_CLIENT_JSON`, gitignored `desktop-oauth-client.json`, or the developer's local `oauth-client.json`).
 - **`android-app`:** Google Sign-In requesting the `drive.file` scope (both Desktop and Android OAuth Client IDs live in the same Google Cloud Project so both can access `/GavelChecklistData/`).
 
 ### 5.5 Two-User Shared Project Spaces (Planned / v2)

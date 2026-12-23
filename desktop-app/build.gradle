@@ -24,6 +24,66 @@ dependencies {
 
 def distDir = rootProject.layout.projectDirectory.dir('dist')
 
+def generatedOAuthDir = layout.buildDirectory.dir('generated/resources/oauth')
+
+def generateDesktopOAuthConfig = tasks.register('generateDesktopOAuthConfig') {
+  def outDir = generatedOAuthDir
+  def repoOAuthFile = rootProject.file('desktop-oauth-client.json')
+  outputs.dir(outDir)
+  outputs.upToDateWhen { false }
+  doLast {
+    def target = outDir.get().file('com/gavel/checklist/desktop/oauth-client.json').asFile
+    String payload = null
+    String envJson = System.getenv('DESKTOP_OAUTH_CLIENT_JSON')
+    if (envJson != null && !envJson.trim().isEmpty()) {
+      payload = envJson.trim()
+    } else {
+      String envId = System.getenv('CHECKLIST_GOOGLE_CLIENT_ID')
+      String envSecret = System.getenv('CHECKLIST_GOOGLE_CLIENT_SECRET')
+      if (envId != null && !envId.trim().isEmpty() && envSecret != null && !envSecret.trim().isEmpty()) {
+        payload = groovy.json.JsonOutput.toJson([installed: [client_id: envId.trim(), client_secret: envSecret.trim()]])
+      } else if (repoOAuthFile.isFile()) {
+        payload = repoOAuthFile.getText('UTF-8').trim()
+      } else {
+        String osName = System.getProperty('os.name', '').toLowerCase(Locale.ROOT)
+        File localClient
+        if (osName.contains('win')) {
+          String localAppData = System.getenv('LOCALAPPDATA')
+          File base = (localAppData != null && !localAppData.trim().isEmpty())
+              ? new File(localAppData)
+              : new File(System.getProperty('user.home'), 'AppData/Local')
+          localClient = new File(base, 'GavelChecklist/oauth-client.json')
+        } else {
+          String xdg = System.getenv('XDG_DATA_HOME')
+          File base = (xdg != null && !xdg.trim().isEmpty())
+              ? new File(xdg)
+              : new File(System.getProperty('user.home'), '.local/share')
+          localClient = new File(base, 'gavel-checklist/oauth-client.json')
+        }
+        if (localClient.isFile()) {
+          payload = localClient.getText('UTF-8').trim()
+        }
+      }
+    }
+    if (payload != null && !payload.isEmpty()) {
+      target.parentFile.mkdirs()
+      target.setText(payload, 'UTF-8')
+    } else if (target.exists()) {
+      target.delete()
+    }
+  }
+}
+
+sourceSets {
+  main {
+    resources.srcDir(generatedOAuthDir)
+  }
+}
+
+tasks.named('processResources').configure {
+  dependsOn(generateDesktopOAuthConfig)
+}
+
 tasks.named('shadowJar').configure {
   archiveBaseName.set('checklist-desktop')
   archiveClassifier.set('')

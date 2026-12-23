@@ -23,6 +23,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,12 +42,20 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
   private static final String USER_KEY = "desktop-user";
   private static final String ENV_CLIENT_ID = "CHECKLIST_GOOGLE_CLIENT_ID";
   private static final String ENV_CLIENT_SECRET = "CHECKLIST_GOOGLE_CLIENT_SECRET";
+  private static final String BUNDLED_OAUTH_RESOURCE =
+      "/com/gavel/checklist/desktop/oauth-client.json";
   private static final long MIN_VALID_SECONDS = 60L;
 
   private final Path dataDir;
+  private final String bundledResourcePath;
 
   public DesktopOAuthTokenProvider(Path dataDir) {
+    this(dataDir, BUNDLED_OAUTH_RESOURCE);
+  }
+
+  DesktopOAuthTokenProvider(Path dataDir, String bundledResourcePath) {
     this.dataDir = Objects.requireNonNull(dataDir, "dataDir must not be null");
+    this.bundledResourcePath = bundledResourcePath;
   }
 
   @Override
@@ -141,11 +151,36 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
     if (envId != null && !envId.isBlank() && envSecret != null && !envSecret.isBlank()) {
       return new ClientCredentials(envId.trim(), envSecret.trim());
     }
-    return null;
+    return loadBundledCredentials();
+  }
+
+  private ClientCredentials loadBundledCredentials() {
+    if (bundledResourcePath == null || bundledResourcePath.isBlank()) {
+      return null;
+    }
+    try (InputStream stream =
+        DesktopOAuthTokenProvider.class.getResourceAsStream(bundledResourcePath)) {
+      if (stream == null) {
+        return null;
+      }
+      try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+        return parseClientSecretsReader(reader);
+      }
+    } catch (IOException ex) {
+      return null;
+    }
   }
 
   private static ClientCredentials parseClientSecretsFile(Path file) {
     try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+      return parseClientSecretsReader(reader);
+    } catch (IOException ex) {
+      return null;
+    }
+  }
+
+  private static ClientCredentials parseClientSecretsReader(Reader reader) {
+    try {
       JsonElement rootEl = JsonParser.parseReader(reader);
       if (!rootEl.isJsonObject()) {
         return null;
@@ -160,7 +195,7 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
       return clientId != null && clientSecret != null
           ? new ClientCredentials(clientId, clientSecret)
           : null;
-    } catch (IOException | RuntimeException ex) {
+    } catch (RuntimeException ex) {
       return null;
     }
   }

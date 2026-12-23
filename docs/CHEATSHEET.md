@@ -141,9 +141,10 @@ keyAlias=checklist
 keyPassword=YOUR_KEY_PASSWORD
 ```
 
-### GitHub Actions Secrets (Optional, for signed APKs in GitHub Releases)
+### GitHub Actions Secrets (Optional, for signed APKs & bundled Desktop OAuth in GitHub Releases)
 In **GitHub Repo → Settings → Secrets and variables → Actions**, add:
 - `ANDROID_KEYSTORE_BASE64`: output of `base64 -w 0 ~/.config/checklist-signing/release.jks`
 - `ANDROID_KEYSTORE_PASSWORD`
 - `ANDROID_KEY_ALIAS` (`checklist`)
 - `ANDROID_KEY_PASSWORD`
+- `DESKTOP_OAUTH_CLIENT_JSON`: raw JSON contents of the Desktop `oauth-client.json` downloaded from Google Cloud Console (embedded into `.jar`, `.deb`, `.exe`, and `.msi` release builds)

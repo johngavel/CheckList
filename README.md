@@ -18,7 +18,22 @@ Pre-built packages are published on the [**GitHub Releases (`latest`)**](https:/
 *(Official **Google Play**, **Microsoft Store**, and **Ubuntu Snap Store** releases are planned after v1.0.0 stabilization — see `docs/PLAY_STORE_RELEASE.md` and `docs/IMPLEMENTATION_PLAN.md`.)*
 
 ### Optional Google Drive Sync
-Cascade Checklist works offline out of the box with local JSON files and never requires an account to run. To enable two-way sync via `/GavelChecklistData/` in your Google Drive, configure a Google Cloud OAuth Client (`drive.file` scope) per `docs/DESIGN.md` and connect in **Settings**.
+Cascade Checklist works offline out of the box with local JSON files and never requires an account to run.
+
+#### For End Users (Windows, Linux & Android)
+Official release builds bundle Cascade Checklist's Desktop OAuth client configuration at build time (Android uses the app's package signature), so **no Google Cloud Console setup or `oauth-client.json` file is required**:
+1. Open **Settings → Connect Google Drive** (Desktop) or **Settings → Connect Drive** (Android).
+2. Sign in with your Google account and grant permission for `/GavelChecklistData/`.
+3. *(Pre-release / Testing note: While the Google Cloud OAuth Consent Screen is in **Testing** status before public verification, your Google account email must be added under **Test users** in the project's Google Cloud Console.)*
+
+#### For Self-Builders & Custom OAuth Overrides
+If you build from source without `DESKTOP_OAUTH_CLIENT_JSON` or want to use your own Google Cloud Project:
+1. Create a Google Cloud Project at [Google Cloud Console](https://console.cloud.google.com/) and enable the **Google Drive API**.
+2. Configure the **OAuth consent screen** (**External**, scope `https://www.googleapis.com/auth/drive.file`, and add your email under **Test users** while in Testing status).
+3. Create a **Desktop app** OAuth Client ID, download the JSON, and either:
+   - Place it at `~/.local/share/gavel-checklist/oauth-client.json` (Linux) or `%LOCALAPPDATA%\GavelChecklist\oauth-client.json` (Windows) — Gradle automatically embeds it into Desktop builds and the app also checks it at runtime as an override, **or**
+   - Pass it via the `DESKTOP_OAUTH_CLIENT_JSON` build-time environment variable (or `CHECKLIST_GOOGLE_CLIENT_ID` / `CHECKLIST_GOOGLE_CLIENT_SECRET`).
+4. For Android self-builds, add an **Android** OAuth Client ID (`com.gavel.checklist` + your keystore's SHA-1 fingerprint) in the **same** Google Cloud Project.
 
 ### Building From Source
 Run the full local check and package suite on Linux:

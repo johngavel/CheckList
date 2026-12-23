@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ---
 
 ## [Unreleased]
+- **Added (`desktop-app`):** Build-time bundling of Desktop OAuth client credentials (`generateDesktopOAuthConfig` from `DESKTOP_OAUTH_CLIENT_JSON`, env vars, or local developer `oauth-client.json`) with runtime override support in `DesktopOAuthTokenProvider` and release workflow injection (`DESKTOP_OAUTH_CLIENT_JSON`), so end-user Desktop releases can connect to Google Drive without manual `oauth-client.json` setup.
 - **Fixed (`android-app`):** Fixed `TemplatesDialog` crash when tapping **+ Add Item** while creating a new template (`TaskTemplate` was eagerly constructed with an empty item list before items were added); preserved the in-progress template name across item edits and kept **Add Template Item** open on validation errors.
 - **Changed (`sync-core`):** Updated the `Upcoming (7d)` task filter (`TaskLifecycleService.listTasksFiltered`) so tasks with no due date remain visible on both Desktop and Android, hiding only tasks due more than 7 days ahead.
 - **Tests & Docs:** Added Robolectric regression coverage (`MainActivityTest.templatesDialog_newTemplateAddItemAndSave_succeedsWithoutCrash`) and updated `REQUIREMENTS.md`, `DESIGN.md`, `TRACEABILITY_MATRIX.md`, `TEST_PLAN.md`, and `TODO.md` (including the planned v2 **Two-User Shared Project Spaces** design and sharing help specification).

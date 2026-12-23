@@ -14,12 +14,12 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 - [x] **Desktop OAuth Client ID (`Desktop app`):**
   - Created a **Desktop app** OAuth Client ID and downloaded its client JSON to:
     - **Ubuntu:** `~/.local/share/gavel-checklist/oauth-client.json`
-    - **Windows:** `%LOCALAPPDATA%\GavelChecklist\oauth-client.json` *(copy here when testing Windows)*
+    - **Windows:** `%LOCALAPPDATA%\GavelChecklist\oauth-client.json` *(optional override; `./ci.sh` / `.github/workflows/release.yml` also bundle it at build time via `DESKTOP_OAUTH_CLIENT_JSON` or local `oauth-client.json`)*
 - [x] **Android OAuth Client ID (`Android`):**
   - Package name: `com.gavel.checklist`
   - Signing certificate SHA-1 (`release.jks`): `B9:64:F9:DF:ED:C3:C7:83:BE:5A:56:A1:07:BC:2F:89:82:D2:E6:37`
-- [x] **GitHub Actions Release Secrets (for signed APK in Releases):**
-  - Added `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` under **GitHub Repo → Settings → Secrets and variables → Actions**.
+- [x] **GitHub Actions Release Secrets (for signed APK & bundled Desktop OAuth in Releases):**
+  - Add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `DESKTOP_OAUTH_CLIENT_JSON` under **GitHub Repo → Settings → Secrets and variables → Actions**.
 - [x] **Clean `./ci.sh` build:**
   - Verified `./ci.sh` exits `0` (`v0.1.0+45`) with `dist/checklist-desktop.jar`, `dist/cascade-checklist_*.deb` (`dpkg-deb -I` valid), and signed `dist/checklist-android.apk` (`apksigner verify` SHA-1 match).
 
