@@ -35,9 +35,11 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -60,9 +62,16 @@ public final class AndroidSyncController {
   private final DriveSyncEngine syncEngine;
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
+  private final Object syncStateLock = new Object();
+  private final Object engineLock = new Object();
   private SyncStatusListener listener;
   private volatile boolean foregrounded;
   private volatile boolean pendingDebouncedSync;
+  private boolean syncInFlight;
+  private boolean workerSyncInFlight;
+  private boolean followUpSyncPending;
+  private volatile boolean shareOrJoinInFlight;
+  private volatile AsyncShareJoinOutcome pendingShareJoinOutcome;
   private volatile SyncBannerState currentState = SyncBannerState.LOCAL_ONLY;
   private volatile String currentMessage = "Local-only";
 
@@ -84,11 +93,25 @@ public final class AndroidSyncController {
       LocalRepository repository,
       ChecklistService service,
       AndroidOAuthTokenProvider tokenProvider) {
+    this(
+        context,
+        repository,
+        service,
+        tokenProvider,
+        new DriveSyncEngine(repository, new DriveHttpClient(tokenProvider)));
+  }
+
+  AndroidSyncController(
+      Context context,
+      LocalRepository repository,
+      ChecklistService service,
+      AndroidOAuthTokenProvider tokenProvider,
+      DriveSyncEngine syncEngine) {
     this.appContext = context.getApplicationContext();
     this.repository = Objects.requireNonNull(repository, "repository must not be null");
     this.service = Objects.requireNonNull(service, "service must not be null");
     this.tokenProvider = Objects.requireNonNull(tokenProvider, "tokenProvider must not be null");
-    this.syncEngine = new DriveSyncEngine(repository, new DriveHttpClient(tokenProvider));
+    this.syncEngine = Objects.requireNonNull(syncEngine, "syncEngine must not be null");
   }
 
   public void setListener(SyncStatusListener listener) {
@@ -99,15 +122,24 @@ public final class AndroidSyncController {
   }
 
   public void onForegroundStart() {
+    onForegroundStart(true);
+  }
+
+  public void onForegroundStart(boolean syncIfEnabled) {
     foregrounded = true;
     scheduleNextMidnightTick();
     mainHandler.removeCallbacks(periodicForegroundTask);
     mainHandler.postDelayed(periodicForegroundTask, PERIODIC_FOREGROUND_MS);
     if (isSyncEnabled()) {
       ensurePeriodicWorkScheduled();
-      triggerSyncNow();
+      if (syncIfEnabled) {
+        triggerSyncNow();
+      } else {
+        publishStatus(currentState, currentMessage);
+      }
     } else {
       publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
+      executor.execute(this::refreshLocalRecurringSafely);
     }
   }
 
@@ -155,32 +187,116 @@ public final class AndroidSyncController {
       publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
       return;
     }
+    synchronized (syncStateLock) {
+      if (syncInFlight || workerSyncInFlight) {
+        followUpSyncPending = true;
+        return;
+      }
+      syncInFlight = true;
+      followUpSyncPending = false;
+    }
     publishStatus(SyncBannerState.SYNCING, "Syncing...");
-    executor.execute(
-        () -> {
-          try {
-            SyncResult result = syncEngine.syncNow();
-            service.generateDueRecurringTasks();
-            publishStatus(SyncBannerState.SYNCED, formatSyncedLabel(result.syncedAt()));
-            notifyDataUpdated();
-          } catch (AuthException ex) {
-            LOGGER.log(Level.WARNING, "Drive authentication required", ex);
-            publishStatus(SyncBannerState.AUTH_REQUIRED, "Auth Required — reconnect in Settings");
-          } catch (SchemaVersionException ex) {
-            LOGGER.log(Level.SEVERE, "Remote schema version mismatch", ex);
-            publishStatus(SyncBannerState.SCHEMA_UPGRADE_REQUIRED, "Update app required");
-          } catch (SyncException | IOException ex) {
-            LOGGER.log(Level.WARNING, "Sync failed; keeping local changes", ex);
-            publishStatus(SyncBannerState.OFFLINE, "Offline — saved locally");
-          }
-        });
+    executor.execute(this::runCoalescedSyncLoop);
   }
+
+  private void runCoalescedSyncLoop() {
+    try {
+      while (true) {
+        executeSingleForegroundSync();
+        synchronized (syncStateLock) {
+          if (!followUpSyncPending || !isSyncEnabled()) {
+            followUpSyncPending = false;
+            return;
+          }
+          followUpSyncPending = false;
+        }
+      }
+    } finally {
+      finishSyncSlot();
+    }
+  }
+
+  private void executeSingleForegroundSync() {
+    try {
+      SyncResult result;
+      synchronized (engineLock) {
+        result = syncEngine.syncNow();
+      }
+      service.generateDueRecurringTasks();
+      if (!isSyncEnabled() || !result.syncEnabled()) {
+        publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
+      } else {
+        publishStatus(SyncBannerState.SYNCED, formatSyncedLabel(result.syncedAt()));
+      }
+      notifyDataUpdated();
+    } catch (AuthException ex) {
+      handleSyncException(
+          ex, SyncBannerState.AUTH_REQUIRED, "Auth Required — reconnect in Settings");
+    } catch (SchemaVersionException ex) {
+      handleSyncException(ex, SyncBannerState.SCHEMA_UPGRADE_REQUIRED, "Update app required");
+    } catch (SyncException | IOException ex) {
+      handleSyncException(ex, SyncBannerState.OFFLINE, "Offline — saved locally");
+    }
+  }
+
+  private void handleSyncException(Exception ex, SyncBannerState state, String message) {
+    LOGGER.log(Level.WARNING, message, ex);
+    refreshLocalRecurringSafely();
+    if (!isSyncEnabled()) {
+      publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
+    } else {
+      publishStatus(state, message);
+    }
+  }
+
+  private void finishSyncSlot() {
+    synchronized (syncStateLock) {
+      syncInFlight = false;
+      followUpSyncPending = false;
+    }
+  }
+
+  private void refreshLocalRecurringSafely() {
+    try {
+      service.generateDueRecurringTasks();
+      notifyDataUpdated();
+    } catch (IOException ex) {
+      LOGGER.log(Level.WARNING, "Recurring task refresh failed", ex);
+    }
+  }
+
+  public boolean isSyncInFlight() {
+    synchronized (syncStateLock) {
+      return syncInFlight || workerSyncInFlight;
+    }
+  }
+
+  public boolean isShareOrJoinInFlight() {
+    return shareOrJoinInFlight;
+  }
+
+  public AsyncShareJoinOutcome consumePendingShareJoinOutcome() {
+    AsyncShareJoinOutcome out = pendingShareJoinOutcome;
+    pendingShareJoinOutcome = null;
+    return out;
+  }
+
+  public void clearPendingShareJoinOutcome() {
+    pendingShareJoinOutcome = null;
+  }
+
+  public record AsyncShareJoinOutcome(
+      boolean isShare,
+      ShareProjectResult shareResult,
+      Project joinedProject,
+      String errorMessage) {}
 
   public boolean enableDriveSync() {
     try {
       SyncState existing = repository.loadSyncState();
       repository.saveSyncState(
-          new SyncState(true, existing.driveFolderId(), existing.lastSyncAt()));
+          new SyncState(
+              true, existing.driveFolderId(), existing.lastSyncAt(), existing.sharedLastSyncAt()));
       ensurePeriodicWorkScheduled();
       triggerSyncNow();
       return true;
@@ -193,6 +309,9 @@ public final class AndroidSyncController {
   public void disableDriveSync() {
     pendingDebouncedSync = false;
     mainHandler.removeCallbacks(debouncedSyncTask);
+    synchronized (syncStateLock) {
+      followUpSyncPending = false;
+    }
     try {
       SyncState existing = repository.loadSyncState();
       repository.saveSyncState(
@@ -202,74 +321,179 @@ public final class AndroidSyncController {
       LOGGER.log(Level.WARNING, "Failed to disable sync state cleanly", ex);
     }
     cancelScheduledWork();
-    tokenProvider.disconnect(() -> publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only"));
+    publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
+    tokenProvider.disconnect(
+        () -> {
+          if (!isSyncEnabled()) {
+            publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
+          }
+        });
   }
 
   public void shareProject(
       String projectId,
       String collaboratorEmail,
-      java.util.function.Consumer<ShareProjectResult> onSuccess,
-      java.util.function.Consumer<String> onError) {
+      Consumer<ShareProjectResult> onSuccess,
+      Consumer<String> onError) {
     publishStatus(SyncBannerState.SYNCING, "Sharing project...");
     runSharedAction(
         () -> syncEngine.shareProject(projectId, collaboratorEmail),
         "Failed to share project",
-        onSuccess,
-        onError);
+        true,
+        res -> {
+          pendingShareJoinOutcome = new AsyncShareJoinOutcome(true, res, null, null);
+          if (onSuccess != null) {
+            onSuccess.accept(res);
+          }
+          notifyUnconsumedShareJoinOutcome();
+        },
+        err -> {
+          pendingShareJoinOutcome = new AsyncShareJoinOutcome(true, null, null, err);
+          if (onError != null) {
+            onError.accept(err);
+          }
+          notifyUnconsumedShareJoinOutcome();
+        });
   }
 
   public void joinSharedProject(
-      String folderLinkOrId,
-      java.util.function.Consumer<Project> onSuccess,
-      java.util.function.Consumer<String> onError) {
+      String folderLinkOrId, Consumer<Project> onSuccess, Consumer<String> onError) {
     publishStatus(SyncBannerState.SYNCING, "Joining shared project...");
     runSharedAction(
         () -> syncEngine.joinSharedProject(folderLinkOrId),
         "Failed to join shared project",
-        onSuccess,
-        onError);
+        false,
+        proj -> {
+          pendingShareJoinOutcome = new AsyncShareJoinOutcome(false, null, proj, null);
+          if (onSuccess != null) {
+            onSuccess.accept(proj);
+          }
+          notifyUnconsumedShareJoinOutcome();
+        },
+        err -> {
+          pendingShareJoinOutcome = new AsyncShareJoinOutcome(false, null, null, err);
+          if (onError != null) {
+            onError.accept(err);
+          }
+          notifyUnconsumedShareJoinOutcome();
+        });
+  }
+
+  private void notifyUnconsumedShareJoinOutcome() {
+    if (pendingShareJoinOutcome != null) {
+      SyncStatusListener target = listener;
+      if (target != null) {
+        target.onShareJoinOutcomeReady();
+      }
+    }
   }
 
   private <T> void runSharedAction(
-      java.util.concurrent.Callable<T> action,
+      Callable<T> action,
       String errorPrefix,
-      java.util.function.Consumer<T> onSuccess,
-      java.util.function.Consumer<String> onError) {
+      boolean isShare,
+      Consumer<T> onSuccess,
+      Consumer<String> onError) {
+    synchronized (syncStateLock) {
+      syncInFlight = true;
+    }
+    shareOrJoinInFlight = true;
     executor.execute(
         () -> {
           try {
-            T result = action.call();
+            T result;
+            synchronized (engineLock) {
+              result = action.call();
+            }
             service.generateDueRecurringTasks();
-            publishStatus(SyncBannerState.SYNCED, formatSyncedLabel(Instant.now()));
+            publishStatus(
+                isSyncEnabled() ? SyncBannerState.SYNCED : SyncBannerState.LOCAL_ONLY,
+                isSyncEnabled() ? formatSyncedLabel(Instant.now()) : "Local-only");
             notifyDataUpdated();
             if (onSuccess != null) {
               mainHandler.post(() -> onSuccess.accept(result));
             }
           } catch (Exception ex) {
-            LOGGER.log(Level.WARNING, errorPrefix, ex);
-            publishStatus(SyncBannerState.OFFLINE, "Sync error — see dialog");
-            if (onError != null) {
-              String msg = ex.getMessage() == null ? errorPrefix : ex.getMessage();
-              mainHandler.post(() -> onError.accept(msg));
+            handleSharedFailure(ex, errorPrefix, onError);
+          } finally {
+            shareOrJoinInFlight = false;
+            boolean runFollowUp;
+            synchronized (syncStateLock) {
+              runFollowUp = followUpSyncPending && isSyncEnabled();
+              syncInFlight = false;
+              followUpSyncPending = false;
+            }
+            if (runFollowUp) {
+              mainHandler.post(this::triggerSyncNow);
             }
           }
         });
+  }
+
+  private void handleSharedFailure(Exception ex, String errorPrefix, Consumer<String> onError) {
+    LOGGER.log(Level.WARNING, errorPrefix, ex);
+    if (!isSyncEnabled()) {
+      publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
+    } else if (ex instanceof AuthException) {
+      publishStatus(SyncBannerState.AUTH_REQUIRED, "Auth Required — reconnect in Settings");
+    } else if (ex instanceof SchemaVersionException) {
+      publishStatus(SyncBannerState.SCHEMA_UPGRADE_REQUIRED, "Update app required");
+    } else {
+      publishStatus(SyncBannerState.OFFLINE, "Sync error — see dialog");
+    }
+    if (onError != null) {
+      String msg = ex.getMessage() == null ? errorPrefix : ex.getMessage();
+      mainHandler.post(() -> onError.accept(msg));
+    }
   }
 
   boolean runBlockingSyncForWorker() {
     if (!isSyncEnabled()) {
       return true;
     }
+    synchronized (syncStateLock) {
+      if (syncInFlight) {
+        followUpSyncPending = true;
+        return true;
+      }
+      workerSyncInFlight = true;
+    }
+    publishStatus(SyncBannerState.SYNCING, "Syncing...");
     try {
-      syncEngine.syncNow();
+      SyncResult result;
+      synchronized (engineLock) {
+        result = syncEngine.syncNow();
+      }
       service.generateDueRecurringTasks();
+      if (!isSyncEnabled() || !result.syncEnabled()) {
+        publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
+      } else {
+        publishStatus(SyncBannerState.SYNCED, formatSyncedLabel(result.syncedAt()));
+      }
+      notifyDataUpdated();
       return true;
-    } catch (AuthException | SchemaVersionException ex) {
-      LOGGER.log(Level.WARNING, "Background worker sync halted", ex);
+    } catch (AuthException ex) {
+      handleSyncException(
+          ex, SyncBannerState.AUTH_REQUIRED, "Auth Required — reconnect in Settings");
+      return true;
+    } catch (SchemaVersionException ex) {
+      handleSyncException(ex, SyncBannerState.SCHEMA_UPGRADE_REQUIRED, "Update app required");
       return true;
     } catch (SyncException | IOException ex) {
-      LOGGER.log(Level.WARNING, "Background worker sync failed; will retry", ex);
+      handleSyncException(ex, SyncBannerState.OFFLINE, "Offline — saved locally");
       return false;
+    } finally {
+      boolean runFollowUp;
+      synchronized (syncStateLock) {
+        workerSyncInFlight = false;
+        runFollowUp = !syncInFlight && followUpSyncPending && isSyncEnabled();
+        if (runFollowUp) {
+          followUpSyncPending = false;
+        }
+      }
+      if (runFollowUp) {
+        mainHandler.post(this::triggerSyncNow);
+      }
     }
   }
 

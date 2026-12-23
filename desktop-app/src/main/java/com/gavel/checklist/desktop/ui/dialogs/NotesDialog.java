@@ -58,6 +58,7 @@ public final class NotesDialog extends JDialog {
   private final JLabel counterLabel = new JLabel("0 / " + ChecklistConstants.MAX_NOTE_LENGTH);
   private final JComboBox<DialogSupport.ComboChoice> editProject = new JComboBox<>();
   private final JComboBox<DialogSupport.ComboChoice> editCategory = new JComboBox<>();
+  private boolean initializing;
 
   /** Creates and displays the Notes manager dialog. */
   public NotesDialog(Frame owner, ChecklistService service, Runnable onChanged) {
@@ -89,12 +90,18 @@ public final class NotesDialog extends JDialog {
   private JPanel buildFilterPanel() {
     JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT));
     bar.add(new JLabel("Filter Project:"));
-    filterProject.addActionListener(ignored -> reloadNotesList());
+    filterProject.addActionListener(ignored -> onFilterChanged());
     bar.add(filterProject);
     bar.add(new JLabel("Category:"));
-    filterCategory.addActionListener(ignored -> reloadNotesList());
+    filterCategory.addActionListener(ignored -> onFilterChanged());
     bar.add(filterCategory);
     return bar;
+  }
+
+  private void onFilterChanged() {
+    if (!initializing) {
+      reloadNotesList();
+    }
   }
 
   private JPanel buildEditorPanel() {
@@ -137,6 +144,7 @@ public final class NotesDialog extends JDialog {
     JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
     JButton addNewBtn = new JButton("Add New");
     ThemeManager.stylePrimaryButton(addNewBtn);
+    getRootPane().setDefaultButton(addNewBtn);
     addNewBtn.addActionListener(ignored -> saveNote(false));
     JButton updateBtn = new JButton("Save Selected");
     updateBtn.addActionListener(ignored -> saveNote(true));
@@ -163,30 +171,36 @@ public final class NotesDialog extends JDialog {
   }
 
   private void populateCombos(List<Project> projects, List<Category> categories) {
-    filterProject.removeAllItems();
-    filterProject.addItem(new DialogSupport.ComboChoice(FILTER_ALL, "All"));
-    filterProject.addItem(new DialogSupport.ComboChoice(null, "Stand-alone (None)"));
-    editProject.removeAllItems();
-    editProject.addItem(new DialogSupport.ComboChoice(null, "None (Stand-alone)"));
-    for (Project project : projects) {
-      filterProject.addItem(new DialogSupport.ComboChoice(project.id(), project.name()));
-      editProject.addItem(new DialogSupport.ComboChoice(project.id(), project.name()));
-    }
+    initializing = true;
+    try {
+      filterProject.removeAllItems();
+      filterProject.addItem(new DialogSupport.ComboChoice(FILTER_ALL, "All"));
+      filterProject.addItem(new DialogSupport.ComboChoice(null, "Stand-alone (None)"));
+      editProject.removeAllItems();
+      editProject.addItem(new DialogSupport.ComboChoice(null, "None (Stand-alone)"));
+      for (Project project : projects) {
+        filterProject.addItem(new DialogSupport.ComboChoice(project.id(), project.name()));
+        editProject.addItem(new DialogSupport.ComboChoice(project.id(), project.name()));
+      }
 
-    filterCategory.removeAllItems();
-    filterCategory.addItem(new DialogSupport.ComboChoice(FILTER_ALL, "All"));
-    filterCategory.addItem(new DialogSupport.ComboChoice(null, "None"));
-    editCategory.removeAllItems();
-    editCategory.addItem(new DialogSupport.ComboChoice(null, "None"));
-    for (Category category : categories) {
-      filterCategory.addItem(new DialogSupport.ComboChoice(category.id(), category.name()));
-      editCategory.addItem(new DialogSupport.ComboChoice(category.id(), category.name()));
+      filterCategory.removeAllItems();
+      filterCategory.addItem(new DialogSupport.ComboChoice(FILTER_ALL, "All"));
+      filterCategory.addItem(new DialogSupport.ComboChoice(null, "None"));
+      editCategory.removeAllItems();
+      editCategory.addItem(new DialogSupport.ComboChoice(null, "None"));
+      for (Category category : categories) {
+        filterCategory.addItem(new DialogSupport.ComboChoice(category.id(), category.name()));
+        editCategory.addItem(new DialogSupport.ComboChoice(category.id(), category.name()));
+      }
+      syncCategoryEnablement();
+    } finally {
+      initializing = false;
     }
-    syncCategoryEnablement();
   }
 
-  private void reloadNotesList() {
+  private void reloadNotesList(String selectNoteId) {
     listModel.clear();
+    int selectIdx = -1;
     try {
       Map<String, String> projectNames = new HashMap<>();
       for (Project project : service.listProjects()) {
@@ -204,10 +218,20 @@ public final class NotesDialog extends JDialog {
         }
         String scope = formatScope(note, projectNames, categoryNames);
         listModel.addElement(new NoteRow(note, scope));
+        if (note.id().equals(selectNoteId)) {
+          selectIdx = listModel.size() - 1;
+        }
+      }
+      if (selectIdx >= 0) {
+        noteList.setSelectedIndex(selectIdx);
       }
     } catch (IOException ex) {
       DialogSupport.showError(this, "Failed to load notes", ex);
     }
+  }
+
+  private void reloadNotesList() {
+    reloadNotesList(null);
   }
 
   private static boolean matchesFilter(
@@ -264,18 +288,20 @@ public final class NotesDialog extends JDialog {
     String projId = proj == null ? null : proj.id();
     String catId = projId == null || cat == null ? null : cat.id();
     try {
+      String selectedId = null;
       if (updateExisting) {
         NoteRow selected = noteList.getSelectedValue();
         if (selected == null) {
           throw new IllegalArgumentException("Select a note to update");
         }
-        service.updateNote(selected.note().id(), contentArea.getText(), projId, catId);
+        selectedId = selected.note().id();
+        service.updateNote(selectedId, contentArea.getText(), projId, catId);
       } else {
         service.createNote(contentArea.getText(), projId, catId);
-        contentArea.setText("");
+        resetEditor();
       }
       onChanged.run();
-      reloadNotesList();
+      reloadNotesList(selectedId);
     } catch (IllegalArgumentException | IOException ex) {
       DialogSupport.showError(this, "Cannot save note", ex);
     }
@@ -283,17 +309,24 @@ public final class NotesDialog extends JDialog {
 
   private void deleteSelectedNote() {
     NoteRow selected = noteList.getSelectedValue();
-    if (selected == null) {
+    if (selected == null || !DialogSupport.confirmDelete(this, "the selected note")) {
       return;
     }
     try {
       service.deleteNote(selected.note().id());
-      contentArea.setText("");
+      resetEditor();
       onChanged.run();
-      reloadNotesList();
+      reloadNotesList(null);
     } catch (IOException ex) {
       DialogSupport.showError(this, "Cannot delete note", ex);
     }
+  }
+
+  private void resetEditor() {
+    contentArea.setText("");
+    DialogSupport.selectChoice(editProject, null);
+    syncCategoryEnablement();
+    updateCounter();
   }
 
   private record NoteRow(Note note, String display) {

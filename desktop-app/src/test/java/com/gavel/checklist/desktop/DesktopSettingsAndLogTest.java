@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
 import java.util.logging.FileHandler;
 import java.util.logging.Logger;
@@ -90,7 +91,8 @@ class DesktopSettingsAndLogTest {
     Files.createDirectories(tokensDir);
     Path tokenFile = tokensDir.resolve("StoredCredential");
     Files.writeString(tokenFile, "token");
-    repository.saveSyncState(new SyncState(true, "folder-1", Instant.now()));
+    repository.saveSyncState(
+        new SyncState(true, "folder-1", Instant.now(), Map.of("shared-folder", Instant.now())));
 
     SyncStatusListener noopListener =
         new SyncStatusListener() {
@@ -109,7 +111,18 @@ class DesktopSettingsAndLogTest {
     assertEquals(1, service.listTasks().size());
     controller.disconnectDrive();
     assertFalse(controller.isSyncEnabled());
+    assertTrue(controller.currentSyncState().sharedLastSyncAt().containsKey("shared-folder"));
     assertFalse(Files.exists(tokenFile));
     assertEquals(1, service.listTasks().size());
+  }
+
+  @Test
+  void appPathsAndSmokeTest_resolveExpectedFilesAndPassCleanly() {
+    assertEquals(tempDir.resolve("oauth-client.json"), AppPaths.oauthClientFile(tempDir));
+    assertEquals(tempDir.resolve("logs").resolve("checklist.log"), AppPaths.mainLogFile(tempDir));
+    assertEquals(tempDir.resolve(".lock"), AppPaths.lockFile(tempDir));
+    assertNotNull(AppPaths.resolveDefaultDataDir());
+    assertTrue(Main.runSmokeTestIfRequested(new String[] {"--smoke-test"}));
+    assertFalse(Main.runSmokeTestIfRequested(new String[] {}));
   }
 }

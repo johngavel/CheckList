@@ -93,10 +93,10 @@ jobs:
             $wixBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           }
 
-      - name: Build Windows .exe and .msi installers
+      - name: Test and build Windows .exe and .msi installers
         env:
           DESKTOP_OAUTH_CLIENT_JSON: ${{ secrets.DESKTOP_OAUTH_CLIENT_JSON }}
-        run: .\gradlew.bat --no-daemon :desktop-app:jpackageWindows
+        run: .\gradlew.bat --no-daemon :desktop-app:test :desktop-app:jpackageWindows
 
       - name: Upload Windows installers
         uses: actions/upload-artifact@v7

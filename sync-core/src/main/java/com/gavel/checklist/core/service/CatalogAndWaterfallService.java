@@ -64,6 +64,13 @@ final class CatalogAndWaterfallService {
     repository.saveProjects(CatalogSupport.replaceById(all, Project::id, projectId, deleted), now);
   }
 
+  void requireActiveSharedProject(String projectId) throws IOException {
+    Project existing = CatalogSupport.requireActiveProject(repository.loadProjects(), projectId);
+    if (!existing.isShared()) {
+      throw new IllegalStateException("Project is not shared");
+    }
+  }
+
   void leaveSharedProject(String projectId) throws IOException {
     List<Project> all = repository.loadProjects();
     Project existing = CatalogSupport.requireActiveProject(all, projectId);
@@ -71,48 +78,12 @@ final class CatalogAndWaterfallService {
       throw new IllegalStateException("Project is not shared");
     }
     Instant now = clock.instant();
-    repository.saveProjects(all.stream().filter(p -> !p.id().equals(projectId)).toList(), now);
-    removeProjectEntitiesLocally(projectId, now);
+    Project leftTombstone =
+        new Project(existing.id(), existing.name(), existing.sharedFolderId(), now, true);
+    repository.saveProjects(
+        CatalogSupport.replaceById(all, Project::id, projectId, leftTombstone), now);
+    repository.removeProjectEntities(projectId, now);
     clearSharedSyncTimestamp(existing.sharedFolderId());
-  }
-
-  private void removeProjectEntitiesLocally(String projectId, Instant now) throws IOException {
-    repository.saveTasks(
-        repository.loadTasks().stream().filter(t -> !projectId.equals(t.projectId())).toList(),
-        now);
-    repository.saveRecurringTasks(
-        repository.loadRecurringTasks().stream()
-            .filter(rt -> !projectId.equals(rt.projectId()))
-            .toList(),
-        now);
-    repository.saveNotes(
-        repository.loadNotes().stream().filter(n -> !projectId.equals(n.projectId())).toList(),
-        now);
-    pruneSharedTemplatesLocally(projectId, now);
-    for (int year : repository.listCompletedLogYears()) {
-      repository.saveCompletedLog(
-          year,
-          repository.loadCompletedLog(year).stream()
-              .filter(e -> !projectId.equals(e.projectId()))
-              .toList(),
-          now);
-    }
-  }
-
-  private void pruneSharedTemplatesLocally(String projectId, Instant now) throws IOException {
-    List<com.gavel.checklist.core.model.TaskTemplate> remaining = new java.util.ArrayList<>();
-    for (var tpl : repository.loadTemplates()) {
-      var keptItems =
-          tpl.items().stream().filter(item -> !projectId.equals(item.projectId())).toList();
-      if (!keptItems.isEmpty()) {
-        remaining.add(
-            keptItems.size() == tpl.items().size()
-                ? tpl
-                : new com.gavel.checklist.core.model.TaskTemplate(
-                    tpl.id(), tpl.name(), keptItems, tpl.updatedAt(), tpl.deleted()));
-      }
-    }
-    repository.saveTemplates(remaining, now);
   }
 
   private void clearSharedSyncTimestamp(String sharedFolderId) throws IOException {
@@ -166,6 +137,19 @@ final class CatalogAndWaterfallService {
     Instant now = clock.instant();
     Category updated =
         new Category(existing.id(), existing.name(), sortOrder, nextCategoryId, now, false);
+    List<Category> next = CatalogSupport.replaceById(all, Category::id, categoryId, updated);
+    WaterfallValidator.validate(next);
+    repository.saveCategories(next, now);
+    return updated;
+  }
+
+  Category updateCategory(String categoryId, String newName, int sortOrder, String nextCategoryId)
+      throws IOException {
+    List<Category> all = repository.loadCategories();
+    Category existing = CatalogSupport.requireActiveCategory(all, categoryId);
+    CatalogSupport.requireUniqueName(activeCategoryNames(all, categoryId), newName, "Category");
+    Instant now = clock.instant();
+    Category updated = new Category(existing.id(), newName, sortOrder, nextCategoryId, now, false);
     List<Category> next = CatalogSupport.replaceById(all, Category::id, categoryId, updated);
     WaterfallValidator.validate(next);
     repository.saveCategories(next, now);

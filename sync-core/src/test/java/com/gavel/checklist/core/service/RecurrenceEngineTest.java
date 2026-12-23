@@ -15,6 +15,8 @@ import com.gavel.checklist.core.model.Task;
 import com.gavel.checklist.core.storage.SeedData;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -84,5 +86,19 @@ class RecurrenceEngineTest {
     assertEquals(
         LocalDate.of(2026, 2, 10),
         RecurrenceEngine.nextRunDate(jan31, jan31, RecurrenceFrequency.CUSTOM_DAYS, 10));
+  }
+
+  @Test
+  void dstTransitionsInAmericaNewYork_keepCalendarDateBoundariesExact() {
+    ZoneId ny = ZoneId.of("America/New_York");
+    LocalDate springForward = ZonedDateTime.of(2026, 3, 8, 9, 0, 0, 0, ny).toLocalDate();
+    LocalDate fallBack = ZonedDateTime.of(2026, 11, 1, 9, 0, 0, 0, ny).toLocalDate();
+    assertEquals(
+        LocalDate.of(2026, 3, 9),
+        RecurrenceEngine.nextRunDate(
+            springForward, springForward, RecurrenceFrequency.DAILY, null));
+    assertEquals(
+        LocalDate.of(2026, 11, 2),
+        RecurrenceEngine.nextRunDate(fallBack, fallBack, RecurrenceFrequency.DAILY, null));
   }
 }

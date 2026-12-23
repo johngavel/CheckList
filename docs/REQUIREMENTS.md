@@ -2,7 +2,7 @@
 
 # Checklist — Requirements
 
-> Status: **v0.1.3 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified; Phase 5 physical Android device & cross-device Drive acceptance in progress (paired with `DESIGN.md`).
+> Status: **v0.1.4 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified; Phase 5 physical Android device & cross-device Drive acceptance in progress (paired with `DESIGN.md`).
 
 ## 1. Overview & Goals
 - **Problem Statement:** Many tasks go through multiple stages before they are truly done, recurring tasks must happen reliably on schedule, and at the end of the year it should be easy to review everything you have worked on.
@@ -15,7 +15,7 @@
   - **Shared core:** Keep all domain, storage, and sync logic in a single pure-Java core (`sync-core`) shared by Desktop and Android.
   - **Offline-first & transparent sync:** Work seamlessly without an internet connection or Drive setup, and sync cleanly to a visible `/GavelChecklistData/` folder in Google Drive when connected.
 - **Non-Goals (v1):**
-  - Real-time multi-user collaboration, user roles, or shared team workspaces (planned asynchronously via **Shared Project Spaces** in v2; see §3.1).
+  - Real-time sub-second multi-user collaboration, user roles, or team workspaces (asynchronous two-user sharing is supported via **Shared Project Spaces**; see §3.1).
   - Web or iOS clients.
 
 ## 2. Domain Model & Core Features
@@ -27,7 +27,7 @@
 - **Default initial project:** `General` (seeded on first launch when no projects exist).
 
 ### 2.2 Global Categories & Waterfall Links
-- **Categories** are **global** across all projects.
+- **Categories** are **global** across all projects. Users can **create, edit** (rename, sort order, and next waterfall link), and **delete** Categories.
 - **Unique names:** Category names must be unique (case-insensitive; single-line; duplicate names are not allowed).
 - **Default initial categories:** `High Priority`, `Medium Priority`, and `Low Priority` (seeded on first launch when no categories exist).
 - Each Category has a numeric **sort/priority order** (`sortOrder`, lower number = higher priority) for ordering categories in the task list.
@@ -65,7 +65,7 @@
 - Once created, the generated task behaves like any normal task (can be edited, deleted, or completed through the waterfall).
 
 ### 2.5 Task Templates (Reusable Task Lists)
-- Users can create, edit, and delete **Task Templates** (uniquely named, e.g., `Package Arrived`).
+- Users can create, edit, and delete **Task Templates** (uniquely named, e.g., `Package Arrived`), and add, edit, and delete individual **template items** within a template.
 - Each template contains one or more **template items**, where each item specifies:
   - **Title**
   - **Project**
@@ -87,7 +87,7 @@
   - Highlight in **red** if due today or overdue (`dueDate <= today`).
   - Highlight in **yellow** if due within 7 days (`today < dueDate <= today + 7 days`).
 - **Yearly Completed Log:** Viewable history of completed tasks grouped/stored by completion year, with a **year selector** and **Project filter** (`All` or specific Project), plus an option to **download/export** the log (CSV or JSON in UI; Markdown also supported in `sync-core`) to a user-chosen location on the device.
-- **Help / About:** Accessible view displaying app name (`Cascade Checklist`), version + build number (`v<version>+<buildNumber>`), copyright & MIT license, GitHub repository link, a **"Get Companion App"** link pointing to where to download the other platform (Desktop → Android APK/Play Store; Android → Desktop Linux `.deb`/Snap & Windows `.exe`/`.msi` via GitHub Releases / stores), third-party open-source license notices, a quick-help summary (waterfall completion, due-date colors, keyboard shortcuts, and—in v2—how to share/join/leave a Shared Project), and a **Diagnostic Log** viewer / copy / share action (`logs/checklist.log`).
+- **Help / About:** Accessible view displaying app name (`Cascade Checklist`), version + build number (`v<version>+<buildNumber>`), copyright & MIT license, GitHub repository link, a **"Get Companion App"** link pointing to where to download the other platform (Desktop → Android APK/Play Store; Android → Desktop Linux `.deb`/Snap & Windows `.exe`/`.msi` via GitHub Releases / stores), third-party open-source license notices, a quick-help summary (waterfall completion, due-date colors, keyboard shortcuts, and how to share/join/leave a Shared Project), and a **Diagnostic Log** viewer / copy / share action (`logs/checklist.log`).
 
 ## 3. Google Drive Sync Requirements
 - **Optional / Manual setup & Disconnect:** Google Drive Sync is **set up manually** by the user (not required on first launch). If sync is not configured, initial and ongoing local-only usage is completely valid; existing local data syncs once Google Drive is connected later. Users may also **Disconnect** Google Drive in Settings at any time to stop syncing and clear local OAuth tokens while keeping all local tasks and history completely intact.
@@ -103,10 +103,10 @@
 - **Offline behavior:** If Google Drive is unavailable or offline, all data is stored locally and the app remains fully usable; local changes sync on the next successful sync.
 - **Conflict resolution:** **Newer timestamp wins** (per entity: Task, Recurring Task, Template, Note, Project, Category, and Yearly Completed Log entries so Undo deletions propagate cleanly).
 
-### 3.1 Two-User Shared Project Spaces (Planned / v2)
+### 3.1 Two-User Shared Project Spaces
 - **Per-project sharing boundary:** Sharing is scoped to individual **Projects** (leaving personal projects, private notes, templates, and personal logs isolated in `/GavelChecklistData/`).
 - **Dedicated shared Drive folder:** A shared Project syncs through its own shared Google Drive folder (`sharedFolderId`) rather than `/GavelChecklistData/`, allowing two separate Google accounts to collaborate without exposing private data.
-- **Permissions & joining (`drive.file`-compatible):** The owner creates and shares the project's Drive folder and provides a share link/folder ID; the collaborator joins via **Projects → Join Shared Project** (authorizing the shared folder through Google Picker / file selection so `drive.file` scope remains sufficient without restricted full-Drive OAuth verification).
+- **Permissions & joining:** The owner creates and shares the project's Drive folder (optionally granting writer permission by email) and provides a share link/folder ID; the collaborator joins via **Projects → Join Shared Project** by pasting the shared folder link or ID. *(Note: On live Google Drive under strict `drive.file` scope, if Google blocks direct ID access to a folder created by another account without a Picker grant, adding Google Picker authorization or `drive` scope is tracked for Phase 5 live multi-account verification.)*
 - **Category & waterfall portability:** Shared project folders carry the categories referenced by their tasks; joining or syncing aligns default categories by deterministic `SeedData` ID, matches existing categories by case-insensitive name, and imports any missing shared categories and waterfall links automatically.
 - **Concurrent edit safety:** Sync detects remote file changes between download and upload (`headRevisionId` / `md5Checksum`) and re-merges before retrying so near-simultaneous edits by two users do not overwrite each other.
 - **UI support & In-App Help:** The **Projects** dialog on Desktop and Android adds **Share Project**, **Join Shared Project**, and **Leave Shared Project** (removing the local subscription without deleting the owner's Drive folder), plus a **Shared** indicator in project lists and filters. **Help / About** includes a concise **"How to Share a Project"** quick-help guide covering:
@@ -117,7 +117,7 @@
 
 ## 4. Platform Requirements
 - **Accent color & theming:** Default UI accent color is **`SteelBlue` (`#4682B4`)**, centralized in a single theme configuration per platform so it can be changed easily in the future. Both platforms must support **Light and Dark themes**.
-- **Consistent look and feel:** Both `desktop-app` and `android-app` must share a cohesive visual design and full feature parity — matching iconography, soft cool-gray Light mode canvas (`#F5F7FA`), `SteelBlue` accents, rounded Category cards (`<N> tasks` count pills), uniform horizontal task rows (`Check Circle | Due Date | Project | Task`) with clickable check-circle completion, red/amber due-date urgency pills, neutral Project chips, `Upcoming (7d)` filtering, and equivalent management workflows adapted naturally for desktop vs touch interaction.
+- **Consistent look and feel:** Both `desktop-app` and `android-app` must share a cohesive visual design and full feature parity — matching iconography, soft cool-gray Light mode canvas (`#EBF0F5`), `SteelBlue` accents, rounded Category cards (`<N> tasks` count pills), uniform horizontal task rows (`Check Circle | Due Date | Project | Task`) with clickable check-circle completion, red/amber due-date urgency pills, neutral Project chips, `Upcoming (7d)` filtering, and equivalent management workflows adapted naturally for desktop vs touch interaction.
 
 ### 4.1 Desktop App (`desktop-app`)
 - **UI toolkit:** **Swing** with FlatLaf Light/Dark theming, custom vector outline icons (`NavIcons`/`VectorIcons`), and `SteelBlue` app branding

@@ -15,10 +15,15 @@ import com.gavel.checklist.core.storage.LocalRepository;
 import com.gavel.checklist.core.storage.SchemaVersionException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /** Partitioned collection sync for a single shared Project Google Drive folder. */
 final class SharedPartitionSync {
@@ -35,17 +40,34 @@ final class SharedPartitionSync {
       String folderId,
       Map<String, DriveHttpClient.RemoteFile> remoteFiles,
       String projectId,
-      Map<String, String> catRemap,
+      SharedCategorySync.CategoryRemaps catRemaps,
       Instant now) {}
 
   int syncAll(SharedTarget target) throws AuthException, SyncException, SchemaVersionException {
     int count = 0;
-    count += syncPartition(tasksSpec(target), target);
-    count += syncPartition(recurringSpec(target), target);
-    count += syncPartition(templatesSpec(target), target);
-    count += syncPartition(notesSpec(target), target);
+    SchemaVersionException schemaFailure = null;
+    for (PartitionSpec<?> spec :
+        List.of(
+            tasksSpec(target), recurringSpec(target), templatesSpec(target), notesSpec(target))) {
+      try {
+        count += syncPartition(spec, target);
+      } catch (SchemaVersionException ex) {
+        if (schemaFailure == null) {
+          schemaFailure = ex;
+        }
+      }
+    }
     for (int year : io.collectAllLogYears(target.remoteFiles())) {
-      count += syncPartition(logSpec(target, year), target);
+      try {
+        count += syncPartition(logSpec(target, year), target);
+      } catch (SchemaVersionException ex) {
+        if (schemaFailure == null) {
+          schemaFailure = ex;
+        }
+      }
+    }
+    if (schemaFailure != null) {
+      throw schemaFailure;
     }
     return count;
   }
@@ -60,7 +82,11 @@ final class SharedPartitionSync {
         Task::updatedAt,
         Task::deleted,
         t -> target.projectId().equals(t.projectId()),
-        t -> SyncMerger.remapTask(t, Map.of(), target.catRemap(), target.now()));
+        new Remappers<>(
+            t -> SyncMerger.remapTask(t, Map.of(), target.catRemaps().downloadRemap(), null),
+            t -> SyncMerger.remapTask(t, Map.of(), target.catRemaps().uploadRemap(), null)),
+        (t, ts) ->
+            new Task(t.id(), t.title(), t.projectId(), t.categoryId(), t.dueDate(), ts, true));
   }
 
   private PartitionSpec<RecurringTask> recurringSpec(SharedTarget target) {
@@ -73,7 +99,25 @@ final class SharedPartitionSync {
         RecurringTask::updatedAt,
         RecurringTask::deleted,
         rt -> target.projectId().equals(rt.projectId()),
-        rt -> SyncMerger.remapRecurringTask(rt, Map.of(), target.catRemap(), target.now()));
+        new Remappers<>(
+            rt ->
+                SyncMerger.remapRecurringTask(
+                    rt, Map.of(), target.catRemaps().downloadRemap(), null),
+            rt ->
+                SyncMerger.remapRecurringTask(
+                    rt, Map.of(), target.catRemaps().uploadRemap(), null)),
+        (rt, ts) ->
+            new RecurringTask(
+                rt.id(),
+                rt.title(),
+                rt.projectId(),
+                rt.categoryId(),
+                rt.startDate(),
+                rt.frequency(),
+                rt.customIntervalDays(),
+                rt.nextRunDate(),
+                ts,
+                true));
   }
 
   private PartitionSpec<TaskTemplate> templatesSpec(SharedTarget target) {
@@ -85,8 +129,12 @@ final class SharedPartitionSync {
         TaskTemplate::id,
         TaskTemplate::updatedAt,
         TaskTemplate::deleted,
-        tpl -> tpl.items().stream().anyMatch(i -> target.projectId().equals(i.projectId())),
-        tpl -> SyncMerger.remapTemplate(tpl, Map.of(), target.catRemap(), target.now()));
+        tpl -> SyncCollections.isSingleSharedTemplate(tpl, Set.of(target.projectId())),
+        new Remappers<>(
+            tpl ->
+                SyncMerger.remapTemplate(tpl, Map.of(), target.catRemaps().downloadRemap(), null),
+            tpl -> SyncMerger.remapTemplate(tpl, Map.of(), target.catRemaps().uploadRemap(), null)),
+        (tpl, ts) -> new TaskTemplate(tpl.id(), tpl.name(), tpl.items(), ts, true));
   }
 
   private PartitionSpec<Note> notesSpec(SharedTarget target) {
@@ -99,7 +147,10 @@ final class SharedPartitionSync {
         Note::updatedAt,
         Note::deleted,
         n -> target.projectId().equals(n.projectId()),
-        n -> SyncMerger.remapNote(n, Map.of(), target.catRemap(), target.now()));
+        new Remappers<>(
+            n -> SyncMerger.remapNote(n, Map.of(), target.catRemaps().downloadRemap(), null),
+            n -> SyncMerger.remapNote(n, Map.of(), target.catRemaps().uploadRemap(), null)),
+        (n, ts) -> new Note(n.id(), n.content(), n.projectId(), n.categoryId(), ts, true));
   }
 
   private PartitionSpec<CompletedLogEntry> logSpec(SharedTarget target, int year) {
@@ -112,8 +163,24 @@ final class SharedPartitionSync {
         CompletedLogEntry::updatedAt,
         CompletedLogEntry::deleted,
         e -> target.projectId().equals(e.projectId()),
-        e -> SyncMerger.remapLogEntry(e, Map.of(), target.catRemap(), target.now()));
+        new Remappers<>(
+            e -> SyncMerger.remapLogEntry(e, Map.of(), target.catRemaps().downloadRemap(), null),
+            e -> SyncMerger.remapLogEntry(e, Map.of(), target.catRemaps().uploadRemap(), null)),
+        (e, ts) ->
+            new CompletedLogEntry(
+                e.id(),
+                e.taskId(),
+                e.taskTitle(),
+                e.projectId(),
+                e.projectName(),
+                e.categoryId(),
+                e.categoryName(),
+                e.completedAt(),
+                ts,
+                true));
   }
+
+  private record Remappers<T>(UnaryOperator<T> download, UnaryOperator<T> upload) {}
 
   private record PartitionSpec<T>(
       String filename,
@@ -124,26 +191,83 @@ final class SharedPartitionSync {
       Function<T, Instant> updatedAtFn,
       Predicate<T> deletedFn,
       Predicate<T> belongsToProject,
-      Function<T, T> remapper) {}
+      Remappers<T> remappers,
+      BiFunction<T, Instant, T> remoteTombstoner) {}
+
+  private record PartitionOutcome<T>(
+      List<T> merged, List<T> effectiveRemote, List<T> uploadItems, boolean movedOutFromRemote) {}
 
   private <T> int syncPartition(PartitionSpec<T> spec, SharedTarget target)
       throws AuthException, SyncException, SchemaVersionException {
-    List<T> allLocal = io.loadItems(spec.loader(), spec.filename());
-    List<T> otherItems =
-        allLocal.stream().filter(item -> !spec.belongsToProject().test(item)).toList();
-    List<T> localSlice = allLocal.stream().filter(spec.belongsToProject()).toList();
-    List<T> remoteSlice =
+    List<T> rawRemote =
         io.downloadList(target.remoteFiles(), spec.filename(), spec.itemClass()).stream()
             .filter(spec.belongsToProject())
-            .map(spec.remapper())
             .toList();
-    List<T> merged = mergeSlice(localSlice, remoteSlice, spec, target.now());
-    if (merged.isEmpty() && !target.remoteFiles().containsKey(spec.filename())) {
+    List<T> remoteSlice = rawRemote.stream().map(spec.remappers().download()).toList();
+    AtomicReference<PartitionOutcome<T>> outcomeRef =
+        new AtomicReference<>(
+            io.runLocked(() -> mergeAndSavePartition(spec, remoteSlice, target.now())));
+    PartitionOutcome<T> initial = outcomeRef.get();
+    boolean remoteMissing = !target.remoteFiles().containsKey(spec.filename());
+    if (initial.uploadItems().isEmpty() && remoteMissing) {
       return 0;
     }
-    saveCombined(spec, otherItems, merged);
-    io.uploadJsonWithRetry(buildUploadSpec(spec, target, otherItems, merged));
+    if (remoteMissing || !initial.uploadItems().equals(rawRemote) || initial.movedOutFromRemote()) {
+      io.uploadJsonWithRetry(buildUploadSpec(spec, target, outcomeRef));
+    }
     return 1;
+  }
+
+  private <T> PartitionOutcome<T> mergeAndSavePartition(
+      PartitionSpec<T> spec, List<T> remoteSlice, Instant now) throws java.io.IOException {
+    List<T> allLocal = spec.loader().load();
+    Map<String, T> otherById = new HashMap<>();
+    List<T> localSlice = new ArrayList<>();
+    for (T item : allLocal) {
+      if (spec.belongsToProject().test(item)) {
+        localSlice.add(item);
+      } else {
+        otherById.put(spec.idFn().apply(item), item);
+      }
+    }
+    List<T> effectiveRemote = new ArrayList<>(remoteSlice.size());
+    List<T> movedTombstones = new ArrayList<>();
+    filterCrossPartitionMoves(spec, remoteSlice, otherById, effectiveRemote, movedTombstones);
+    List<T> merged = mergeSlice(localSlice, effectiveRemote, spec, now);
+    if (!merged.equals(localSlice) || otherById.size() + localSlice.size() != allLocal.size()) {
+      List<T> combined = new ArrayList<>(otherById.size() + merged.size());
+      combined.addAll(otherById.values());
+      combined.addAll(merged);
+      spec.saver().accept(combined);
+    }
+    List<T> rawUploadItems =
+        movedTombstones.isEmpty() ? merged : mergeSlice(merged, movedTombstones, spec, now);
+    List<T> uploadItems = rawUploadItems.stream().map(spec.remappers().upload()).toList();
+    return new PartitionOutcome<>(merged, effectiveRemote, uploadItems, !movedTombstones.isEmpty());
+  }
+
+  private <T> void filterCrossPartitionMoves(
+      PartitionSpec<T> spec,
+      List<T> remoteSlice,
+      Map<String, T> otherById,
+      List<T> effectiveRemote,
+      List<T> movedTombstones) {
+    for (T item : remoteSlice) {
+      String id = spec.idFn().apply(item);
+      T otherCopy = otherById.get(id);
+      if (otherCopy == null) {
+        effectiveRemote.add(item);
+        continue;
+      }
+      Instant remoteAt = spec.updatedAtFn().apply(item);
+      Instant otherAt = spec.updatedAtFn().apply(otherCopy);
+      if (remoteAt.isAfter(otherAt)) {
+        otherById.remove(id);
+        effectiveRemote.add(item);
+      } else if (!spec.deletedFn().test(item)) {
+        movedTombstones.add(spec.remoteTombstoner().apply(item, otherAt));
+      }
+    }
   }
 
   private <T> List<T> mergeSlice(
@@ -156,28 +280,28 @@ final class SharedPartitionSync {
         now);
   }
 
-  private <T> void saveCombined(PartitionSpec<T> spec, List<T> otherItems, List<T> mergedSlice)
-      throws SyncException {
-    List<T> combined = new ArrayList<>(otherItems.size() + mergedSlice.size());
-    combined.addAll(otherItems);
-    combined.addAll(mergedSlice);
-    io.saveItems(spec.saver(), combined, spec.filename());
-  }
-
   private <T> SyncCollections.UploadSpec<T> buildUploadSpec(
-      PartitionSpec<T> spec, SharedTarget target, List<T> otherItems, List<T> mergedSlice) {
+      PartitionSpec<T> spec, SharedTarget target, AtomicReference<PartitionOutcome<T>> outcomeRef) {
     return new SyncCollections.UploadSpec<>(
         target.folderId(),
         target.remoteFiles(),
         spec.filename(),
         spec.itemClass(),
-        mergedSlice,
+        outcomeRef.get().uploadItems(),
         latestRemote -> {
           List<T> filteredRemote =
-              latestRemote.stream().filter(spec.belongsToProject()).map(spec.remapper()).toList();
-          List<T> reMerged = mergeSlice(mergedSlice, filteredRemote, spec, target.now());
-          saveCombined(spec, otherItems, reMerged);
-          return reMerged;
+              latestRemote.stream()
+                  .filter(spec.belongsToProject())
+                  .map(spec.remappers().download())
+                  .toList();
+          try {
+            PartitionOutcome<T> next =
+                io.runLocked(() -> mergeAndSavePartition(spec, filteredRemote, target.now()));
+            outcomeRef.set(next);
+            return next.uploadItems();
+          } catch (SchemaVersionException ex) {
+            throw new SyncException("Incompatible local schema version", ex);
+          }
         });
   }
 }

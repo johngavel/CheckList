@@ -79,7 +79,9 @@
   </LinearLayout>
 
   <View
+      android:id="@+id/view_row_divider"
       android:layout_width="match_parent"
       android:layout_height="1dp"
+      android:layout_marginHorizontal="1dp"
       android:background="@color/card_border"/>
 </LinearLayout>

@@ -107,6 +107,7 @@ public final class RecurringTasksDialog extends JDialog {
     JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
     JButton addBtn = new JButton("Add New");
     ThemeManager.stylePrimaryButton(addBtn);
+    getRootPane().setDefaultButton(addBtn);
     addBtn.addActionListener(ignored -> saveSchedule(false));
     JButton updateBtn = new JButton("Update Selected");
     updateBtn.addActionListener(ignored -> saveSchedule(true));
@@ -148,11 +149,22 @@ public final class RecurringTasksDialog extends JDialog {
     }
   }
 
-  private void refreshList() throws IOException {
+  private void refreshList(String selectId) throws IOException {
     model.clear();
+    int selectIdx = -1;
     for (RecurringTask rt : service.listRecurringTasks()) {
       model.addElement(new RecurringRow(rt));
+      if (rt.id().equals(selectId)) {
+        selectIdx = model.size() - 1;
+      }
     }
+    if (selectIdx >= 0) {
+      scheduleList.setSelectedIndex(selectIdx);
+    }
+  }
+
+  private void refreshList() throws IOException {
+    refreshList(null);
   }
 
   private void loadSelected() {
@@ -166,9 +178,7 @@ public final class RecurringTasksDialog extends JDialog {
     DialogSupport.selectChoice(categoryCombo, rt.categoryId());
     startDateField.setText(DateFormats.formatUsDate(rt.startDate()));
     frequencyCombo.setSelectedItem(rt.frequency());
-    if (rt.customIntervalDays() != null) {
-      customDaysSpinner.setValue(rt.customIntervalDays());
-    }
+    customDaysSpinner.setValue(rt.customIntervalDays() != null ? rt.customIntervalDays() : 1);
     syncCustomDaysEnablement();
   }
 
@@ -191,35 +201,65 @@ public final class RecurringTasksDialog extends JDialog {
       RecurringTaskInput input =
           new RecurringTaskInput(
               titleField.getText(), proj.id(), cat.id(), start, freq, customDays);
-      if (updateExisting) {
-        RecurringRow selected = scheduleList.getSelectedValue();
-        if (selected == null) {
-          throw new IllegalArgumentException("Select a recurring task to update");
-        }
-        service.updateRecurringTask(selected.task().id(), input);
-      } else {
-        service.createRecurringTask(input);
-      }
+      String savedId = persistSchedule(updateExisting, input);
       service.generateDueRecurringTasks();
       onChanged.run();
-      refreshList();
+      refreshList(updateExisting ? savedId : null);
+      if (!updateExisting) {
+        clearEditor();
+      }
     } catch (IllegalArgumentException | IOException ex) {
       DialogSupport.showError(this, "Cannot save recurring task", ex);
     }
   }
 
+  private String persistSchedule(boolean updateExisting, RecurringTaskInput input)
+      throws IOException {
+    if (!updateExisting) {
+      return service.createRecurringTask(input).id();
+    }
+    RecurringRow selected = scheduleList.getSelectedValue();
+    if (selected == null) {
+      throw new IllegalArgumentException("Select a recurring task to update");
+    }
+    return service.updateRecurringTask(selected.task().id(), input).id();
+  }
+
   private void deleteSelected() {
     RecurringRow selected = scheduleList.getSelectedValue();
     if (selected == null) {
+      DialogSupport.showError(
+          this,
+          "Select recurring task",
+          new IllegalArgumentException("Select a recurring task to delete"));
+      return;
+    }
+    if (!DialogSupport.confirmDelete(this, "recurring task '" + selected.task().title() + "'")) {
       return;
     }
     try {
       service.deleteRecurringTask(selected.task().id());
+      clearEditor();
       onChanged.run();
-      refreshList();
+      refreshList(null);
     } catch (IOException ex) {
       DialogSupport.showError(this, "Cannot delete recurring task", ex);
     }
+  }
+
+  private void clearEditor() {
+    titleField.setText("");
+    scheduleList.clearSelection();
+    if (projectCombo.getItemCount() > 0) {
+      projectCombo.setSelectedIndex(0);
+    }
+    if (categoryCombo.getItemCount() > 0) {
+      categoryCombo.setSelectedIndex(0);
+    }
+    startDateField.setText(DateFormats.formatUsDate(LocalDate.now()));
+    frequencyCombo.setSelectedIndex(0);
+    customDaysSpinner.setValue(DEFAULT_CUSTOM_DAYS);
+    syncCustomDaysEnablement();
   }
 
   private record RecurringRow(RecurringTask task) {

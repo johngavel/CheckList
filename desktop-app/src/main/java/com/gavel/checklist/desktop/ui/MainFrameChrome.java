@@ -45,6 +45,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JRootPane;
 import javax.swing.KeyStroke;
 import javax.swing.UIManager;
+import javax.swing.border.Border;
 
 /**
  * Responsive header bar, overflow menu, footer bar, empty state, and shortcuts for {@link
@@ -117,7 +118,13 @@ final class MainFrameChrome {
   static void applyWindowDefaults(JFrame frame, DesktopSettings settings) {
     frame.setMinimumSize(new Dimension(DesktopSettings.MIN_WIDTH, DesktopSettings.MIN_HEIGHT));
     frame.setSize(settings.windowWidth(), settings.windowHeight());
-    if (settings.windowX() != null && settings.windowY() != null) {
+    if (settings.windowX() != null
+        && settings.windowY() != null
+        && TaskRowSupport.isVisibleOnAnyScreen(
+            settings.windowX(),
+            settings.windowY(),
+            settings.windowWidth(),
+            settings.windowHeight())) {
       frame.setLocation(settings.windowX(), settings.windowY());
     } else {
       frame.setLocationRelativeTo(null);
@@ -258,13 +265,16 @@ final class MainFrameChrome {
     return menuBtn;
   }
 
+  static Border statusBarBorder() {
+    return BorderFactory.createCompoundBorder(
+        BorderFactory.createMatteBorder(1, 0, 0, 0, ThemeManager.cardBorderColor()),
+        BorderFactory.createEmptyBorder(BAR_PAD_V, BAR_PAD_H, BAR_PAD_V, BAR_PAD_H));
+  }
+
   static JPanel buildStatusBar(JLabel summaryLabel, JButton syncBtn, JLabel syncStatusLabel) {
     JPanel footer = new JPanel(new BorderLayout());
     footer.setBackground(ThemeManager.cardBackground());
-    footer.setBorder(
-        BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(1, 0, 0, 0, ThemeManager.cardBorderColor()),
-            BorderFactory.createEmptyBorder(BAR_PAD_V, BAR_PAD_H, BAR_PAD_V, BAR_PAD_H)));
+    footer.setBorder(statusBarBorder());
     Color muted = UIManager.getColor("Label.disabledForeground");
     if (muted != null) {
       summaryLabel.setForeground(muted);
@@ -343,12 +353,15 @@ final class MainFrameChrome {
         callbacks.onUndo());
     bindShortcut(pane, "syncNow", KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0), callbacks.onSyncNow());
     bindShortcut(
-        pane, "editTask", KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), callbacks.onEditSelected());
+        pane,
+        "editTask",
+        KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0),
+        () -> TaskRowSupport.runIfTaskFocused(callbacks.onEditSelected()));
     bindShortcut(
         pane,
         "deleteTask",
         KeyStroke.getKeyStroke(KeyEvent.VK_DELETE, 0),
-        callbacks.onDeleteSelected());
+        () -> TaskRowSupport.runIfTaskFocused(callbacks.onDeleteSelected()));
     bindShortcut(
         pane,
         "clearSelection",

@@ -111,6 +111,7 @@ public final class CategoriesDialog extends JDialog {
     JPanel row = new JPanel(new FlowLayout(FlowLayout.RIGHT));
     JButton addBtn = btn("Add New", this::createNewCategory);
     ThemeManager.stylePrimaryButton(addBtn);
+    getRootPane().setDefaultButton(addBtn);
     row.add(addBtn);
     row.add(btn("Save Edit", this::updateSelectedCategory));
     row.add(btn("Delete", this::deleteSelectedCategory));
@@ -125,20 +126,34 @@ public final class CategoriesDialog extends JDialog {
     return scroll;
   }
 
-  private void refreshAll() {
+  private void refreshAll(String selectCategoryId) {
     try {
       List<Category> categories = service.listCategories();
       model.clear();
       nextCombo.removeAllItems();
       nextCombo.addItem(new DialogSupport.ComboChoice(null, "None (Finish Task)"));
+      int selectIdx = -1;
       for (Category category : categories) {
         model.addElement(new CategoryRow(category));
         nextCombo.addItem(new DialogSupport.ComboChoice(category.id(), category.name()));
+        if (category.id().equals(selectCategoryId)) {
+          selectIdx = model.size() - 1;
+        }
       }
       renderChains(categories);
+      if (selectIdx >= 0) {
+        categoryList.setSelectedIndex(selectIdx);
+      } else {
+        nameField.setText("");
+      }
     } catch (IOException ex) {
       DialogSupport.showError(this, "Failed to load categories", ex);
     }
+  }
+
+  private void refreshAll() {
+    CategoryRow selected = categoryList.getSelectedValue();
+    refreshAll(selected == null ? null : selected.category().id());
   }
 
   private void renderChains(List<Category> categories) {
@@ -168,8 +183,13 @@ public final class CategoriesDialog extends JDialog {
     try {
       service.createCategory(nameField.getText(), (Integer) sortOrderSpinner.getValue(), nextId);
       nameField.setText("");
+      sortOrderSpinner.setValue(DEFAULT_NEW_ORDER);
+      if (nextCombo.getItemCount() > 0) {
+        nextCombo.setSelectedIndex(0);
+      }
+      categoryList.clearSelection();
       onChanged.run();
-      refreshAll();
+      refreshAll(null);
     } catch (IllegalArgumentException | IOException ex) {
       DialogSupport.showError(this, "Cannot create category", ex);
     }
@@ -178,18 +198,18 @@ public final class CategoriesDialog extends JDialog {
   private void updateSelectedCategory() {
     CategoryRow selected = categoryList.getSelectedValue();
     if (selected == null) {
+      DialogSupport.showError(
+          this, "Select category", new IllegalArgumentException("Select a category to update"));
       return;
     }
     DialogSupport.ComboChoice next = (DialogSupport.ComboChoice) nextCombo.getSelectedItem();
     String nextId = next == null ? null : next.id();
     try {
       String id = selected.category().id();
-      if (!selected.category().name().equals(nameField.getText().trim())) {
-        service.renameCategory(id, nameField.getText());
-      }
-      service.updateCategoryWaterfall(id, (Integer) sortOrderSpinner.getValue(), nextId);
+      service.updateCategory(
+          id, nameField.getText(), (Integer) sortOrderSpinner.getValue(), nextId);
       onChanged.run();
-      refreshAll();
+      refreshAll(id);
     } catch (IllegalArgumentException | IOException ex) {
       DialogSupport.showError(this, "Cannot update category", ex);
     }
@@ -212,13 +232,12 @@ public final class CategoriesDialog extends JDialog {
       return;
     }
     try {
-      if (before) {
-        service.insertCategoryBefore(anchor.category().id(), newName);
-      } else {
-        service.insertCategoryAfter(anchor.category().id(), newName);
-      }
+      Category inserted =
+          before
+              ? service.insertCategoryBefore(anchor.category().id(), newName)
+              : service.insertCategoryAfter(anchor.category().id(), newName);
       onChanged.run();
-      refreshAll();
+      refreshAll(inserted.id());
     } catch (IllegalArgumentException | IOException ex) {
       DialogSupport.showError(this, "Cannot insert category", ex);
     }
@@ -227,6 +246,8 @@ public final class CategoriesDialog extends JDialog {
   private void runWaterfallOp(CategoryOp op) {
     CategoryRow selected = categoryList.getSelectedValue();
     if (selected == null) {
+      DialogSupport.showError(
+          this, "Select category", new IllegalArgumentException("Select a category first"));
       return;
     }
     try {
@@ -241,6 +262,11 @@ public final class CategoriesDialog extends JDialog {
   private void deleteSelectedCategory() {
     CategoryRow selected = categoryList.getSelectedValue();
     if (selected == null) {
+      DialogSupport.showError(
+          this, "Select category", new IllegalArgumentException("Select a category to delete"));
+      return;
+    }
+    if (!DialogSupport.confirmDelete(this, "category '" + selected.category().name() + "'")) {
       return;
     }
     try {

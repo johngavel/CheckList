@@ -12,8 +12,12 @@ import com.gavel.checklist.core.storage.JsonStore;
 import com.gavel.checklist.core.storage.LocalRepository;
 import com.gavel.checklist.core.storage.SchemaVersionException;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +34,17 @@ final class DriveIoSupport {
   DriveIoSupport(LocalRepository repository, DriveHttpClient driveClient) {
     this.repository = repository;
     this.driveClient = driveClient;
+  }
+
+  <T> T runLocked(SyncCollections.IoSupplier<T> action)
+      throws SyncException, SchemaVersionException {
+    try {
+      return repository.runLocked(action::load);
+    } catch (SchemaVersionException ex) {
+      throw ex;
+    } catch (IOException ex) {
+      throw new SyncException("Local repository I/O failed during sync", ex);
+    }
   }
 
   <T> List<T> downloadList(
@@ -49,7 +64,7 @@ final class DriveIoSupport {
     }
   }
 
-  <T> void uploadJsonWithRetry(SyncCollections.UploadSpec<T> spec)
+  <T> boolean uploadJsonWithRetry(SyncCollections.UploadSpec<T> spec)
       throws AuthException, SyncException, SchemaVersionException {
     List<T> currentItems = spec.items();
     for (int attempt = 0; attempt < MAX_UPLOAD_ATTEMPTS; attempt++) {
@@ -59,12 +74,15 @@ final class DriveIoSupport {
         DriveHttpClient.RemoteFile created =
             driveClient.createJsonFileWithMeta(spec.folderId(), spec.filename(), json);
         spec.remoteFiles().put(spec.filename(), created);
-        return;
+        return true;
+      }
+      if (isRemoteUnchanged(remote, json)) {
+        return false;
       }
       try {
         DriveHttpClient.RemoteFile updated = driveClient.updateJsonFileChecked(remote, json);
         spec.remoteFiles().put(spec.filename(), updated);
-        return;
+        return true;
       } catch (DriveHttpClient.RemoteConflictException conflict) {
         if (attempt + 1 >= MAX_UPLOAD_ATTEMPTS) {
           throw new SyncException(conflict.getMessage(), conflict);
@@ -73,6 +91,22 @@ final class DriveIoSupport {
         List<T> latestRemote = downloadList(spec.remoteFiles(), spec.filename(), spec.itemClass());
         currentItems = spec.onConflict().reconcile(latestRemote);
       }
+    }
+    return false;
+  }
+
+  private static boolean isRemoteUnchanged(DriveHttpClient.RemoteFile remote, String json) {
+    String remoteMd5 = remote.md5Checksum();
+    return remoteMd5 != null && !remoteMd5.isBlank() && remoteMd5.equalsIgnoreCase(md5Hex(json));
+  }
+
+  static String md5Hex(String content) {
+    try {
+      byte[] digest =
+          MessageDigest.getInstance("MD5").digest(content.getBytes(StandardCharsets.UTF_8));
+      return HexFormat.of().formatHex(digest);
+    } catch (NoSuchAlgorithmException ex) {
+      throw new IllegalStateException("MD5 unavailable", ex);
     }
   }
 

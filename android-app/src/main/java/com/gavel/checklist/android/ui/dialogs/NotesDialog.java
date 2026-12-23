@@ -6,6 +6,7 @@
 package com.gavel.checklist.android.ui.dialogs;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.TextWatcher;
@@ -38,6 +39,34 @@ public final class NotesDialog {
 
   public static void show(Context context, ChecklistService service, Runnable onDataChanged) {
     showList(context, service, null, null, onDataChanged);
+  }
+
+  public static void showFromDraft(
+      Context context, ChecklistService service, Bundle draft, Runnable onDataChanged) {
+    if (draft != null && draft.containsKey("noteContent")) {
+      String noteId = draft.getString("noteId");
+      Note existing = null;
+      if (noteId != null) {
+        try {
+          existing =
+              service.listNotes().stream()
+                  .filter(n -> n.id().equals(noteId))
+                  .findFirst()
+                  .orElse(null);
+        } catch (IOException ignored) {
+          existing = null;
+        }
+      }
+      showEditorWithDraft(
+          context,
+          service,
+          existing,
+          draft.getString("noteContent", ""),
+          () -> show(context, service, onDataChanged),
+          onDataChanged);
+      return;
+    }
+    show(context, service, onDataChanged);
   }
 
   private static void showList(
@@ -85,7 +114,14 @@ public final class NotesDialog {
             .setNegativeButton(
                 "Filter",
                 (ignored, w) ->
-                    showFilterDialog(context, service, projects, categories, onDataChanged));
+                    showFilterDialog(
+                        context,
+                        service,
+                        projects,
+                        categories,
+                        filterProjectId,
+                        filterCategoryId,
+                        onDataChanged));
 
     if (rows.length == 0) {
       builder.setMessage("No notes match the current filter. Tap + Add Note to create one.");
@@ -101,7 +137,7 @@ public final class NotesDialog {
                       showList(context, service, filterProjectId, filterCategoryId, onDataChanged),
                   onDataChanged));
     }
-    builder.show();
+    DialogUiSupport.showManaged(context, builder, null, () -> DialogUiSupport.kindBundle("notes"));
   }
 
   private static void showFilterDialog(
@@ -109,6 +145,8 @@ public final class NotesDialog {
       ChecklistService service,
       List<Project> projects,
       List<Category> categories,
+      String currentProjectId,
+      String currentCategoryId,
       Runnable onDataChanged) {
     LinearLayout form = DialogUiSupport.makeFormContainer(context);
     List<UiFormatters.ComboChoice> projChoices = new ArrayList<>();
@@ -123,27 +161,35 @@ public final class NotesDialog {
     for (Category c : categories) {
       catChoices.add(new UiFormatters.ComboChoice(c.id(), c.name()));
     }
-    Spinner projSpinner = DialogUiSupport.buildSpinner(context, projChoices, "");
-    Spinner catSpinner = DialogUiSupport.buildSpinner(context, catChoices, "");
+    Spinner projSpinner =
+        DialogUiSupport.buildSpinner(context, projChoices, nullToEmpty(currentProjectId));
+    Spinner catSpinner =
+        DialogUiSupport.buildSpinner(context, catChoices, nullToEmpty(currentCategoryId));
     DialogUiSupport.addLabeledField(context, form, "Project", projSpinner);
     DialogUiSupport.addLabeledField(context, form, "Category", catSpinner);
-    new MaterialAlertDialogBuilder(context)
-        .setTitle("Filter Notes")
-        .setView(form)
-        .setNegativeButton("Cancel", null)
-        .setPositiveButton(
-            "Apply",
-            (ignored, w) -> {
-              String p = DialogUiSupport.selectedChoiceId(projSpinner);
-              String c = DialogUiSupport.selectedChoiceId(catSpinner);
-              showList(
-                  context,
-                  service,
-                  p != null && p.isEmpty() ? null : p,
-                  c != null && c.isEmpty() ? null : c,
-                  onDataChanged);
-            })
-        .show();
+    DialogUiSupport.showManaged(
+        context,
+        new MaterialAlertDialogBuilder(context)
+            .setTitle("Filter Notes")
+            .setView(DialogUiSupport.wrapInScroll(context, form))
+            .setNegativeButton(
+                "Cancel",
+                (ignored, w) ->
+                    showList(context, service, currentProjectId, currentCategoryId, onDataChanged))
+            .setPositiveButton(
+                "Apply",
+                (ignored, w) -> {
+                  String p = DialogUiSupport.selectedChoiceId(projSpinner);
+                  String c = DialogUiSupport.selectedChoiceId(catSpinner);
+                  showList(
+                      context,
+                      service,
+                      p != null && p.isEmpty() ? null : p,
+                      c != null && c.isEmpty() ? null : c,
+                      onDataChanged);
+                }),
+        () -> showList(context, service, currentProjectId, currentCategoryId, onDataChanged),
+        () -> DialogUiSupport.kindBundle("notes"));
   }
 
   private static void showNoteActions(
@@ -153,38 +199,59 @@ public final class NotesDialog {
       Runnable reopenList,
       Runnable onDataChanged) {
     String[] actions = {"Edit Note", "Delete Note"};
-    new MaterialAlertDialogBuilder(context)
-        .setTitle("Note Action")
-        .setMessage(note.content())
-        .setItems(
-            actions,
-            (ignored, which) -> {
-              if (which == 0) {
-                showEditor(context, service, note, reopenList, onDataChanged);
-              } else {
-                DialogUiSupport.confirmDelete(
-                    context,
-                    "Delete Note",
-                    "Delete this note permanently?",
-                    () -> {
-                      try {
-                        service.deleteNote(note.id());
-                        onDataChanged.run();
-                        reopenList.run();
-                      } catch (IOException ex) {
-                        DialogUiSupport.showError(context, "Failed to delete note", ex);
-                      }
-                    });
-              }
-            })
-        .setNegativeButton("Back", (ignored, w) -> reopenList.run())
-        .show();
+    DialogUiSupport.showManaged(
+        context,
+        new MaterialAlertDialogBuilder(context)
+            .setTitle("Note Action")
+            .setMessage(note.content())
+            .setItems(
+                actions,
+                (ignored, which) -> {
+                  if (which == 0) {
+                    showEditor(context, service, note, reopenList, onDataChanged);
+                  } else {
+                    DialogUiSupport.confirmDelete(
+                        context,
+                        "Delete Note",
+                        "Delete this note permanently?",
+                        () -> {
+                          try {
+                            service.deleteNote(note.id());
+                            onDataChanged.run();
+                            reopenList.run();
+                          } catch (IOException ex) {
+                            DialogUiSupport.showError(
+                                context, "Failed to delete note", ex, reopenList);
+                          }
+                        },
+                        reopenList);
+                  }
+                })
+            .setNegativeButton("Back", (ignored, w) -> reopenList.run()),
+        reopenList,
+        () -> DialogUiSupport.kindBundle("notes"));
   }
 
   private static void showEditor(
       Context context,
       ChecklistService service,
       Note existing,
+      Runnable reopenList,
+      Runnable onDataChanged) {
+    showEditorWithDraft(
+        context,
+        service,
+        existing,
+        existing == null ? "" : existing.content(),
+        reopenList,
+        onDataChanged);
+  }
+
+  private static void showEditorWithDraft(
+      Context context,
+      ChecklistService service,
+      Note existing,
+      String initialContent,
       Runnable reopenList,
       Runnable onDataChanged) {
     List<Project> projects;
@@ -202,8 +269,8 @@ public final class NotesDialog {
     contentField.setHint("Write short note (max 500 characters)");
     contentField.setFilters(
         new InputFilter[] {new InputFilter.LengthFilter(ChecklistConstants.MAX_NOTE_LENGTH)});
-    if (existing != null) {
-      contentField.setText(existing.content());
+    if (initialContent != null) {
+      contentField.setText(initialContent);
     }
     TextView counterView = new TextView(context);
     counterView.setText(
@@ -261,13 +328,25 @@ public final class NotesDialog {
     DialogUiSupport.addLabeledField(context, form, "Category (requires Project)", categorySpinner);
 
     var dialog =
-        new MaterialAlertDialogBuilder(context)
-            .setTitle(existing == null ? "Add Note" : "Edit Note")
-            .setView(DialogUiSupport.wrapInScroll(context, form))
-            .setNegativeButton("Cancel", (ignored, w) -> reopenList.run())
-            .setPositiveButton("Save", null)
-            .create();
-    dialog.show();
+        DialogUiSupport.showManaged(
+            context,
+            new MaterialAlertDialogBuilder(context)
+                .setTitle(existing == null ? "Add Note" : "Edit Note")
+                .setView(DialogUiSupport.wrapInScroll(context, form))
+                .setNegativeButton("Cancel", (ignored, w) -> reopenList.run())
+                .setPositiveButton("Save", null),
+            reopenList,
+            () -> {
+              Bundle b = DialogUiSupport.kindBundle("notes");
+              b.putString("noteContent", contentField.getText().toString());
+              if (existing != null) {
+                b.putString("noteId", existing.id());
+              }
+              return b;
+            });
+    if (dialog == null) {
+      return;
+    }
     dialog
         .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
         .setOnClickListener(
@@ -338,13 +417,20 @@ public final class NotesDialog {
     if (pId == null && cId == null) {
       return "Notes (All)";
     }
-    return "Notes ("
-        + (pId == null
-            ? "All"
+    String projLabel =
+        pId == null
+            ? "All Projects"
             : pId.equals(FILTER_NONE)
                 ? "Stand-alone"
-                : projects.containsKey(pId) ? projects.get(pId).name() : "Project")
-        + ")";
+                : projects.containsKey(pId) ? projects.get(pId).name() : "Project";
+    if (cId == null) {
+      return "Notes (" + projLabel + ")";
+    }
+    String catLabel =
+        cId.equals(FILTER_NONE)
+            ? "No Category"
+            : categories.containsKey(cId) ? categories.get(cId).name() : "Category";
+    return "Notes (" + projLabel + " / " + catLabel + ")";
   }
 
   private static List<UiFormatters.ComboChoice> optionalProjects(List<Project> projects) {

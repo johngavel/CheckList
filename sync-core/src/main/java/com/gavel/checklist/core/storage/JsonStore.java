@@ -20,6 +20,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Objects;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * UTF-8 JSON serializer/deserializer with {@code schemaVersion} validation, {@code .bak} backups,
@@ -27,6 +29,7 @@ import java.util.Objects;
  */
 public final class JsonStore {
 
+  private static final Logger LOGGER = Logger.getLogger(JsonStore.class.getName());
   private static final String SCHEMA_VERSION_FIELD = "schemaVersion";
   private static final String TMP_SUFFIX = ".tmp";
   private static final String BAK_SUFFIX = ".bak";
@@ -53,8 +56,33 @@ public final class JsonStore {
     if (!Files.exists(path)) {
       return List.of();
     }
-    String json = Files.readString(path, StandardCharsets.UTF_8);
-    return parseListJson(json, itemClass);
+    try {
+      String json = Files.readString(path, StandardCharsets.UTF_8);
+      return parseListJson(json, itemClass);
+    } catch (SchemaVersionException ex) {
+      throw ex;
+    } catch (IOException primaryEx) {
+      return recoverListFromBackup(path, itemClass, primaryEx);
+    }
+  }
+
+  private <T> List<T> recoverListFromBackup(Path path, Class<T> itemClass, IOException primaryEx)
+      throws IOException {
+    Path backup = backupPath(path);
+    if (!Files.exists(backup)) {
+      throw primaryEx;
+    }
+    try {
+      String json = Files.readString(backup, StandardCharsets.UTF_8);
+      List<T> recovered = parseListJson(json, itemClass);
+      LOGGER.log(Level.WARNING, "Recovered " + path.getFileName() + " from .bak backup", primaryEx);
+      return recovered;
+    } catch (SchemaVersionException ex) {
+      throw ex;
+    } catch (IOException backupEx) {
+      primaryEx.addSuppressed(backupEx);
+      throw primaryEx;
+    }
   }
 
   /**
@@ -87,18 +115,58 @@ public final class JsonStore {
     if (json == null || json.isBlank()) {
       return List.of();
     }
-    JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-    JsonElement versionEl = root.get(SCHEMA_VERSION_FIELD);
-    int version = versionEl == null ? ChecklistConstants.SCHEMA_VERSION : versionEl.getAsInt();
-    if (version > ChecklistConstants.SCHEMA_VERSION) {
-      throw new SchemaVersionException(version, ChecklistConstants.SCHEMA_VERSION);
+    try {
+      JsonObject root = parseValidatedRoot(json);
+      Type envelopeType = TypeToken.getParameterized(SchemaEnvelope.class, itemClass).getType();
+      SchemaEnvelope<T> envelope = gson.fromJson(root, envelopeType);
+      return validateEnvelopeItems(envelope, itemClass);
+    } catch (SchemaVersionException ex) {
+      throw ex;
+    } catch (RuntimeException ex) {
+      if (isJsonPayloadFailure(ex)) {
+        throw new IOException("Invalid JSON list payload for " + itemClass.getSimpleName(), ex);
+      }
+      throw ex;
     }
-    Type envelopeType = TypeToken.getParameterized(SchemaEnvelope.class, itemClass).getType();
-    SchemaEnvelope<T> envelope = gson.fromJson(root, envelopeType);
+  }
+
+  private static boolean isJsonPayloadFailure(Throwable ex) {
+    Throwable cause = ex.getCause();
+    return ex instanceof com.google.gson.JsonParseException
+        || ex instanceof IllegalStateException
+        || ex instanceof IllegalArgumentException
+        || ex instanceof UnsupportedOperationException
+        || ex instanceof java.time.DateTimeException
+        || cause instanceof IllegalArgumentException
+        || cause instanceof NullPointerException
+        || cause instanceof java.time.DateTimeException;
+  }
+
+  private static <T> List<T> validateEnvelopeItems(SchemaEnvelope<T> envelope, Class<T> itemClass)
+      throws IOException {
     if (envelope == null || envelope.items() == null) {
       return List.of();
     }
+    if (envelope.items().stream().anyMatch(Objects::isNull)) {
+      throw new IOException("Null item inside JSON list for " + itemClass.getSimpleName());
+    }
     return List.copyOf(envelope.items());
+  }
+
+  private static JsonObject parseValidatedRoot(String json) throws SchemaVersionException {
+    JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+    JsonElement versionEl = root.get(SCHEMA_VERSION_FIELD);
+    int version =
+        versionEl == null || versionEl.isJsonNull()
+            ? ChecklistConstants.SCHEMA_VERSION
+            : versionEl.getAsInt();
+    if (version > ChecklistConstants.SCHEMA_VERSION) {
+      throw new SchemaVersionException(version, ChecklistConstants.SCHEMA_VERSION);
+    }
+    if (versionEl != null && versionEl.isJsonNull()) {
+      root.addProperty(SCHEMA_VERSION_FIELD, version);
+    }
+    return root;
   }
 
   /**
@@ -132,9 +200,44 @@ public final class JsonStore {
     if (!Files.exists(path)) {
       return defaultValue;
     }
+    try {
+      return parseObjectFile(path, type, defaultValue);
+    } catch (IOException primaryEx) {
+      return recoverObjectFromBackup(path, type, defaultValue, primaryEx);
+    }
+  }
+
+  private <T> T parseObjectFile(Path path, Class<T> type, T defaultValue) throws IOException {
     String json = Files.readString(path, StandardCharsets.UTF_8);
-    T parsed = gson.fromJson(json, type);
-    return parsed == null ? defaultValue : parsed;
+    try {
+      T parsed = gson.fromJson(json, type);
+      return parsed == null ? defaultValue : parsed;
+    } catch (RuntimeException ex) {
+      if (isJsonPayloadFailure(ex)) {
+        throw new IOException("Invalid JSON object in " + path.getFileName(), ex);
+      }
+      throw ex;
+    }
+  }
+
+  private <T> T recoverObjectFromBackup(
+      Path path, Class<T> type, T defaultValue, IOException primaryEx) throws IOException {
+    Path backup = backupPath(path);
+    if (!Files.exists(backup)) {
+      throw primaryEx;
+    }
+    try {
+      T recovered = parseObjectFile(backup, type, defaultValue);
+      LOGGER.log(Level.WARNING, "Recovered " + path.getFileName() + " from .bak backup", primaryEx);
+      return recovered;
+    } catch (IOException backupEx) {
+      primaryEx.addSuppressed(backupEx);
+      throw primaryEx;
+    }
+  }
+
+  private static Path backupPath(Path target) {
+    return target.resolveSibling(target.getFileName() + BAK_SUFFIX);
   }
 
   /**
@@ -164,15 +267,23 @@ public final class JsonStore {
       Files.createDirectories(parent);
     }
     if (Files.exists(target)) {
-      Path backup = target.resolveSibling(target.getFileName() + BAK_SUFFIX);
-      Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
+      Files.copy(target, backupPath(target), StandardCopyOption.REPLACE_EXISTING);
     }
-    Path temp = target.resolveSibling(target.getFileName() + TMP_SUFFIX);
-    Files.writeString(temp, content, StandardCharsets.UTF_8);
+    Path absTarget = target.toAbsolutePath();
+    Path tempParent =
+        Objects.requireNonNull(
+            parent != null ? parent : absTarget.getParent(), "Target directory must not be null");
+    Path temp = Files.createTempFile(tempParent, absTarget.getFileName() + ".", TMP_SUFFIX);
     try {
-      Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-    } catch (AtomicMoveNotSupportedException ex) {
-      Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+      Files.writeString(temp, content, StandardCharsets.UTF_8);
+      try {
+        Files.move(
+            temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      } catch (AtomicMoveNotSupportedException ex) {
+        Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+      }
+    } finally {
+      Files.deleteIfExists(temp);
     }
   }
 }

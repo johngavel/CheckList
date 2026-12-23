@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Map;
 import java.util.logging.FileHandler;
 import java.util.logging.Logger;
 import org.junit.Test;
@@ -78,17 +79,21 @@ public class AndroidStorageAndLogTest {
     service.initialize();
     service.createTask(
         "Android local task", SeedData.GENERAL_PROJECT_ID, SeedData.HIGH_PRIORITY_ID, null);
-    repository.saveSyncState(new SyncState(true, "folder-1", Instant.now()));
+    repository.saveSyncState(
+        new SyncState(false, "folder-1", Instant.now(), Map.of("shared-folder", Instant.now())));
 
     AndroidPreferences prefs = new AndroidPreferences(ctx);
     AndroidSyncController controller =
         new AndroidSyncController(
             ctx, repository, service, new AndroidOAuthTokenProvider(ctx, prefs));
+    assertTrue(controller.enableDriveSync());
+    assertTrue(controller.currentSyncState().sharedLastSyncAt().containsKey("shared-folder"));
     controller.scheduleDebouncedSync();
     controller.onForegroundStop();
     controller.disableDriveSync();
 
     assertFalse(controller.isSyncEnabled());
+    assertTrue(controller.currentSyncState().sharedLastSyncAt().containsKey("shared-folder"));
     assertEquals(1, service.listTasks().size());
   }
 }

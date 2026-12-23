@@ -22,6 +22,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -30,8 +31,16 @@ public final class LocalRepository {
 
   private static final int YEAR_DIGITS = 4;
 
+  /** Callback executed while holding this repository's exclusive I/O lock. */
+  @FunctionalInterface
+  public interface LockedAction<T> {
+    /** Runs the repository action and returns its result. */
+    T run() throws IOException;
+  }
+
   private final Path dataDir;
   private final JsonStore jsonStore;
+  private final ReentrantLock ioLock = new ReentrantLock();
 
   /**
    * Creates a {@link LocalRepository} rooted at {@code dataDir}.
@@ -44,6 +53,24 @@ public final class LocalRepository {
   }
 
   /**
+   * Executes {@code action} atomically with respect to other repository operations on this
+   * instance.
+   *
+   * @param action read-modify-write callback
+   * @param <T> return type
+   * @return value returned by {@code action}
+   * @throws IOException on filesystem errors
+   */
+  public <T> T runLocked(LockedAction<T> action) throws IOException {
+    ioLock.lock();
+    try {
+      return action.run();
+    } finally {
+      ioLock.unlock();
+    }
+  }
+
+  /**
    * Ensures {@code dataDir} exists and seeds initial defaults if {@code projects.json} or {@code
    * categories.json} are absent.
    *
@@ -51,12 +78,17 @@ public final class LocalRepository {
    * @throws IOException on filesystem errors
    */
   public void ensureInitialized(Instant now) throws IOException {
-    Files.createDirectories(dataDir);
-    if (!Files.exists(resolve(ChecklistConstants.PROJECTS_FILE))) {
-      saveProjects(SeedData.defaultProjects(now), now);
-    }
-    if (!Files.exists(resolve(ChecklistConstants.CATEGORIES_FILE))) {
-      saveCategories(SeedData.defaultCategories(now), now);
+    ioLock.lock();
+    try {
+      Files.createDirectories(dataDir);
+      if (!Files.exists(resolve(ChecklistConstants.PROJECTS_FILE))) {
+        saveProjects(SeedData.defaultProjects(now), now);
+      }
+      if (!Files.exists(resolve(ChecklistConstants.CATEGORIES_FILE))) {
+        saveCategories(SeedData.defaultCategories(now), now);
+      }
+    } finally {
+      ioLock.unlock();
     }
   }
 
@@ -71,115 +103,200 @@ public final class LocalRepository {
 
   /** Loads all projects (including tombstones). */
   public List<Project> loadProjects() throws IOException {
-    return jsonStore.readList(resolve(ChecklistConstants.PROJECTS_FILE), Project.class);
+    return runLocked(
+        () -> jsonStore.readList(resolve(ChecklistConstants.PROJECTS_FILE), Project.class));
   }
 
   /** Prunes old tombstones and persists projects atomically. */
   public void saveProjects(List<Project> projects, Instant now) throws IOException {
-    List<Project> pruned = prune(projects, Project::deleted, Project::updatedAt, now);
-    jsonStore.writeList(resolve(ChecklistConstants.PROJECTS_FILE), pruned, Project.class);
+    runLocked(
+        () -> {
+          List<Project> pruned = prune(projects, Project::deleted, Project::updatedAt, now);
+          jsonStore.writeList(resolve(ChecklistConstants.PROJECTS_FILE), pruned, Project.class);
+          return null;
+        });
   }
 
   /** Loads all categories (including tombstones). */
   public List<Category> loadCategories() throws IOException {
-    return jsonStore.readList(resolve(ChecklistConstants.CATEGORIES_FILE), Category.class);
+    return runLocked(
+        () -> jsonStore.readList(resolve(ChecklistConstants.CATEGORIES_FILE), Category.class));
   }
 
   /** Prunes old tombstones and persists categories atomically. */
   public void saveCategories(List<Category> categories, Instant now) throws IOException {
-    List<Category> pruned = prune(categories, Category::deleted, Category::updatedAt, now);
-    jsonStore.writeList(resolve(ChecklistConstants.CATEGORIES_FILE), pruned, Category.class);
+    runLocked(
+        () -> {
+          List<Category> pruned = prune(categories, Category::deleted, Category::updatedAt, now);
+          jsonStore.writeList(resolve(ChecklistConstants.CATEGORIES_FILE), pruned, Category.class);
+          return null;
+        });
   }
 
   /** Loads all tasks (including tombstones). */
   public List<Task> loadTasks() throws IOException {
-    return jsonStore.readList(resolve(ChecklistConstants.TASKS_FILE), Task.class);
+    return runLocked(() -> jsonStore.readList(resolve(ChecklistConstants.TASKS_FILE), Task.class));
   }
 
   /** Prunes old tombstones and persists tasks atomically. */
   public void saveTasks(List<Task> tasks, Instant now) throws IOException {
-    List<Task> pruned = prune(tasks, Task::deleted, Task::updatedAt, now);
-    jsonStore.writeList(resolve(ChecklistConstants.TASKS_FILE), pruned, Task.class);
+    runLocked(
+        () -> {
+          List<Task> pruned = prune(tasks, Task::deleted, Task::updatedAt, now);
+          jsonStore.writeList(resolve(ChecklistConstants.TASKS_FILE), pruned, Task.class);
+          return null;
+        });
   }
 
   /** Loads all recurring tasks (including tombstones). */
   public List<RecurringTask> loadRecurringTasks() throws IOException {
-    return jsonStore.readList(
-        resolve(ChecklistConstants.RECURRING_TASKS_FILE), RecurringTask.class);
+    return runLocked(
+        () ->
+            jsonStore.readList(
+                resolve(ChecklistConstants.RECURRING_TASKS_FILE), RecurringTask.class));
   }
 
   /** Prunes old tombstones and persists recurring tasks atomically. */
   public void saveRecurringTasks(List<RecurringTask> items, Instant now) throws IOException {
-    List<RecurringTask> pruned =
-        prune(items, RecurringTask::deleted, RecurringTask::updatedAt, now);
-    jsonStore.writeList(
-        resolve(ChecklistConstants.RECURRING_TASKS_FILE), pruned, RecurringTask.class);
+    runLocked(
+        () -> {
+          List<RecurringTask> pruned =
+              prune(items, RecurringTask::deleted, RecurringTask::updatedAt, now);
+          jsonStore.writeList(
+              resolve(ChecklistConstants.RECURRING_TASKS_FILE), pruned, RecurringTask.class);
+          return null;
+        });
   }
 
   /** Loads all task templates (including tombstones). */
   public List<TaskTemplate> loadTemplates() throws IOException {
-    return jsonStore.readList(resolve(ChecklistConstants.TEMPLATES_FILE), TaskTemplate.class);
+    return runLocked(
+        () -> jsonStore.readList(resolve(ChecklistConstants.TEMPLATES_FILE), TaskTemplate.class));
   }
 
   /** Prunes old tombstones and persists task templates atomically. */
   public void saveTemplates(List<TaskTemplate> templates, Instant now) throws IOException {
-    List<TaskTemplate> pruned =
-        prune(templates, TaskTemplate::deleted, TaskTemplate::updatedAt, now);
-    jsonStore.writeList(resolve(ChecklistConstants.TEMPLATES_FILE), pruned, TaskTemplate.class);
+    runLocked(
+        () -> {
+          List<TaskTemplate> pruned =
+              prune(templates, TaskTemplate::deleted, TaskTemplate::updatedAt, now);
+          jsonStore.writeList(
+              resolve(ChecklistConstants.TEMPLATES_FILE), pruned, TaskTemplate.class);
+          return null;
+        });
   }
 
   /** Loads all notes (including tombstones). */
   public List<Note> loadNotes() throws IOException {
-    return jsonStore.readList(resolve(ChecklistConstants.NOTES_FILE), Note.class);
+    return runLocked(() -> jsonStore.readList(resolve(ChecklistConstants.NOTES_FILE), Note.class));
   }
 
   /** Prunes old tombstones and persists notes atomically. */
   public void saveNotes(List<Note> notes, Instant now) throws IOException {
-    List<Note> pruned = prune(notes, Note::deleted, Note::updatedAt, now);
-    jsonStore.writeList(resolve(ChecklistConstants.NOTES_FILE), pruned, Note.class);
+    runLocked(
+        () -> {
+          List<Note> pruned = prune(notes, Note::deleted, Note::updatedAt, now);
+          jsonStore.writeList(resolve(ChecklistConstants.NOTES_FILE), pruned, Note.class);
+          return null;
+        });
   }
 
   /** Lazily loads completed log entries for {@code year}. */
   public List<CompletedLogEntry> loadCompletedLog(int year) throws IOException {
-    return jsonStore.readList(resolve(completedLogFilename(year)), CompletedLogEntry.class);
+    return runLocked(
+        () -> jsonStore.readList(resolve(completedLogFilename(year)), CompletedLogEntry.class));
   }
 
   /** Prunes old tombstones and persists completed log entries for {@code year}. */
   public void saveCompletedLog(int year, List<CompletedLogEntry> entries, Instant now)
       throws IOException {
-    List<CompletedLogEntry> pruned =
-        prune(entries, CompletedLogEntry::deleted, CompletedLogEntry::updatedAt, now);
-    jsonStore.writeList(resolve(completedLogFilename(year)), pruned, CompletedLogEntry.class);
+    runLocked(
+        () -> {
+          List<CompletedLogEntry> pruned =
+              prune(entries, CompletedLogEntry::deleted, CompletedLogEntry::updatedAt, now);
+          jsonStore.writeList(resolve(completedLogFilename(year)), pruned, CompletedLogEntry.class);
+          return null;
+        });
   }
 
   /** Lists available completed log years on disk, sorted newest first. */
   public List<Integer> listCompletedLogYears() throws IOException {
-    if (!Files.exists(dataDir)) {
-      return List.of();
-    }
-    try (Stream<Path> files = Files.list(dataDir)) {
-      return files
-          .map(Path::getFileName)
-          .filter(Objects::nonNull)
-          .map(Path::toString)
-          .map(LocalRepository::parseCompletedLogYear)
-          .filter(Objects::nonNull)
-          .sorted(Comparator.reverseOrder())
-          .toList();
-    }
+    return runLocked(
+        () -> {
+          if (!Files.exists(dataDir)) {
+            return List.of();
+          }
+          try (Stream<Path> files = Files.list(dataDir)) {
+            return files
+                .map(Path::getFileName)
+                .filter(Objects::nonNull)
+                .map(Path::toString)
+                .map(LocalRepository::parseCompletedLogYear)
+                .filter(Objects::nonNull)
+                .sorted(Comparator.reverseOrder())
+                .toList();
+          }
+        });
   }
 
   /** Loads local sync configuration, returning disabled defaults when absent. */
   public SyncState loadSyncState() throws IOException {
-    return jsonStore.readObject(
-        resolve(ChecklistConstants.SYNC_STATE_FILE),
-        SyncState.class,
-        new SyncState(false, null, null));
+    return runLocked(
+        () ->
+            jsonStore.readObject(
+                resolve(ChecklistConstants.SYNC_STATE_FILE),
+                SyncState.class,
+                new SyncState(false, null, null)));
   }
 
   /** Persists local sync configuration atomically. */
   public void saveSyncState(SyncState syncState) throws IOException {
-    jsonStore.writeObject(resolve(ChecklistConstants.SYNC_STATE_FILE), syncState);
+    runLocked(
+        () -> {
+          jsonStore.writeObject(resolve(ChecklistConstants.SYNC_STATE_FILE), syncState);
+          return null;
+        });
+  }
+
+  /** Removes all local tasks, recurring tasks, notes, templates, and logs for {@code projectId}. */
+  public void removeProjectEntities(String projectId, Instant now) throws IOException {
+    runLocked(
+        () -> {
+          saveTasks(
+              loadTasks().stream().filter(t -> !projectId.equals(t.projectId())).toList(), now);
+          saveRecurringTasks(
+              loadRecurringTasks().stream()
+                  .filter(rt -> !projectId.equals(rt.projectId()))
+                  .toList(),
+              now);
+          saveNotes(
+              loadNotes().stream().filter(n -> !projectId.equals(n.projectId())).toList(), now);
+          pruneTemplatesForProject(projectId, now);
+          for (int year : listCompletedLogYears()) {
+            saveCompletedLog(
+                year,
+                loadCompletedLog(year).stream()
+                    .filter(e -> !projectId.equals(e.projectId()))
+                    .toList(),
+                now);
+          }
+          return null;
+        });
+  }
+
+  private void pruneTemplatesForProject(String projectId, Instant now) throws IOException {
+    List<TaskTemplate> remaining = new java.util.ArrayList<>();
+    for (TaskTemplate tpl : loadTemplates()) {
+      var keptItems =
+          tpl.items().stream().filter(item -> !projectId.equals(item.projectId())).toList();
+      if (!keptItems.isEmpty()) {
+        remaining.add(
+            keptItems.size() == tpl.items().size()
+                ? tpl
+                : new TaskTemplate(tpl.id(), tpl.name(), keptItems, now, tpl.deleted()));
+      }
+    }
+    saveTemplates(remaining, now);
   }
 
   /** Returns the filename for the given calendar year's completion log. */

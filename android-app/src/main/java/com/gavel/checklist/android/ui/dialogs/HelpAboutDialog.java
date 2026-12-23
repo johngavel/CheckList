@@ -5,6 +5,7 @@
 
 package com.gavel.checklist.android.ui.dialogs;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import com.gavel.checklist.android.app.DiagnosticLogManager;
@@ -41,22 +42,25 @@ public final class HelpAboutDialog {
       "Diagnostic Log"
     };
 
-    new MaterialAlertDialogBuilder(context)
-        .setTitle("About " + BuildInfo.APP_NAME)
-        .setMessage(summary)
-        .setItems(
-            options,
-            (ignored, which) -> {
-              switch (which) {
-                case 0 -> showQuickHelp(context, dataDir);
-                case 1 -> DialogUiSupport.openUrl(context, RELEASES_URL);
-                case 2 -> DialogUiSupport.openUrl(context, GITHUB_URL);
-                case 3 -> showLicenses(context, dataDir);
-                default -> showDiagnosticLog(context, dataDir);
-              }
-            })
-        .setPositiveButton("Close", null)
-        .show();
+    DialogUiSupport.showManaged(
+        context,
+        new MaterialAlertDialogBuilder(context)
+            .setTitle("About " + BuildInfo.APP_NAME)
+            .setMessage(summary)
+            .setItems(
+                options,
+                (ignored, which) -> {
+                  switch (which) {
+                    case 0 -> showQuickHelp(context, dataDir);
+                    case 1 -> DialogUiSupport.openUrl(context, RELEASES_URL);
+                    case 2 -> DialogUiSupport.openUrl(context, GITHUB_URL);
+                    case 3 -> showLicenses(context, dataDir);
+                    default -> showDiagnosticLog(context, dataDir);
+                  }
+                })
+            .setPositiveButton("Close", null),
+        null,
+        () -> DialogUiSupport.kindBundle("help_about"));
   }
 
   private static void showQuickHelp(Context context, Path dataDir) {
@@ -66,17 +70,21 @@ public final class HelpAboutDialog {
             + "• Long-press a task row (or tap Delete inside Edit) to delete without logging.\n"
             + "• Tap Undo in the toolbar to revert your most recent completion.\n"
             + "• Red due badge = due today or overdue; Amber badge = due within 7 days.\n"
+            + "• Upcoming (7d) filter shows tasks due within 7 days and keeps undated tasks visible.\n"
             + "• Connect Google Drive in Settings for optional multi-device sync.\n\n"
             + "How to Share a Project (2-User Sync):\n"
             + "1. Both users connect Google Drive in Settings (personal data stays private).\n"
             + "2. Owner opens Projects -> Share Project and shares the link/ID.\n"
             + "3. Collaborator opens Projects -> Join Shared and pastes the link/ID.\n"
             + "4. Edits sync automatically; Leave Shared Project removes the local copy safely.";
-    new MaterialAlertDialogBuilder(context)
-        .setTitle("Quick Help")
-        .setMessage(guide)
-        .setPositiveButton("Back", (ignored, w) -> show(context, dataDir))
-        .show();
+    DialogUiSupport.showManaged(
+        context,
+        new MaterialAlertDialogBuilder(context)
+            .setTitle("Quick Help")
+            .setMessage(guide)
+            .setPositiveButton("Back", (ignored, w) -> show(context, dataDir)),
+        () -> show(context, dataDir),
+        () -> DialogUiSupport.kindBundle("help_about"));
   }
 
   private static void showLicenses(Context context, Path dataDir) {
@@ -87,12 +95,16 @@ public final class HelpAboutDialog {
             + "• OkHttp (Apache 2.0)\n"
             + "• AndroidX AppCompat & WorkManager (Apache 2.0)\n"
             + "• Material Components for Android (Apache 2.0)\n"
-            + "• Google Play Services Auth (Android SDK Terms)";
-    new MaterialAlertDialogBuilder(context)
-        .setTitle("Open Source Licenses")
-        .setMessage(text)
-        .setPositiveButton("Back", (ignored, w) -> show(context, dataDir))
-        .show();
+            + "• Google Play Services Auth (Android SDK Terms)\n"
+            + "• JUnit 4, Robolectric & ArchUnit (EPL / MIT / Apache 2.0, test only)";
+    DialogUiSupport.showManaged(
+        context,
+        new MaterialAlertDialogBuilder(context)
+            .setTitle("Open Source Licenses")
+            .setMessage(text)
+            .setPositiveButton("Back", (ignored, w) -> show(context, dataDir)),
+        () -> show(context, dataDir),
+        () -> DialogUiSupport.kindBundle("help_about"));
   }
 
   private static void showDiagnosticLog(Context context, Path dataDir) {
@@ -103,20 +115,30 @@ public final class HelpAboutDialog {
       tail = "Failed to read log: " + ex.getMessage();
     }
     String logText = tail;
-    new MaterialAlertDialogBuilder(context)
-        .setTitle("Diagnostic Log")
-        .setMessage(logText)
-        .setPositiveButton("Back", (ignored, w) -> show(context, dataDir))
-        .setNeutralButton("Copy", (ignored, w) -> DialogUiSupport.copyText(context, "Log", logText))
-        .setNegativeButton(
-            "Share",
-            (ignored, w) -> {
-              Intent share = new Intent(Intent.ACTION_SEND);
-              share.setType("text/plain");
-              share.putExtra(Intent.EXTRA_SUBJECT, "Cascade Checklist Diagnostic Log");
-              share.putExtra(Intent.EXTRA_TEXT, logText);
-              context.startActivity(Intent.createChooser(share, "Share Diagnostic Log"));
-            })
-        .show();
+    DialogUiSupport.showManaged(
+        context,
+        new MaterialAlertDialogBuilder(context)
+            .setTitle("Diagnostic Log")
+            .setMessage(logText)
+            .setPositiveButton("Back", (ignored, w) -> show(context, dataDir))
+            .setNeutralButton(
+                "Copy", (ignored, w) -> DialogUiSupport.copyText(context, "Log", logText))
+            .setNegativeButton(
+                "Share",
+                (ignored, w) -> {
+                  Intent share = new Intent(Intent.ACTION_SEND);
+                  share.setType("text/plain");
+                  share.putExtra(Intent.EXTRA_SUBJECT, "Cascade Checklist Diagnostic Log");
+                  share.putExtra(Intent.EXTRA_TEXT, logText);
+                  try {
+                    context.startActivity(Intent.createChooser(share, "Share Diagnostic Log"));
+                  } catch (ActivityNotFoundException ex) {
+                    DialogUiSupport.copyText(context, "Log", logText);
+                    DialogUiSupport.showError(
+                        context, "No sharing app available; diagnostic log copied.", null);
+                  }
+                }),
+        () -> show(context, dataDir),
+        () -> DialogUiSupport.kindBundle("help_about"));
   }
 }

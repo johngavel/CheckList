@@ -32,8 +32,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -42,12 +41,12 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 
 /** Primary Swing window displaying responsive category cards and management controls. */
 public final class MainFrame extends JFrame implements SyncStatusListener {
 
-  private static final Logger LOGGER = Logger.getLogger(MainFrame.class.getName());
   private static final int CANVAS_PAD = 12;
 
   private final Path dataDir;
@@ -72,10 +71,14 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
   private final List<CategorySectionPanel> sectionPanels = new ArrayList<>();
 
   private MainFrameChrome.ResponsiveHeader header;
+  private JPanel topHeader;
   private JPanel statusBar;
+  private JScrollPane canvasScrollPane;
+  private SyncBannerState currentSyncState = SyncBannerState.LOCAL_ONLY;
   private Map<String, Task> visibleTasksById = Map.of();
   private String selectedTaskId;
   private boolean updatingFilters;
+  private boolean exiting;
 
   /** Creates and wires the main window and starts background sync/midnight timers. */
   public MainFrame(
@@ -103,6 +106,7 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
 
   @Override
   public void onSyncStatusChanged(SyncBannerState state, String message) {
+    currentSyncState = state;
     syncStatusLabel.setText(message);
     syncStatusLabel.setIcon(VectorIcons.statusDot(MainFrameChrome.statusColor(state)));
     syncButton.setEnabled(state != SyncBannerState.SYNCING && syncController.isSyncEnabled());
@@ -120,24 +124,24 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
         this,
         this::shutdownAndExit,
         () -> {
-          if (header != null) {
-            header.updateWidth(getWidth());
-          }
+          header.updateWidth(getWidth());
+          topHeader.revalidate();
         });
   }
 
   private void buildLayout() {
     JPanel root = new JPanel(new BorderLayout());
     root.setBackground(ThemeManager.canvasBackground());
-    root.add(buildTopHeader(), BorderLayout.NORTH);
+    topHeader = buildTopHeader();
+    root.add(topHeader, BorderLayout.NORTH);
 
-    JScrollPane scrollPane = WrapLayout.createCanvasScrollPane(sectionsContainer, CANVAS_PAD);
+    canvasScrollPane = WrapLayout.createCanvasScrollPane(sectionsContainer, CANVAS_PAD);
     sectionsContainer.setBackground(ThemeManager.canvasBackground());
-    scrollPane.getViewport().setBackground(ThemeManager.canvasBackground());
+    canvasScrollPane.getViewport().setBackground(ThemeManager.canvasBackground());
     Runnable clearSelection = () -> setSelectedTaskId(null);
     TaskRowSupport.installBackgroundClearListener(sectionsContainer, clearSelection);
-    TaskRowSupport.installBackgroundClearListener(scrollPane.getViewport(), clearSelection);
-    root.add(scrollPane, BorderLayout.CENTER);
+    TaskRowSupport.installBackgroundClearListener(canvasScrollPane.getViewport(), clearSelection);
+    root.add(canvasScrollPane, BorderLayout.CENTER);
     statusBar = MainFrameChrome.buildStatusBar(summaryLabel, syncButton, syncStatusLabel);
     root.add(statusBar, BorderLayout.SOUTH);
     setContentPane(root);
@@ -173,8 +177,8 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
                 deleteButton),
             new TaskFilterHelper.FilterCallbacks(
                 this::onFilterChanged,
-                this::completeSelectedTask,
-                this::editSelectedTask,
+                () -> withSelectedTask(this::completeTaskDirect),
+                () -> withSelectedTask(this::openEditTaskDialog),
                 this::deleteSelectedTask)),
         BorderLayout.SOUTH);
     return top;
@@ -187,31 +191,38 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
             this::openNewTaskDialog,
             this::performUndo,
             syncController::triggerSyncNow,
-            this::editSelectedTask,
+            () -> withSelectedTask(this::openEditTaskDialog),
             this::deleteSelectedTask,
             () -> setSelectedTaskId(null)));
   }
 
   private void refreshAll() {
+    refreshBoard(true, -1);
+  }
+
+  private void refreshBoard(boolean rebuildFilters, int restoreScrollY) {
     try {
       List<Project> projects = service.listProjects();
       List<Category> categories = service.listCategories();
-      populateFilterDropdowns(projects, categories);
+      if (rebuildFilters) {
+        updatingFilters = true;
+        try {
+          TaskFilterHelper.populateFilterDropdowns(
+              projectFilter, categoryFilter, projects, categories);
+        } finally {
+          updatingFilters = false;
+        }
+      }
       List<Task> tasks = service.listTasksFiltered(currentFilter());
       rebuildSections(tasks, projects, categories);
       summaryLabel.setText(tasks.size() + (tasks.size() == 1 ? " task" : " tasks"));
       updateActionButtons();
+      if (restoreScrollY >= 0) {
+        SwingUtilities.invokeLater(
+            () -> canvasScrollPane.getVerticalScrollBar().setValue(restoreScrollY));
+      }
     } catch (IOException ex) {
       DialogSupport.showError(this, "Failed to load checklist data", ex);
-    }
-  }
-
-  private void populateFilterDropdowns(List<Project> projects, List<Category> categories) {
-    updatingFilters = true;
-    try {
-      TaskFilterHelper.populateFilterDropdowns(projectFilter, categoryFilter, projects, categories);
-    } finally {
-      updatingFilters = false;
     }
   }
 
@@ -224,22 +235,18 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
       selectedTaskId = null;
     }
     Map<String, Project> projectsById = TaskFilterHelper.mapProjectsById(projects);
-    Map<String, List<Task>> grouped = TaskFilterHelper.groupTasksByCategory(tasks, categories);
     CategorySectionPanel.SectionCallbacks callbacks =
         new CategorySectionPanel.SectionCallbacks(
             this::toggleCategoryCollapse,
             this::selectTask,
             this::openEditTaskDialog,
             this::completeTaskDirect);
-    for (Category category : categories) {
-      List<Task> catTasks = grouped.getOrDefault(category.id(), List.of());
-      if (catTasks.isEmpty()) {
-        continue;
-      }
-      boolean collapsed = settings.collapsedCategoryIds().contains(category.id());
+    for (TaskFilterHelper.CategoryGroup group :
+        TaskFilterHelper.buildCategoryGroups(tasks, categories)) {
+      boolean collapsed = settings.collapsedCategoryIds().contains(group.category().id());
       CategorySectionPanel panel =
           new CategorySectionPanel(
-              category, catTasks, projectsById, collapsed, selectedTaskId, callbacks);
+              group.category(), group.tasks(), projectsById, collapsed, selectedTaskId, callbacks);
       sectionPanels.add(panel);
       sectionsContainer.add(panel);
     }
@@ -256,7 +263,7 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
       next.add(category.id());
     }
     persistSettings(settings.darkMode(), next);
-    refreshAll();
+    refreshBoard(false, canvasScrollPane.getVerticalScrollBar().getValue());
   }
 
   private void selectTask(Task task) {
@@ -271,6 +278,13 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
     updateActionButtons();
   }
 
+  private void withSelectedTask(Consumer<Task> action) {
+    Task selected = selectedTask();
+    if (selected != null) {
+      action.accept(selected);
+    }
+  }
+
   private void openNewTaskDialog() {
     new TaskDialog(this, service, null, this::onLocalEdit).setVisible(true);
   }
@@ -282,20 +296,6 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
 
   private Task selectedTask() {
     return selectedTaskId == null ? null : visibleTasksById.get(selectedTaskId);
-  }
-
-  private void editSelectedTask() {
-    Task selected = selectedTask();
-    if (selected != null) {
-      openEditTaskDialog(selected);
-    }
-  }
-
-  private void completeSelectedTask() {
-    Task selected = selectedTask();
-    if (selected != null) {
-      completeTaskDirect(selected);
-    }
   }
 
   private void completeTaskDirect(Task task) {
@@ -318,14 +318,13 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
             "Delete task '" + selected.title() + "' without logging completion?",
             "Confirm Delete",
             JOptionPane.YES_NO_OPTION);
-    if (confirm != JOptionPane.YES_OPTION) {
-      return;
-    }
-    try {
-      service.deleteTask(selected.id());
-      onLocalEdit();
-    } catch (IOException ex) {
-      DialogSupport.showError(this, "Failed to delete task", ex);
+    if (confirm == JOptionPane.YES_OPTION) {
+      try {
+        service.deleteTask(selected.id());
+        onLocalEdit();
+      } catch (IOException ex) {
+        DialogSupport.showError(this, "Failed to delete task", ex);
+      }
     }
   }
 
@@ -355,10 +354,9 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
   private void applyNewSettings(boolean darkMode) {
     persistSettings(darkMode, settings.collapsedCategoryIds());
     ThemeManager.applyTheme(darkMode);
-    TaskRowSupport.applyContainerTheme(getContentPane(), sectionsContainer, statusBar);
-    if (header != null) {
-      header.applyThemeBackground();
-    }
+    TaskRowSupport.applyContainerTheme(
+        getContentPane(), sectionsContainer, statusBar, summaryLabel);
+    header.applyThemeBackground();
     refreshAll();
   }
 
@@ -368,7 +366,8 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
     editButton.setEnabled(hasSelection);
     deleteButton.setEnabled(hasSelection);
     undoButton.setEnabled(service.canUndo());
-    syncButton.setEnabled(syncController.isSyncEnabled());
+    syncButton.setEnabled(
+        currentSyncState != SyncBannerState.SYNCING && syncController.isSyncEnabled());
   }
 
   private TaskFilter currentFilter() {
@@ -380,17 +379,15 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
 
   private void persistSettings(boolean darkMode, Set<String> collapsedIds) {
     settings = new DesktopSettings(darkMode, getWidth(), getHeight(), getX(), getY(), collapsedIds);
-    try {
-      settingsStore.save(settings);
-    } catch (IOException ex) {
-      LOGGER.log(Level.WARNING, "Failed to save desktop settings", ex);
-    }
+    TaskRowSupport.saveSettingsQuietly(settingsStore, settings);
   }
 
   private void shutdownAndExit() {
+    if (exiting) {
+      return;
+    }
+    exiting = true;
     persistSettings(settings.darkMode(), settings.collapsedCategoryIds());
-    syncController.shutdown();
-    instanceLock.close();
-    dispose();
+    TaskRowSupport.shutdownWindowAsync(this, syncController, instanceLock);
   }
 }

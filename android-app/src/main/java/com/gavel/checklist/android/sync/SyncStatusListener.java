@@ -21,4 +21,9 @@ public interface SyncStatusListener {
   void onSyncStatusChanged(SyncBannerState state, String message);
 
   void onDataUpdated();
+
+  /**
+   * Invoked on the main thread when a share/join action completes without an active dialog host.
+   */
+  default void onShareJoinOutcomeReady() {}
 }

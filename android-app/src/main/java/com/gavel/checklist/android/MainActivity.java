@@ -18,6 +18,7 @@ import android.widget.CheckBox;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -50,7 +51,9 @@ import com.gavel.checklist.core.service.ChecklistService;
 import com.gavel.checklist.core.service.TaskFilter;
 import com.google.android.gms.auth.api.signin.GoogleSignIn;
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes;
 import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.CommonStatusCodes;
 import com.google.android.material.appbar.MaterialToolbar;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -58,10 +61,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Primary Android screen mirroring Desktop filters, Category cards, pills, and sync controls. */
 @SuppressWarnings("deprecation")
 public final class MainActivity extends AppCompatActivity implements SyncStatusListener {
+
+  private static final String STATE_EXPORT_PAYLOAD = "pending_export_payload";
+  private static final String STATE_DIALOG_DRAFT = "active_dialog_draft";
 
   private ChecklistService service;
   private AndroidPreferences preferences;
@@ -77,22 +84,32 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   private TextView syncStatusView;
   private View syncDotView;
   private boolean updatingFilters;
+  private boolean suppressStartSyncOnce;
+  private String lastSelectedProjectFilter = "";
+  private String lastSelectedCategoryFilter = "";
   private String pendingExportPayload;
   private Menu toolbarMenu;
 
   private final ActivityResultLauncher<Intent> signInLauncher =
       registerForActivityResult(
-          new ActivityResultContracts.StartActivityForResult(),
-          result -> handleGoogleSignInResult(result.getData()));
+          new ActivityResultContracts.StartActivityForResult(), this::handleGoogleSignInResult);
 
-  private final ActivityResultLauncher<String> exportLauncher =
+  private final ActivityResultLauncher<String> exportCsvLauncher =
       registerForActivityResult(
-          new ActivityResultContracts.CreateDocument("*/*"), this::writeExportUri);
+          new ActivityResultContracts.CreateDocument("text/csv"), this::writeExportUri);
+
+  private final ActivityResultLauncher<String> exportJsonLauncher =
+      registerForActivityResult(
+          new ActivityResultContracts.CreateDocument("application/json"), this::writeExportUri);
 
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     setContentView(R.layout.activity_main);
+    if (savedInstanceState != null) {
+      this.pendingExportPayload = savedInstanceState.getString(STATE_EXPORT_PAYLOAD);
+      this.suppressStartSyncOnce = true;
+    }
     ChecklistApp app = ChecklistApp.from(this);
     this.service = app.service();
     this.preferences = app.preferences();
@@ -102,14 +119,20 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     setupRecycler();
     setupListeners();
     refreshAll();
-    syncController.setListener(this);
+    if (savedInstanceState != null) {
+      restoreDialogDraft(savedInstanceState.getBundle(STATE_DIALOG_DRAFT));
+    }
   }
 
   @Override
   protected void onStart() {
     super.onStart();
     if (syncController != null) {
-      syncController.onForegroundStart();
+      syncController.setListener(this);
+      boolean syncIfEnabled = !suppressStartSyncOnce;
+      suppressStartSyncOnce = false;
+      syncController.onForegroundStart(syncIfEnabled);
+      deliverPendingShareJoinOutcome();
     }
   }
 
@@ -117,8 +140,30 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   protected void onStop() {
     if (syncController != null) {
       syncController.onForegroundStop();
+      syncController.setListener(null);
     }
     super.onStop();
+  }
+
+  @Override
+  protected void onSaveInstanceState(@NonNull Bundle outState) {
+    super.onSaveInstanceState(outState);
+    if (pendingExportPayload != null) {
+      outState.putString(STATE_EXPORT_PAYLOAD, pendingExportPayload);
+    }
+    Bundle dialogDraft = DialogUiSupport.captureTopDraft(this);
+    if (dialogDraft != null) {
+      outState.putBundle(STATE_DIALOG_DRAFT, dialogDraft);
+    }
+  }
+
+  @Override
+  protected void onDestroy() {
+    DialogUiSupport.dismissAll(this);
+    if (syncController != null) {
+      syncController.setListener(null);
+    }
+    super.onDestroy();
   }
 
   @Override
@@ -192,6 +237,13 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     refreshAll();
   }
 
+  @Override
+  public void onShareJoinOutcomeReady() {
+    if (DialogUiSupport.isContextAlive(this)) {
+      deliverPendingShareJoinOutcome();
+    }
+  }
+
   private void bindViews() {
     MaterialToolbar toolbar = findViewById(R.id.toolbar_main);
     setSupportActionBar(toolbar);
@@ -225,7 +277,13 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
         new AdapterView.OnItemSelectedListener() {
           @Override
           public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-            if (!updatingFilters) {
+            if (updatingFilters) {
+              return;
+            }
+            String nextProj = nonNullFilter(DialogUiSupport.selectedChoiceId(projectSpinner));
+            String nextCat = nonNullFilter(DialogUiSupport.selectedChoiceId(categorySpinner));
+            if (!Objects.equals(nextProj, lastSelectedProjectFilter)
+                || !Objects.equals(nextCat, lastSelectedCategoryFilter)) {
               refreshTasksOnly();
             }
           }
@@ -270,10 +328,12 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
 
   private void refreshWithMetadata(List<Project> projects, List<Category> categories)
       throws IOException {
+    lastSelectedProjectFilter = nonNullFilter(DialogUiSupport.selectedChoiceId(projectSpinner));
+    lastSelectedCategoryFilter = nonNullFilter(DialogUiSupport.selectedChoiceId(categorySpinner));
     TaskFilter filter =
         new TaskFilter(
-            emptyToNull(DialogUiSupport.selectedChoiceId(projectSpinner)),
-            emptyToNull(DialogUiSupport.selectedChoiceId(categorySpinner)),
+            emptyToNull(lastSelectedProjectFilter),
+            emptyToNull(lastSelectedCategoryFilter),
             upcomingCheck.isChecked());
     List<Task> tasks = service.listTasksFiltered(filter);
     Map<String, Project> projectMap = UiFormatters.mapProjectsById(projects);
@@ -382,38 +442,59 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     }
     MenuItem sync = toolbarMenu.findItem(R.id.menu_sync);
     if (sync != null && syncController != null) {
-      sync.setEnabled(syncController.isSyncEnabled());
+      sync.setEnabled(syncController.isSyncEnabled() && !syncController.isSyncInFlight());
     }
   }
 
-  private void requestSafExport(String fileName, String mimeType, String payload) {
+  void requestSafExport(String fileName, String mimeType, String payload) {
     this.pendingExportPayload = payload;
-    exportLauncher.launch(fileName);
+    this.suppressStartSyncOnce = true;
+    if ("application/json".equals(mimeType)) {
+      exportJsonLauncher.launch(fileName);
+    } else {
+      exportCsvLauncher.launch(fileName);
+    }
   }
 
-  private void writeExportUri(Uri uri) {
-    if (uri == null || pendingExportPayload == null) {
+  void writeExportUri(Uri uri) {
+    String payload = pendingExportPayload;
+    pendingExportPayload = null;
+    if (uri == null || payload == null) {
       return;
     }
     try (OutputStream out = getContentResolver().openOutputStream(uri)) {
       if (out != null) {
-        out.write(pendingExportPayload.getBytes(StandardCharsets.UTF_8));
+        out.write(payload.getBytes(StandardCharsets.UTF_8));
         Toast.makeText(this, "Export saved", Toast.LENGTH_SHORT).show();
       }
     } catch (IOException ex) {
       DialogUiSupport.showError(this, "Failed to export log", ex);
-    } finally {
-      pendingExportPayload = null;
     }
   }
 
   private void launchGoogleSignIn() {
-    Intent intent = AndroidOAuthTokenProvider.buildSignInClient(this).getSignInIntent();
-    signInLauncher.launch(intent);
+    this.suppressStartSyncOnce = true;
+    var signInClient = AndroidOAuthTokenProvider.buildSignInClient(this);
+    if (syncController != null && syncController.isSyncEnabled()) {
+      signInClient
+          .signOut()
+          .addOnCompleteListener(
+              ignored -> {
+                if (DialogUiSupport.isContextAlive(this)) {
+                  signInLauncher.launch(signInClient.getSignInIntent());
+                } else {
+                  this.suppressStartSyncOnce = false;
+                }
+              });
+      return;
+    }
+    signInLauncher.launch(signInClient.getSignInIntent());
   }
 
-  private void handleGoogleSignInResult(Intent data) {
-    if (data == null) {
+  private void handleGoogleSignInResult(ActivityResult result) {
+    this.suppressStartSyncOnce = false;
+    Intent data = result.getData();
+    if (result.getResultCode() == RESULT_CANCELED || data == null) {
       return;
     }
     try {
@@ -422,8 +503,69 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
       ChecklistApp.from(this).tokenProvider().recordConnectedAccount(account);
       syncController.enableDriveSync();
     } catch (ApiException ex) {
-      DialogUiSupport.showError(this, "Google Sign-In failed (" + ex.getStatusCode() + ")", ex);
+      int code = ex.getStatusCode();
+      if (code == GoogleSignInStatusCodes.SIGN_IN_CANCELLED || code == CommonStatusCodes.CANCELED) {
+        return;
+      }
+      DialogUiSupport.showError(this, "Google Sign-In failed (" + code + ")", ex);
     }
+  }
+
+  private void deliverPendingShareJoinOutcome() {
+    var outcome = syncController.consumePendingShareJoinOutcome();
+    if (outcome == null) {
+      return;
+    }
+    if (outcome.errorMessage() != null) {
+      DialogUiSupport.showError(
+          this,
+          (outcome.isShare() ? "Could not share project: " : "Could not join shared project: ")
+              + outcome.errorMessage(),
+          null);
+      return;
+    }
+    if (outcome.isShare() && outcome.shareResult() != null) {
+      ProjectsDialog.showShareResult(
+          this, service, syncController, outcome.shareResult(), this::onLocalEdit);
+    } else if (!outcome.isShare() && outcome.joinedProject() != null) {
+      refreshAll();
+      Toast.makeText(this, "Joined '" + outcome.joinedProject().name() + "'", Toast.LENGTH_SHORT)
+          .show();
+      ProjectsDialog.show(this, service, syncController, this::onLocalEdit);
+    }
+  }
+
+  private void restoreDialogDraft(Bundle draft) {
+    if (draft == null) {
+      return;
+    }
+    String kind = draft.getString("kind", "");
+    switch (kind) {
+      case "task_editor" -> TaskEditorDialog.showFromDraft(this, service, draft, this::onLocalEdit);
+      case "projects" ->
+          ProjectsDialog.showFromDraft(this, service, syncController, draft, this::onLocalEdit);
+      case "notes" -> NotesDialog.showFromDraft(this, service, draft, this::onLocalEdit);
+      case "categories" -> CategoriesDialog.showFromDraft(this, service, draft, this::onLocalEdit);
+      case "recurring" ->
+          RecurringTasksDialog.showFromDraft(this, service, draft, this::onLocalEdit);
+      case "templates" -> TemplatesDialog.showFromDraft(this, service, draft, this::onLocalEdit);
+      case "settings" ->
+          SettingsDialog.show(
+              this,
+              preferences,
+              ChecklistApp.from(this).tokenProvider(),
+              syncController,
+              this::launchGoogleSignIn);
+      case "completed_log" -> CompletedLogDialog.show(this, service, this::requestSafExport);
+      case "help_about" -> HelpAboutDialog.show(this, ChecklistApp.from(this).dataDir());
+      default -> {
+        // Ignore unknown draft keys.
+      }
+    }
+  }
+
+  private static String nonNullFilter(String value) {
+    return value == null ? "" : value;
   }
 
   private static String emptyToNull(String value) {

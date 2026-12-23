@@ -6,6 +6,10 @@
 package com.gavel.checklist.desktop.ui;
 
 import com.gavel.checklist.core.model.Task;
+import com.gavel.checklist.desktop.app.DesktopSettings;
+import com.gavel.checklist.desktop.app.DesktopSettingsStore;
+import com.gavel.checklist.desktop.app.SingleInstanceLock;
+import com.gavel.checklist.desktop.sync.DesktopSyncController;
 import com.gavel.checklist.desktop.theme.ThemeManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -16,19 +20,30 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsConfiguration;
+import java.awt.GraphicsDevice;
+import java.awt.GraphicsEnvironment;
+import java.awt.KeyboardFocusManager;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.RoundRectangle2D;
+import java.io.IOException;
 import java.time.LocalDate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JComboBox;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.text.JTextComponent;
 
 /** Card container, column header, badge pills, and selection styling helpers for task sections. */
 final class TaskRowSupport {
@@ -211,7 +226,8 @@ final class TaskRowSupport {
         });
   }
 
-  static void applyContainerTheme(Container contentPane, JPanel sections, JPanel statusBar) {
+  static void applyContainerTheme(
+      Container contentPane, JPanel sections, JPanel statusBar, JLabel summaryLabel) {
     contentPane.setBackground(ThemeManager.canvasBackground());
     sections.setBackground(ThemeManager.canvasBackground());
     if (sections.getParent() != null) {
@@ -219,6 +235,72 @@ final class TaskRowSupport {
     }
     if (statusBar != null) {
       statusBar.setBackground(ThemeManager.cardBackground());
+      statusBar.setBorder(MainFrameChrome.statusBarBorder());
+    }
+    if (summaryLabel != null) {
+      Color muted = UIManager.getColor("Label.disabledForeground");
+      if (muted != null) {
+        summaryLabel.setForeground(muted);
+      }
+    }
+  }
+
+  static boolean isVisibleOnAnyScreen(int x, int y, int width, int height) {
+    if (GraphicsEnvironment.isHeadless()) {
+      return true;
+    }
+    Rectangle window = new Rectangle(x, y, Math.max(width, 1), Math.max(height, 1));
+    for (GraphicsDevice device :
+        GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()) {
+      GraphicsConfiguration config = device.getDefaultConfiguration();
+      if (config != null && config.getBounds().intersects(window)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static void runIfTaskFocused(Runnable action) {
+    if (!isInteractiveControlFocused()) {
+      action.run();
+    }
+  }
+
+  static boolean isInteractiveControlFocused() {
+    return isInteractiveControl(
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner());
+  }
+
+  static boolean isInteractiveControl(Component focusOwner) {
+    if (focusOwner == null) {
+      return false;
+    }
+    return focusOwner instanceof AbstractButton
+        || focusOwner instanceof JComboBox<?>
+        || focusOwner instanceof JTextComponent;
+  }
+
+  static void shutdownWindowAsync(
+      JFrame frame, DesktopSyncController syncController, SingleInstanceLock lock) {
+    frame.setVisible(false);
+    Thread shutdownThread =
+        new Thread(
+            () -> {
+              syncController.shutdown();
+              lock.close();
+              SwingUtilities.invokeLater(frame::dispose);
+            },
+            "checklist-shutdown");
+    shutdownThread.setDaemon(false);
+    shutdownThread.start();
+  }
+
+  static void saveSettingsQuietly(DesktopSettingsStore store, DesktopSettings settings) {
+    try {
+      store.save(settings);
+    } catch (IOException ex) {
+      Logger.getLogger(TaskRowSupport.class.getName())
+          .log(Level.WARNING, "Failed to save desktop settings", ex);
     }
   }
 }

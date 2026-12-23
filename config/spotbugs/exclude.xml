@@ -4,7 +4,10 @@
   <!-- UI frames and dialogs receive shared stateful service collaborators via constructor DI. -->
   <Match>
     <Package name="~com\.gavel\.checklist\.desktop\.ui.*"/>
-    <Field name="service"/>
+    <Or>
+      <Field name="service"/>
+      <Field name="syncController"/>
+    </Or>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
 </FindBugsFilter>

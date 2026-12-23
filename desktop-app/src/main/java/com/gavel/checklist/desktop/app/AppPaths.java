@@ -24,17 +24,22 @@ public final class AppPaths {
 
   /** Returns the OS-appropriate persistent data directory for Cascade Checklist. */
   public static Path resolveDefaultDataDir() {
-    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-    String home = System.getProperty("user.home");
+    return resolveDataDir(
+        System.getProperty("os.name", ""),
+        System.getProperty("user.home"),
+        System.getenv("LOCALAPPDATA"),
+        System.getenv("XDG_DATA_HOME"));
+  }
+
+  static Path resolveDataDir(String osName, String home, String localAppData, String xdgDataHome) {
+    String os = osName == null ? "" : osName.toLowerCase(Locale.ROOT);
     if (os.contains("win")) {
-      String localAppData = System.getenv("LOCALAPPDATA");
       Path base =
           localAppData != null && !localAppData.isBlank()
               ? Path.of(localAppData)
               : Path.of(home, "AppData", "Local");
       return base.resolve(WINDOWS_APP_DIR);
     }
-    String xdgDataHome = System.getenv("XDG_DATA_HOME");
     Path base =
         xdgDataHome != null && !xdgDataHome.isBlank()
             ? Path.of(xdgDataHome)

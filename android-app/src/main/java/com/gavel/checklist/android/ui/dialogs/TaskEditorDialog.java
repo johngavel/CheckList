@@ -6,6 +6,7 @@
 package com.gavel.checklist.android.ui.dialogs;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
@@ -28,6 +29,30 @@ public final class TaskEditorDialog {
   /** Shows the Add/Edit Task dialog and invokes {@code onSaved} after persistence. */
   public static void show(
       Context context, ChecklistService service, Task existing, Runnable onSaved) {
+    showWithDraft(context, service, existing, null, onSaved);
+  }
+
+  /** Restores the Add/Edit Task dialog from a saved draft Bundle after rotation. */
+  public static void showFromDraft(
+      Context context, ChecklistService service, Bundle draft, Runnable onSaved) {
+    String taskId = draft == null ? null : draft.getString("taskId");
+    Task existing = null;
+    if (taskId != null) {
+      try {
+        existing =
+            service.listTasks().stream()
+                .filter(t -> t.id().equals(taskId))
+                .findFirst()
+                .orElse(null);
+      } catch (IOException ignored) {
+        existing = null;
+      }
+    }
+    showWithDraft(context, service, existing, draft, onSaved);
+  }
+
+  private static void showWithDraft(
+      Context context, ChecklistService service, Task existing, Bundle draft, Runnable onSaved) {
     List<Project> projects;
     List<Category> categories;
     try {
@@ -38,19 +63,32 @@ public final class TaskEditorDialog {
       return;
     }
 
+    String initTitle =
+        draft != null ? draft.getString("title", "") : (existing == null ? "" : existing.title());
+    String initProjId =
+        draft != null
+            ? draft.getString("projectId")
+            : (existing == null ? null : existing.projectId());
+    String initCatId =
+        draft != null
+            ? draft.getString("categoryId")
+            : (existing == null ? null : existing.categoryId());
+    String initDue =
+        draft != null
+            ? draft.getString("dueDate", "")
+            : (existing != null && existing.dueDate() != null
+                ? UiFormatters.formatUsDate(existing.dueDate())
+                : "");
+
     LinearLayout form = DialogUiSupport.makeFormContainer(context);
-    EditText titleField =
-        DialogUiSupport.singleLineInput(
-            context, "Task title", existing == null ? "" : existing.title());
+    EditText titleField = DialogUiSupport.singleLineInput(context, "Task title", initTitle);
     Spinner projectSpinner =
-        DialogUiSupport.buildSpinner(
-            context, projectChoices(projects), existing == null ? null : existing.projectId());
+        DialogUiSupport.buildSpinner(context, projectChoices(projects), initProjId);
     Spinner categorySpinner =
-        DialogUiSupport.buildSpinner(
-            context, categoryChoices(categories), existing == null ? null : existing.categoryId());
+        DialogUiSupport.buildSpinner(context, categoryChoices(categories), initCatId);
     EditText dueField = new EditText(context);
-    if (existing != null && existing.dueDate() != null) {
-      dueField.setText(UiFormatters.formatUsDate(existing.dueDate()));
+    if (!initDue.isEmpty()) {
+      dueField.setText(initDue);
     }
 
     DialogUiSupport.addLabeledField(context, form, "Title", titleField);
@@ -70,18 +108,45 @@ public final class TaskEditorDialog {
             .setPositiveButton("Save", null);
 
     if (existing != null) {
-      builder.setNeutralButton(
-          "Delete",
-          (ignored, w) ->
-              DialogUiSupport.confirmDelete(
-                  context,
-                  "Delete Task",
-                  "Delete task '" + existing.title() + "' without logging completion?",
-                  () -> deleteTask(context, service, existing.id(), onSaved)));
+      builder.setNeutralButton("Delete", null);
     }
 
-    var dialog = builder.create();
-    dialog.show();
+    Task capturedExisting = existing;
+    var dialog =
+        DialogUiSupport.showManaged(
+            context,
+            builder,
+            null,
+            () -> {
+              Bundle b = DialogUiSupport.kindBundle("task_editor");
+              if (capturedExisting != null) {
+                b.putString("taskId", capturedExisting.id());
+              }
+              b.putString("title", titleField.getText().toString());
+              b.putString("projectId", DialogUiSupport.selectedChoiceId(projectSpinner));
+              b.putString("categoryId", DialogUiSupport.selectedChoiceId(categorySpinner));
+              b.putString("dueDate", dueField.getText().toString());
+              return b;
+            });
+    if (dialog == null) {
+      return;
+    }
+    if (existing != null) {
+      var deleteBtn = dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL);
+      if (deleteBtn != null) {
+        deleteBtn.setOnClickListener(
+            ignored ->
+                DialogUiSupport.confirmDelete(
+                    context,
+                    "Delete Task",
+                    "Delete task '" + capturedExisting.title() + "' without logging completion?",
+                    () -> {
+                      if (deleteTask(context, service, capturedExisting.id(), onSaved)) {
+                        dialog.dismiss();
+                      }
+                    }));
+      }
+    }
     dialog
         .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
         .setOnClickListener(
@@ -89,7 +154,7 @@ public final class TaskEditorDialog {
               if (saveTask(
                   context,
                   service,
-                  existing,
+                  capturedExisting,
                   titleField.getText().toString(),
                   DialogUiSupport.selectedChoiceId(projectSpinner),
                   DialogUiSupport.selectedChoiceId(categorySpinner),
@@ -124,13 +189,15 @@ public final class TaskEditorDialog {
     }
   }
 
-  private static void deleteTask(
+  private static boolean deleteTask(
       Context context, ChecklistService service, String taskId, Runnable onSaved) {
     try {
       service.deleteTask(taskId);
       onSaved.run();
+      return true;
     } catch (IOException ex) {
       DialogUiSupport.showError(context, "Failed to delete task", ex);
+      return false;
     }
   }
 

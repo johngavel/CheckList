@@ -5,8 +5,6 @@
 
 package com.gavel.checklist.core.model;
 
-import java.util.Objects;
-
 /** Shared validation helpers enforcing non-blank, single-line, and bounded-length invariants. */
 public final class ValidationUtils {
 
@@ -21,8 +19,15 @@ public final class ValidationUtils {
    * @return trimmed single-line string
    */
   public static String requireSingleLine(String value, String fieldName) {
-    Objects.requireNonNull(value, fieldName + " must not be null");
+    if (value == null) {
+      throw new IllegalArgumentException(fieldName + " must not be null");
+    }
     String trimmed = value.trim();
+    validateSingleLineContent(trimmed, fieldName);
+    return trimmed;
+  }
+
+  private static void validateSingleLineContent(String trimmed, String fieldName) {
     if (trimmed.isEmpty()) {
       throw new IllegalArgumentException(fieldName + " must not be blank");
     }
@@ -33,7 +38,6 @@ public final class ValidationUtils {
       throw new IllegalArgumentException(
           fieldName + " must not exceed " + ChecklistConstants.MAX_TITLE_LENGTH + " characters");
     }
-    return trimmed;
   }
 
   /**
@@ -44,7 +48,9 @@ public final class ValidationUtils {
    * @return validated note content
    */
   public static String requireNoteContent(String content) {
-    Objects.requireNonNull(content, "Note content must not be null");
+    if (content == null) {
+      throw new IllegalArgumentException("Note content must not be null");
+    }
     if (content.trim().isEmpty()) {
       throw new IllegalArgumentException("Note content must not be blank");
     }
@@ -63,7 +69,9 @@ public final class ValidationUtils {
    * @return trimmed identifier
    */
   public static String requireId(String id, String fieldName) {
-    Objects.requireNonNull(id, fieldName + " must not be null");
+    if (id == null) {
+      throw new IllegalArgumentException(fieldName + " must not be null");
+    }
     String trimmed = id.trim();
     if (trimmed.isEmpty()) {
       throw new IllegalArgumentException(fieldName + " must not be blank");

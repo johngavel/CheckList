@@ -16,6 +16,7 @@ import com.gavel.checklist.core.model.CompletedLogEntry;
 import com.gavel.checklist.core.model.Note;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.RecurrenceFrequency;
+import com.gavel.checklist.core.model.RecurringTask;
 import com.gavel.checklist.core.model.Task;
 import com.gavel.checklist.core.model.TaskTemplate;
 import com.gavel.checklist.core.model.TemplateItem;
@@ -34,6 +35,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 class ChecklistServiceTest {
 
+  private static final int SORT_INITIAL = 10;
+  private static final int SORT_UPDATED = 15;
   private static final Clock FIXED_CLOCK =
       Clock.fixed(Instant.parse("2026-12-21T15:00:00Z"), ZoneOffset.UTC);
 
@@ -183,5 +186,117 @@ class ChecklistServiceTest {
     assertFalse(service.listProjects().stream().anyMatch(p -> p.id().equals(shared.id())));
     assertFalse(service.listTasks().stream().anyMatch(t -> "Shared task".equals(t.title())));
     assertTrue(service.listTasks().stream().anyMatch(t -> "Keep task".equals(t.title())));
+  }
+
+  @Test
+  void allEntityTypes_supportCreateEditAndDelete() throws IOException {
+    Project p = service.createProject("Alpha");
+    Project pRenamed = service.renameProject(p.id(), "Alpha 2");
+    assertEquals("Alpha 2", pRenamed.name());
+
+    Category c = service.createCategory("Stage", SORT_INITIAL, null);
+    Category cRenamed = service.renameCategory(c.id(), "Stage 2");
+    assertEquals("Stage 2", cRenamed.name());
+    assertEquals(
+        SORT_UPDATED, service.updateCategoryWaterfall(c.id(), SORT_UPDATED, null).sortOrder());
+
+    Task task = service.createTask("Draft", p.id(), c.id(), null);
+    assertEquals("Edited", service.updateTask(task.id(), "Edited", p.id(), c.id(), null).title());
+    service.deleteTask(task.id());
+    verifyRecurringTemplateAndNoteCrud(p.id(), c.id());
+    service.deleteCategory(c.id());
+    service.deleteProject(p.id());
+  }
+
+  private void verifyRecurringTemplateAndNoteCrud(String projectId, String categoryId)
+      throws IOException {
+    RecurringTask rt =
+        service.createRecurringTask(
+            new RecurringTaskInput(
+                "Ping",
+                projectId,
+                categoryId,
+                LocalDate.of(2026, 12, 22),
+                RecurrenceFrequency.WEEKLY,
+                null));
+    RecurringTask rtUpd =
+        service.updateRecurringTask(
+            rt.id(),
+            new RecurringTaskInput(
+                "Pong",
+                projectId,
+                categoryId,
+                LocalDate.of(2026, 12, 23),
+                RecurrenceFrequency.DAILY,
+                null));
+    assertEquals("Pong", rtUpd.title());
+    service.deleteRecurringTask(rt.id());
+
+    TaskTemplate tpl =
+        service.createTemplate(
+            "Tpl", List.of(new TemplateItem("One", projectId, categoryId, null)));
+    TaskTemplate tplUpd =
+        service.updateTemplate(
+            tpl.id(), "Tpl 2", List.of(new TemplateItem("One edited", projectId, categoryId, 2)));
+    assertEquals("One edited", tplUpd.items().get(0).title());
+    service.deleteTemplate(tpl.id());
+
+    Note note = service.createNote("Memo", projectId, categoryId);
+    assertEquals("Memo 2", service.updateNote(note.id(), "Memo 2", projectId, null).content());
+    service.deleteNote(note.id());
+  }
+
+  @Test
+  void validation_rejectsWhitespaceDuplicatesNegativeOffsetsAndKeepsCategoryRenameAtomic()
+      throws IOException {
+    assertThrows(IllegalArgumentException.class, () -> service.createProject("  General  "));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.createCategory("  High Priority  ", SORT_INITIAL, null));
+    service.createTemplate(
+        "Morning",
+        List.of(
+            new TemplateItem("Step 1", SeedData.GENERAL_PROJECT_ID, SeedData.HIGH_PRIORITY_ID, 0)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.createTemplate(
+                "  Morning  ",
+                List.of(
+                    new TemplateItem(
+                        "Step 2", SeedData.GENERAL_PROJECT_ID, SeedData.HIGH_PRIORITY_ID, 0))));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new TemplateItem("Bad", SeedData.GENERAL_PROJECT_ID, SeedData.HIGH_PRIORITY_ID, -1));
+
+    Category c = service.createCategory("AlphaStage", 0, SeedData.HIGH_PRIORITY_ID);
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            service.updateCategory(c.id(), "RenamedBad", SORT_INITIAL, SeedData.HIGH_PRIORITY_ID));
+    assertTrue(service.listCategories().stream().anyMatch(cat -> "AlphaStage".equals(cat.name())));
+    assertFalse(service.listCategories().stream().anyMatch(cat -> "RenamedBad".equals(cat.name())));
+  }
+
+  @Test
+  void consecutiveUndoLastCompletion_popsReceiptsInLifoOrderAndPreservesOnInvalidLeave()
+      throws IOException {
+    Task t1 =
+        service.createTask("First", SeedData.GENERAL_PROJECT_ID, SeedData.LOW_PRIORITY_ID, null);
+    Task t2 =
+        service.createTask("Second", SeedData.GENERAL_PROJECT_ID, SeedData.LOW_PRIORITY_ID, null);
+    service.completeTask(t1.id());
+    service.completeTask(t2.id());
+    assertEquals(2, service.undoStackSize());
+
+    assertThrows(
+        IllegalStateException.class, () -> service.leaveSharedProject(SeedData.GENERAL_PROJECT_ID));
+    assertEquals(2, service.undoStackSize());
+
+    assertEquals(t2.id(), service.undoLastCompletion().id());
+    assertEquals(1, service.undoStackSize());
+    assertEquals(t1.id(), service.undoLastCompletion().id());
+    assertEquals(0, service.undoStackSize());
+    assertFalse(service.listTasks().stream().anyMatch(Task::deleted));
   }
 }

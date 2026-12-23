@@ -5,21 +5,16 @@
 
 package com.gavel.checklist.core.sync;
 
-import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.ChecklistConstants;
-import com.gavel.checklist.core.model.Note;
 import com.gavel.checklist.core.model.Project;
-import com.gavel.checklist.core.model.RecurringTask;
-import com.gavel.checklist.core.model.Task;
-import com.gavel.checklist.core.service.WaterfallValidator;
 import com.gavel.checklist.core.storage.LocalRepository;
 import com.gavel.checklist.core.storage.SchemaVersionException;
+import com.gavel.checklist.core.storage.SeedData;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,29 +29,53 @@ final class SharedProjectSync {
   private final LocalRepository repository;
   private final DriveHttpClient driveClient;
   private final DriveIoSupport io;
+  private final SharedCategorySync categorySync;
   private final SharedPartitionSync partitionSync;
 
   SharedProjectSync(LocalRepository repository, DriveHttpClient driveClient, DriveIoSupport io) {
     this.repository = repository;
     this.driveClient = driveClient;
     this.io = io;
+    this.categorySync = new SharedCategorySync(repository, io);
     this.partitionSync = new SharedPartitionSync(repository, io);
   }
 
   ShareProjectResult prepareShare(String projectId, String collaboratorEmail, Instant now)
       throws AuthException, SyncException, SchemaVersionException {
-    List<Project> all = io.loadProjects();
-    Project target =
-        all.stream()
-            .filter(p -> !p.deleted() && p.id().equals(projectId))
-            .findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("Project not found: " + projectId));
+    if (SeedData.GENERAL_PROJECT_ID.equals(projectId)) {
+      throw new IllegalArgumentException("The default General project cannot be shared");
+    }
+    Project initialTarget =
+        io.runLocked(
+            () ->
+                repository.loadProjects().stream()
+                    .filter(p -> !p.deleted() && p.id().equals(projectId))
+                    .findFirst()
+                    .orElseThrow(
+                        () -> new IllegalArgumentException("Project not found: " + projectId)));
+    Project target = initialTarget;
     String folderId = target.sharedFolderId();
     if (folderId == null) {
-      folderId = driveClient.createFolder(ChecklistConstants.SHARED_FOLDER_PREFIX + target.name());
-      Project updated = target.withSharedFolderId(folderId, now);
-      io.saveProjects(replaceProject(all, updated), now);
-      target = updated;
+      String createdFolderId =
+          driveClient.createFolder(ChecklistConstants.SHARED_FOLDER_PREFIX + target.name());
+      target =
+          io.runLocked(
+              () -> {
+                List<Project> latest = repository.loadProjects();
+                Project refreshed =
+                    latest.stream()
+                        .filter(p -> !p.deleted() && p.id().equals(projectId))
+                        .findFirst()
+                        .orElse(initialTarget);
+                String activeId =
+                    refreshed.sharedFolderId() != null
+                        ? refreshed.sharedFolderId()
+                        : createdFolderId;
+                Project updated = refreshed.withSharedFolderId(activeId, now);
+                repository.saveProjects(replaceProject(latest, updated), now);
+                return updated;
+              });
+      folderId = target.sharedFolderId();
     }
     driveClient.grantFolderWriterPermission(folderId, collaboratorEmail);
     return new ShareProjectResult(
@@ -66,8 +85,7 @@ final class SharedProjectSync {
   Project prepareJoin(String folderLinkOrId, Instant now)
       throws AuthException, SyncException, SchemaVersionException {
     String folderId = extractFolderId(folderLinkOrId);
-    List<Project> localProjects = io.loadProjects();
-    for (Project existing : localProjects) {
+    for (Project existing : io.loadProjects()) {
       if (!existing.deleted() && folderId.equals(existing.sharedFolderId())) {
         return existing;
       }
@@ -87,10 +105,30 @@ final class SharedProjectSync {
                         "Folder does not contain a Cascade Checklist shared project (missing "
                             + ChecklistConstants.SHARED_PROJECT_FILE
                             + ")"));
-    String uniqueName = resolveUniqueLocalName(remote.name(), remote.id(), localProjects);
-    Project joined = new Project(remote.id(), uniqueName, folderId, remote.updatedAt(), false);
-    io.saveProjects(upsertProject(localProjects, joined), now);
-    return joined;
+    if (SeedData.GENERAL_PROJECT_ID.equals(remote.id())) {
+      throw new SyncException(
+          "Cannot join a shared folder using the reserved default General project ID");
+    }
+    return io.runLocked(
+        () -> {
+          List<Project> latestLocal = repository.loadProjects();
+          String uniqueName = resolveUniqueLocalName(remote.name(), remote.id(), latestLocal);
+          Instant joinedAt = computeJoinTimestamp(now, remote, latestLocal);
+          Project joined = new Project(remote.id(), uniqueName, folderId, joinedAt, false);
+          repository.saveProjects(upsertProject(latestLocal, joined), now);
+          return joined;
+        });
+  }
+
+  private static Instant computeJoinTimestamp(
+      Instant now, Project remote, List<Project> localProjects) {
+    Instant latest = now.isAfter(remote.updatedAt()) ? now : remote.updatedAt();
+    for (Project p : localProjects) {
+      if (p.id().equals(remote.id()) && !p.updatedAt().isBefore(latest)) {
+        latest = p.updatedAt().plusMillis(1);
+      }
+    }
+    return latest;
   }
 
   int syncSharedProject(Project sharedProject, Instant now)
@@ -103,14 +141,20 @@ final class SharedProjectSync {
         new HashMap<>(driveClient.listFileEntries(folderId));
     Project syncedProject = syncProjectDescriptor(folderId, remoteFiles, sharedProject, now);
     if (syncedProject.deleted()) {
+      io.runLocked(
+          () -> {
+            repository.removeProjectEntities(syncedProject.id(), now);
+            return null;
+          });
       return 1;
     }
-    Map<String, String> catRemap = syncSharedCategories(folderId, remoteFiles, syncedProject, now);
+    SharedCategorySync.CategoryRemaps catRemaps =
+        categorySync.syncSharedCategories(folderId, remoteFiles, syncedProject, now);
     int files = 2;
     files +=
         partitionSync.syncAll(
             new SharedPartitionSync.SharedTarget(
-                folderId, remoteFiles, syncedProject.id(), catRemap, now));
+                folderId, remoteFiles, syncedProject.id(), catRemaps, now));
     return files;
   }
 
@@ -129,22 +173,38 @@ final class SharedProjectSync {
   private static String parseFolderUrlToken(String trimmed) {
     int foldersIdx = trimmed.indexOf("/folders/");
     if (foldersIdx >= 0) {
-      return stripQueryAndSlash(trimmed.substring(foldersIdx + "/folders/".length()));
+      return stripUrlDelimiters(trimmed.substring(foldersIdx + "/folders/".length()));
     }
-    int idParamIdx = trimmed.indexOf("id=");
+    int idParamIdx = findQueryIdParam(trimmed);
     if (idParamIdx >= 0) {
-      String rest = trimmed.substring(idParamIdx + "id=".length());
+      String rest = trimmed.substring(idParamIdx);
       int amp = rest.indexOf('&');
-      return stripQueryAndSlash(amp >= 0 ? rest.substring(0, amp) : rest);
+      return stripUrlDelimiters(amp >= 0 ? rest.substring(0, amp) : rest);
     }
-    return trimmed;
+    return stripUrlDelimiters(trimmed);
   }
 
-  private static String stripQueryAndSlash(String raw) {
-    int qIdx = raw.indexOf('?');
-    String clean = qIdx >= 0 ? raw.substring(0, qIdx) : raw;
-    int slashIdx = clean.indexOf('/');
-    return slashIdx >= 0 ? clean.substring(0, slashIdx) : clean;
+  private static int findQueryIdParam(String trimmed) {
+    if (trimmed.startsWith("id=")) {
+      return "id=".length();
+    }
+    int qId = trimmed.indexOf("?id=");
+    if (qId >= 0) {
+      return qId + "?id=".length();
+    }
+    int ampId = trimmed.indexOf("&id=");
+    return ampId >= 0 ? ampId + "&id=".length() : -1;
+  }
+
+  private static String stripUrlDelimiters(String raw) {
+    int cut = raw.length();
+    for (char sep : new char[] {'?', '#', '/'}) {
+      int idx = raw.indexOf(sep);
+      if (idx >= 0) {
+        cut = Math.min(cut, idx);
+      }
+    }
+    return raw.substring(0, cut);
   }
 
   private Project syncProjectDescriptor(
@@ -155,21 +215,64 @@ final class SharedProjectSync {
       throws AuthException, SyncException, SchemaVersionException {
     List<Project> remote =
         io.downloadList(remoteFiles, ChecklistConstants.SHARED_PROJECT_FILE, Project.class);
+    Project remoteCanonical = remote.isEmpty() ? null : remote.get(0);
+    DescriptorResolution resolution =
+        io.runLocked(() -> resolveDescriptor(folderId, localProject, remote, remoteCanonical, now));
+    if (!resolution.localCopy().deleted()
+        && (!remoteFiles.containsKey(ChecklistConstants.SHARED_PROJECT_FILE)
+            || !resolution.normalized().equals(remoteCanonical))) {
+      uploadDescriptor(folderId, remoteFiles, resolution.normalized());
+    }
+    return resolution.localCopy();
+  }
+
+  private record DescriptorResolution(Project normalized, Project localCopy) {}
+
+  private DescriptorResolution resolveDescriptor(
+      String folderId,
+      Project staleLocal,
+      List<Project> remote,
+      Project remoteCanonical,
+      Instant now)
+      throws IOException {
+    List<Project> localAll = repository.loadProjects();
+    Project latestLocal =
+        localAll.stream()
+            .filter(p -> p.id().equals(staleLocal.id()))
+            .findFirst()
+            .orElse(staleLocal);
+    if (latestLocal.deleted()) {
+      return new DescriptorResolution(latestLocal, latestLocal);
+    }
+    Project candidate = canonicalizeDescriptorName(latestLocal, remoteCanonical);
     List<Project> merged =
         SyncMerger.mergeById(
-            List.of(localProject), remote, Project::id, Project::updatedAt, Project::deleted);
+            List.of(candidate), remote, Project::id, Project::updatedAt, Project::deleted);
     Project winner =
-        merged.stream()
-            .filter(p -> p.id().equals(localProject.id()))
-            .findFirst()
-            .orElse(localProject);
+        merged.stream().filter(p -> p.id().equals(latestLocal.id())).findFirst().orElse(candidate);
     Project normalized = winner.withSharedFolderId(folderId, winner.updatedAt());
-    List<Project> localAll = io.loadProjects();
     String uniqueName = resolveUniqueLocalName(normalized.name(), normalized.id(), localAll);
-    Project localCopy =
-        new Project(
-            normalized.id(), uniqueName, folderId, normalized.updatedAt(), normalized.deleted());
-    io.saveProjects(upsertProject(localAll, localCopy), now);
+    Instant localStamp = computeLocalStamp(latestLocal, normalized, uniqueName);
+    Project copy =
+        new Project(normalized.id(), uniqueName, folderId, localStamp, normalized.deleted());
+    if (!copy.equals(latestLocal)) {
+      repository.saveProjects(upsertProject(localAll, copy), now);
+    }
+    return new DescriptorResolution(normalized, copy);
+  }
+
+  private static Instant computeLocalStamp(
+      Project latestLocal, Project normalized, String uniqueName) {
+    if (isCollisionDisambiguation(uniqueName, normalized.name(), normalized.id())
+        && !latestLocal.updatedAt().isBefore(normalized.updatedAt())) {
+      return latestLocal.updatedAt();
+    }
+    return normalized.updatedAt();
+  }
+
+  private void uploadDescriptor(
+      String folderId, Map<String, DriveHttpClient.RemoteFile> remoteFiles, Project normalized)
+      throws AuthException, SyncException, SchemaVersionException {
     SyncCollections.UploadSpec<Project> upload =
         new SyncCollections.UploadSpec<>(
             folderId,
@@ -188,135 +291,58 @@ final class SharedProjectSync {
                     .map(p -> p.withSharedFolderId(folderId, p.updatedAt()))
                     .toList());
     io.uploadJsonWithRetry(upload);
-    return localCopy;
   }
 
-  private Map<String, String> syncSharedCategories(
-      String folderId,
-      Map<String, DriveHttpClient.RemoteFile> remoteFiles,
-      Project project,
-      Instant now)
-      throws AuthException, SyncException, SchemaVersionException {
-    List<Category> remoteCats =
-        io.downloadList(remoteFiles, ChecklistConstants.CATEGORIES_FILE, Category.class);
-    List<Category> localCats = io.loadCategories();
-    Map<String, String> remap = new HashMap<>();
-    List<Category> updatedLocal = reconcileCategories(localCats, remoteCats, remap, now);
-    if (!updatedLocal.equals(localCats)) {
-      io.saveCategories(updatedLocal, now);
+  private static Project canonicalizeDescriptorName(Project localProject, Project remoteCanonical) {
+    if (remoteCanonical == null
+        || !isCollisionDisambiguation(
+            localProject.name(), remoteCanonical.name(), localProject.id())) {
+      return localProject;
     }
-    List<Category> snapshot = collectProjectCategories(project.id(), updatedLocal);
-    SyncCollections.UploadSpec<Category> upload =
-        new SyncCollections.UploadSpec<>(
-            folderId,
-            remoteFiles,
-            ChecklistConstants.CATEGORIES_FILE,
-            Category.class,
-            snapshot,
-            latestRemote ->
-                SyncMerger.mergeById(
-                    snapshot, latestRemote, Category::id, Category::updatedAt, Category::deleted));
-    io.uploadJsonWithRetry(upload);
-    return Map.copyOf(remap);
+    return new Project(
+        localProject.id(),
+        remoteCanonical.name(),
+        localProject.sharedFolderId(),
+        remoteCanonical.updatedAt(),
+        localProject.deleted());
   }
 
-  private static List<Category> reconcileCategories(
-      List<Category> localCats, List<Category> remoteCats, Map<String, String> remap, Instant now) {
-    Map<String, Category> byId = new LinkedHashMap<>();
-    Map<String, Category> activeByName = new HashMap<>();
-    int maxSort = 0;
-    for (Category cat : localCats) {
-      byId.put(cat.id(), cat);
-      if (!cat.deleted()) {
-        activeByName.put(cat.name().toLowerCase(Locale.ROOT), cat);
-        maxSort = Math.max(maxSort, cat.sortOrder());
+  private static boolean isCollisionDisambiguation(String localName, String remoteName, String id) {
+    if (localName.equals(remoteName)) {
+      return false;
+    }
+    if ((remoteName + " (Shared)").equals(localName)) {
+      return true;
+    }
+    if (localName.startsWith(remoteName + " (Shared ") && localName.endsWith(")")) {
+      return true;
+    }
+    String shortPrefix = id.substring(0, Math.min(SHORT_ID_PREFIX_LEN, id.length()));
+    return (remoteName + " (" + shortPrefix + ")").equals(localName);
+  }
+
+  static List<Project> disambiguateActiveProjectNames(List<Project> projects) {
+    List<Project> settled = new ArrayList<>(projects.size());
+    for (Project p : projects) {
+      if (p.deleted() || !p.isShared()) {
+        settled.add(p);
       }
     }
-    List<Category> added =
-        importMissingCategories(
-            remoteCats, byId, activeByName, new CategoryImportState(remap, maxSort, now));
-    if (added.isEmpty()) {
-      return localCats;
+    List<Project> result = new ArrayList<>(projects.size());
+    for (Project p : projects) {
+      if (p.deleted() || !p.isShared()) {
+        result.add(p);
+        continue;
+      }
+      String resolved = resolveUniqueLocalName(p.name(), p.id(), settled);
+      Project updated =
+          resolved.equals(p.name())
+              ? p
+              : new Project(p.id(), resolved, p.sharedFolderId(), p.updatedAt(), false);
+      settled.add(updated);
+      result.add(updated);
     }
-    List<Category> result = new ArrayList<>(byId.values());
-    WaterfallValidator.validate(result);
     return result;
-  }
-
-  private record CategoryImportState(Map<String, String> remap, int startSort, Instant now) {}
-
-  private static List<Category> importMissingCategories(
-      List<Category> remoteCats,
-      Map<String, Category> byId,
-      Map<String, Category> activeByName,
-      CategoryImportState state) {
-    int maxSort = state.startSort();
-    List<Category> added = new ArrayList<>();
-    for (Category remote : remoteCats) {
-      if (remote.deleted() || byId.containsKey(remote.id())) {
-        continue;
-      }
-      Category byName = activeByName.get(remote.name().toLowerCase(Locale.ROOT));
-      if (byName != null) {
-        state.remap().put(remote.id(), byName.id());
-        continue;
-      }
-      maxSort++;
-      Category imported =
-          new Category(remote.id(), remote.name(), maxSort, null, state.now(), false);
-      byId.put(imported.id(), imported);
-      activeByName.put(imported.name().toLowerCase(Locale.ROOT), imported);
-      added.add(imported);
-    }
-    return added;
-  }
-
-  private List<Category> collectProjectCategories(String projectId, List<Category> localCats)
-      throws SyncException {
-    Set<String> neededIds = collectReferencedCategoryIds(projectId);
-    Map<String, Category> byId = new HashMap<>();
-    for (Category cat : localCats) {
-      if (!cat.deleted()) {
-        byId.put(cat.id(), cat);
-      }
-    }
-    Set<String> expanded = new HashSet<>(neededIds);
-    for (String id : neededIds) {
-      String cursor = id;
-      while (cursor != null && byId.containsKey(cursor)) {
-        String next = byId.get(cursor).nextCategoryId();
-        if (next == null || !expanded.add(next)) {
-          break;
-        }
-        cursor = next;
-      }
-    }
-    return localCats.stream().filter(c -> !c.deleted() && expanded.contains(c.id())).toList();
-  }
-
-  private Set<String> collectReferencedCategoryIds(String projectId) throws SyncException {
-    Set<String> ids = new HashSet<>();
-    try {
-      repository.loadTasks().stream()
-          .filter(t -> projectId.equals(t.projectId()))
-          .map(Task::categoryId)
-          .forEach(ids::add);
-      repository.loadRecurringTasks().stream()
-          .filter(rt -> projectId.equals(rt.projectId()))
-          .map(RecurringTask::categoryId)
-          .forEach(ids::add);
-      repository.loadNotes().stream()
-          .filter(n -> projectId.equals(n.projectId()) && n.categoryId() != null)
-          .map(Note::categoryId)
-          .forEach(ids::add);
-      repository.loadTemplates().stream()
-          .flatMap(tpl -> tpl.items().stream())
-          .filter(i -> projectId.equals(i.projectId()))
-          .forEach(i -> ids.add(i.categoryId()));
-    } catch (IOException ex) {
-      throw new SyncException("Failed to inspect categories for shared project", ex);
-    }
-    return ids;
   }
 
   private static String resolveUniqueLocalName(

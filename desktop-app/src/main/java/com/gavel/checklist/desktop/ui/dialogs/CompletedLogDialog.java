@@ -16,8 +16,12 @@ import java.awt.FlowLayout;
 import java.awt.Frame;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -41,6 +45,8 @@ public final class CompletedLogDialog extends JDialog {
   private final ChecklistService service;
   private final JComboBox<Integer> yearCombo = new JComboBox<>();
   private final JComboBox<DialogSupport.ComboChoice> projectCombo = new JComboBox<>();
+  private final JButton csvBtn = new JButton("Export CSV");
+  private final JButton jsonBtn = new JButton("Export JSON");
   private final DefaultTableModel tableModel =
       new DefaultTableModel(COLUMNS, 0) {
         @Override
@@ -82,13 +88,12 @@ public final class CompletedLogDialog extends JDialog {
     root.add(new JScrollPane(table), BorderLayout.CENTER);
 
     JPanel south = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-    JButton csvBtn = new JButton("Export CSV");
     ThemeManager.stylePrimaryButton(csvBtn);
     csvBtn.addActionListener(ignored -> exportEntries(true));
-    JButton jsonBtn = new JButton("Export JSON");
     jsonBtn.addActionListener(ignored -> exportEntries(false));
     JButton closeBtn = new JButton("Close");
     closeBtn.addActionListener(ignored -> dispose());
+    getRootPane().setDefaultButton(closeBtn);
     south.add(csvBtn);
     south.add(jsonBtn);
     south.add(closeBtn);
@@ -100,19 +105,56 @@ public final class CompletedLogDialog extends JDialog {
     initializing = true;
     try {
       yearCombo.removeAllItems();
-      for (Integer year : service.listCompletedLogYears()) {
+      for (Integer year :
+          resolveAvailableYears(service.listCompletedLogYears(), LocalDate.now().getYear())) {
         yearCombo.addItem(year);
       }
-      projectCombo.removeAllItems();
-      projectCombo.addItem(new DialogSupport.ComboChoice(null, "All Projects"));
-      for (Project project : service.listProjects()) {
-        projectCombo.addItem(new DialogSupport.ComboChoice(project.id(), project.name()));
-      }
+      refreshProjectChoices(List.of());
     } catch (IOException ex) {
       DialogSupport.showError(this, "Failed to load log filters", ex);
     } finally {
       initializing = false;
     }
+  }
+
+  private void refreshProjectChoices(List<CompletedLogEntry> yearEntries) throws IOException {
+    DialogSupport.ComboChoice previous = (DialogSupport.ComboChoice) projectCombo.getSelectedItem();
+    String selectedId = previous == null ? null : previous.id();
+    boolean wasInitializing = initializing;
+    initializing = true;
+    try {
+      projectCombo.removeAllItems();
+      for (DialogSupport.ComboChoice choice :
+          buildProjectChoices(service.listProjects(), yearEntries)) {
+        projectCombo.addItem(choice);
+      }
+      DialogSupport.selectChoice(projectCombo, selectedId);
+    } finally {
+      initializing = wasInitializing;
+    }
+  }
+
+  static List<Integer> resolveAvailableYears(List<Integer> persistedYears, int fallbackYear) {
+    return persistedYears.isEmpty() ? List.of(fallbackYear) : persistedYears;
+  }
+
+  static List<DialogSupport.ComboChoice> buildProjectChoices(
+      List<Project> activeProjects, List<CompletedLogEntry> entries) {
+    Map<String, String> byId = new LinkedHashMap<>();
+    for (Project project : activeProjects) {
+      byId.put(project.id(), project.name());
+    }
+    for (CompletedLogEntry entry : entries) {
+      if (entry.projectId() != null && !entry.projectId().isBlank()) {
+        byId.putIfAbsent(entry.projectId(), entry.projectName());
+      }
+    }
+    List<DialogSupport.ComboChoice> choices = new ArrayList<>();
+    choices.add(new DialogSupport.ComboChoice(null, "All Projects"));
+    for (Map.Entry<String, String> item : byId.entrySet()) {
+      choices.add(new DialogSupport.ComboChoice(item.getKey(), item.getValue()));
+    }
+    return choices;
   }
 
   private void onFilterChange() {
@@ -126,13 +168,15 @@ public final class CompletedLogDialog extends JDialog {
     Integer year = (Integer) yearCombo.getSelectedItem();
     if (year == null) {
       currentFilteredEntries = List.of();
+      updateExportButtons();
       return;
     }
-    DialogSupport.ComboChoice proj = (DialogSupport.ComboChoice) projectCombo.getSelectedItem();
-    String projId = proj == null ? null : proj.id();
     ZoneId zone = ZoneId.systemDefault();
     try {
       List<CompletedLogEntry> entries = service.listCompletedLogs(year);
+      refreshProjectChoices(entries);
+      DialogSupport.ComboChoice proj = (DialogSupport.ComboChoice) projectCombo.getSelectedItem();
+      String projId = proj == null ? null : proj.id();
       currentFilteredEntries =
           entries.stream().filter(e -> projId == null || projId.equals(e.projectId())).toList();
       for (CompletedLogEntry entry : currentFilteredEntries) {
@@ -145,11 +189,22 @@ public final class CompletedLogDialog extends JDialog {
             });
       }
     } catch (IOException ex) {
+      currentFilteredEntries = List.of();
       DialogSupport.showError(this, "Failed to load completed logs", ex);
     }
+    updateExportButtons();
+  }
+
+  private void updateExportButtons() {
+    boolean hasRows = !currentFilteredEntries.isEmpty();
+    csvBtn.setEnabled(hasRows);
+    jsonBtn.setEnabled(hasRows);
   }
 
   private void exportEntries(boolean csv) {
+    if (currentFilteredEntries.isEmpty()) {
+      return;
+    }
     JFileChooser chooser = new JFileChooser();
     Integer year = (Integer) yearCombo.getSelectedItem();
     String ext = csv ? "csv" : "json";

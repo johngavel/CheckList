@@ -12,11 +12,14 @@ import com.gavel.checklist.desktop.theme.NavIcons;
 import com.gavel.checklist.desktop.theme.VectorIcons;
 import com.gavel.checklist.desktop.ui.dialogs.DialogSupport;
 import java.awt.FlowLayout;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.JButton;
@@ -133,6 +136,36 @@ final class TaskFilterHelper {
       map.put(task.id(), task);
     }
     return Map.copyOf(map);
+  }
+
+  record CategoryGroup(Category category, List<Task> tasks) {}
+
+  static final String UNCATEGORIZED_ID = "__uncategorized__";
+
+  static List<CategoryGroup> buildCategoryGroups(List<Task> tasks, List<Category> categories) {
+    Map<String, List<Task>> grouped = groupTasksByCategory(tasks, categories);
+    Set<String> activeIds = new HashSet<>();
+    List<CategoryGroup> sections = new ArrayList<>();
+    for (Category category : categories) {
+      activeIds.add(category.id());
+      List<Task> catTasks = grouped.getOrDefault(category.id(), List.of());
+      if (!catTasks.isEmpty()) {
+        sections.add(new CategoryGroup(category, List.copyOf(catTasks)));
+      }
+    }
+    List<Task> orphans = new ArrayList<>();
+    for (Map.Entry<String, List<Task>> entry : grouped.entrySet()) {
+      if (!activeIds.contains(entry.getKey())) {
+        orphans.addAll(entry.getValue());
+      }
+    }
+    if (!orphans.isEmpty()) {
+      Category fallback =
+          new Category(
+              UNCATEGORIZED_ID, "Uncategorized", Integer.MAX_VALUE, null, Instant.EPOCH, false);
+      sections.add(new CategoryGroup(fallback, List.copyOf(orphans)));
+    }
+    return List.copyOf(sections);
   }
 
   static Map<String, List<Task>> groupTasksByCategory(List<Task> tasks, List<Category> categories) {

@@ -1,0 +1,48 @@
+# Copyright (c) 2026 John J. Gavel
+# SPDX-License-Identifier: MIT
+
+name: cascade-checklist
+base: core22
+version: '0.1.4'
+summary: Cross-platform waterfall task checklist with optional Google Drive sync
+description: |
+  Cascade Checklist organizes tasks along sequential waterfall stages, supports
+  recurring task schedules, reusable templates, CSV/JSON yearly logs,
+  and optional two-user shared project sync over Google Drive.
+
+grade: stable
+confinement: strict
+
+apps:
+  cascade-checklist:
+    command: bin/cascade-checklist
+    extensions: [gnome]
+    plugs:
+      - home
+      - network
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+
+parts:
+  checklist-app:
+    plugin: dump
+    source: dist/
+    stage-packages:
+      - openjdk-21-jre
+    organize:
+      checklist-desktop.jar: jar/checklist-desktop.jar
+    stage:
+      - -*.deb
+      - -*.rpm
+      - -*.apk
+      - -*.exe
+      - -*.msi
+  snap-launcher:
+    plugin: dump
+    source: snap/local/
+    organize:
+      cascade-checklist: bin/cascade-checklist
+    stage:
+      - bin/cascade-checklist

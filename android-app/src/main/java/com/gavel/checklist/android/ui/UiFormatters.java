@@ -93,10 +93,7 @@ public final class UiFormatters {
       grouped.put(category.id(), new ArrayList<>());
     }
     for (Task task : tasks) {
-      List<Task> bucket = grouped.get(task.categoryId());
-      if (bucket != null) {
-        bucket.add(task);
-      }
+      grouped.computeIfAbsent(task.categoryId(), ignored -> new ArrayList<>()).add(task);
     }
     return grouped;
   }

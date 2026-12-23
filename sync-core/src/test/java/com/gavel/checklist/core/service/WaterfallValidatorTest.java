@@ -20,17 +20,27 @@ class WaterfallValidatorTest {
 
   private static final Instant NOW = Instant.parse("2026-12-21T10:00:00Z");
 
+  private static final int ORDER_LOW = 10;
+  private static final int ORDER_HIGH = 20;
+
   @Test
-  void validate_rejectsSelfLinkMissingTargetAndInvalidOrder() {
-    Category badSelf = new Category("c1", "One", 10, "c1", NOW, false);
+  void validate_rejectsSelfLinkMissingTargetSharedTargetAndInvalidOrder() {
+    Category badSelf = new Category("c1", "One", ORDER_LOW, "c1", NOW, false);
     assertThrows(
         IllegalArgumentException.class, () -> WaterfallValidator.validate(List.of(badSelf)));
 
-    Category badOrderA = new Category("c1", "A", 20, "c2", NOW, false);
-    Category badOrderB = new Category("c2", "B", 20, null, NOW, false);
+    Category badOrderA = new Category("c1", "A", ORDER_HIGH, "c2", NOW, false);
+    Category badOrderB = new Category("c2", "B", ORDER_HIGH, null, NOW, false);
     assertThrows(
         IllegalArgumentException.class,
         () -> WaterfallValidator.validate(List.of(badOrderA, badOrderB)));
+
+    Category fanInA = new Category("c1", "A", 1, "c3", NOW, false);
+    Category fanInB = new Category("c2", "B", 2, "c3", NOW, false);
+    Category fanInC = new Category("c3", "C", ORDER_LOW, null, NOW, false);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> WaterfallValidator.validate(List.of(fanInA, fanInB, fanInC)));
   }
 
   @Test
@@ -90,6 +100,26 @@ class WaterfallValidatorTest {
         chains.get(0).stream().map(Category::id).toList());
     assertEquals(
         List.of(SeedData.MEDIUM_PRIORITY_ID), chains.get(1).stream().map(Category::id).toList());
+  }
+
+  @Test
+  void boundaryMovesAndCycle_throwDescriptiveErrors() {
+    List<Category> chain =
+        List.of(
+            new Category("a", "A", 1, "b", NOW, false),
+            new Category("b", "B", 2, null, NOW, false));
+    assertThrows(
+        IllegalArgumentException.class, () -> WaterfallValidator.moveEarlier(chain, "a", NOW));
+    assertThrows(
+        IllegalArgumentException.class, () -> WaterfallValidator.moveLater(chain, "b", NOW));
+
+    List<Category> missingLink = List.of(new Category("a", "A", 1, "missing", NOW, false));
+    assertThrows(IllegalArgumentException.class, () -> WaterfallValidator.validate(missingLink));
+
+    List<Category> cycle =
+        List.of(
+            new Category("a", "A", 1, "b", NOW, false), new Category("b", "B", 2, "a", NOW, false));
+    assertThrows(IllegalArgumentException.class, () -> WaterfallValidator.validate(cycle));
   }
 
   private static Category findById(List<Category> list, String id) {

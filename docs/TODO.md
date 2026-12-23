@@ -21,7 +21,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 
 ## `sync-core`
 - [x] Initialize Gradle multi-module build (`settings.gradle`, `build.gradle`, Gradle 9.6.0 Wrapper)
-- [ ] Add system-level tests (two-device sync simulation, Desktop `--smoke-test`, Android Robolectric UI tests, and `docs/TEST_PLAN.md`) — *`TwoDeviceSyncSimulationTest`, `--smoke-test`, ArchUnit, and Robolectric skeleton wired; full Desktop/Android UI & `TEST_PLAN.md` in Phases 3–5*
+- [x] Add system-level tests (two-device sync simulation, Desktop `--smoke-test`, Android Robolectric UI tests, and `docs/TEST_PLAN.md`)
 - [x] Set up local CI/CD (`./ci.sh`, `./update-deps.sh`, Spotless + `licenseHeader`, Checkstyle, PMD, SpotBugs, Android Lint, header check, `codespell`, Shadow fat-JAR, `jpackage`, signed release APK with persistent keystore, and `dist/` artifact packaging)
 - [x] Add GitHub Actions CI workflow (`.github/workflows/ci.yml` mirroring local verification on `push` to `main`) and tag-triggered release workflow (`.github/workflows/release.yml` for Ubuntu `.deb`, Windows `.exe` & `.msi`, fat-JAR, and Android `.apk`)
 - [x] Implement domain models (`Project`, `Category`, `Task`, `CompletedLogEntry`, `RecurringTask`, `TaskTemplate`, `TemplateItem`, `Note`)
@@ -42,7 +42,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 - [x] Wire Google Sign-In (`drive.file`), `AndroidSyncController` + 15-min `WorkManager`, rotating `logs/checklist.log`, offline storage, midnight rollover refresh, and Robolectric UI/unit tests *(Windows-host `checklist_api34` emulator live verification in Phase 5)*
 
 ## Release & Polish
-- [ ] Add `CHANGELOG.md`, single-source versioning (`appVersion` / `versionCode` in `gradle.properties`), and auto-incrementing build numbers (`build-number.properties` locally, `GITHUB_RUN_NUMBER` in GitHub Actions)
+- [x] Add `CHANGELOG.md`, single-source versioning (`appVersion` / `versionCode` in `gradle.properties`), and auto-incrementing build numbers (`build-number.properties` locally, `GITHUB_RUN_NUMBER` in GitHub Actions)
 - [ ] *(Public Release)* Publish to **Google Play Store** ([PLAY_STORE_RELEASE.md](PLAY_STORE_RELEASE.md): `.aab`, Play App Signing SHA-1, OAuth verification, hosted [PRIVACY_POLICY.md](PRIVACY_POLICY.md), graphics, closed test)
 - [ ] *(Public Release)* Publish `desktop-app` to **Microsoft Store** (Windows `.msi`/MSIX + Privacy Policy) and **Ubuntu Snap Store** (`snap/snapcraft.yaml`)
 

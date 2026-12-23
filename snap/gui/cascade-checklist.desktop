@@ -1,0 +1,11 @@
+# Copyright (c) 2026 John J. Gavel
+# SPDX-License-Identifier: MIT
+[Desktop Entry]
+Name=Cascade Checklist
+Comment=Cross-platform waterfall task checklist with optional Google Drive sync
+Exec=cascade-checklist
+Icon=${SNAP}/meta/gui/cascade-checklist.png
+Terminal=false
+Type=Application
+Categories=Utility;
+StartupWMClass=cascade-checklist

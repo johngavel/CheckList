@@ -23,31 +23,45 @@ public final class WaterfallValidator {
   /** Validates that all active category waterfall links are present and strictly increasing. */
   public static void validate(List<Category> categories) {
     Map<String, Category> activeById = activeMap(categories);
+    Set<String> claimedTargets = new HashSet<>();
     for (Category category : activeById.values()) {
-      String nextId = category.nextCategoryId();
-      if (nextId == null) {
-        continue;
-      }
-      if (nextId.equals(category.id())) {
-        throw new IllegalArgumentException("Category cannot link to itself: " + category.name());
-      }
-      Category next = activeById.get(nextId);
-      if (next == null) {
-        throw new IllegalArgumentException(
-            "Category '" + category.name() + "' points to missing or deleted category: " + nextId);
-      }
-      if (category.sortOrder() >= next.sortOrder()) {
-        throw new IllegalArgumentException(
-            "Category '"
-                + category.name()
-                + "' sortOrder ("
-                + category.sortOrder()
-                + ") must be less than next category '"
-                + next.name()
-                + "' sortOrder ("
-                + next.sortOrder()
-                + ")");
-      }
+      validateCategoryLink(category, activeById, claimedTargets);
+    }
+  }
+
+  private static void validateCategoryLink(
+      Category category, Map<String, Category> activeById, Set<String> claimedTargets) {
+    String nextId = category.nextCategoryId();
+    if (nextId == null) {
+      return;
+    }
+    if (nextId.equals(category.id())) {
+      throw new IllegalArgumentException("Category cannot link to itself: " + category.name());
+    }
+    if (!claimedTargets.add(nextId)) {
+      throw new IllegalArgumentException(
+          "Multiple active categories cannot share the same next category target");
+    }
+    Category next = activeById.get(nextId);
+    if (next == null) {
+      throw new IllegalArgumentException(
+          "Category '" + category.name() + "' points to missing or deleted category: " + nextId);
+    }
+    validateSortOrder(category, next);
+  }
+
+  private static void validateSortOrder(Category category, Category next) {
+    if (category.sortOrder() >= next.sortOrder()) {
+      throw new IllegalArgumentException(
+          "Category '"
+              + category.name()
+              + "' sortOrder ("
+              + category.sortOrder()
+              + ") must be less than next category '"
+              + next.name()
+              + "' sortOrder ("
+              + next.sortOrder()
+              + ")");
     }
   }
 

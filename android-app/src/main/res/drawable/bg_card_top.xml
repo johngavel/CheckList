@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item>
+    <shape android:shape="rectangle">
+      <solid android:color="@color/card_border"/>
+      <corners
+          android:topLeftRadius="12dp"
+          android:topRightRadius="12dp"
+          android:bottomLeftRadius="0dp"
+          android:bottomRightRadius="0dp"/>
+    </shape>
+  </item>
+  <item
+      android:top="1dp"
+      android:left="1dp"
+      android:right="1dp">
+    <shape android:shape="rectangle">
+      <solid android:color="@color/card_bg"/>
+      <corners
+          android:topLeftRadius="11dp"
+          android:topRightRadius="11dp"
+          android:bottomLeftRadius="0dp"
+          android:bottomRightRadius="0dp"/>
+    </shape>
+  </item>
+</layer-list>

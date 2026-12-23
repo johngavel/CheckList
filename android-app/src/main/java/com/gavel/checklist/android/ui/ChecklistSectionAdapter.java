@@ -21,8 +21,10 @@ import com.gavel.checklist.R;
 import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.Task;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -46,7 +48,9 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
 
   private record HeaderItem(Category category, int count, boolean collapsed) implements RowItem {}
 
-  private record TaskItem(Task task, String projectName) implements RowItem {}
+  private record TaskItem(
+      Task task, String projectName, LocalDate renderDate, boolean lastInSection)
+      implements RowItem {}
 
   private final RowCallbacks callbacks;
   private final List<RowItem> items = new ArrayList<>();
@@ -60,22 +64,40 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
       List<Category> categories,
       Map<String, Project> projectsById,
       Set<String> collapsedCategoryIds) {
+    submitData(tasks, categories, projectsById, collapsedCategoryIds, LocalDate.now());
+  }
+
+  void submitData(
+      List<Task> tasks,
+      List<Category> categories,
+      Map<String, Project> projectsById,
+      Set<String> collapsedCategoryIds,
+      LocalDate renderDate) {
     List<RowItem> next = new ArrayList<>();
     Map<String, List<Task>> grouped = UiFormatters.groupTasksByCategory(tasks, categories);
+    Set<String> seenCategoryIds = new HashSet<>();
     for (Category category : categories) {
-      List<Task> catTasks = grouped.getOrDefault(category.id(), List.of());
-      if (catTasks.isEmpty()) {
-        continue;
+      seenCategoryIds.add(category.id());
+      appendCategoryGroup(
+          next,
+          category,
+          grouped.getOrDefault(category.id(), List.of()),
+          projectsById,
+          collapsedCategoryIds,
+          renderDate);
+    }
+    List<Task> orphanTasks = new ArrayList<>();
+    for (Map.Entry<String, List<Task>> entry : grouped.entrySet()) {
+      if (!seenCategoryIds.contains(entry.getKey())) {
+        orphanTasks.addAll(entry.getValue());
       }
-      boolean collapsed = collapsedCategoryIds.contains(category.id());
-      next.add(new HeaderItem(category, catTasks.size(), collapsed));
-      if (!collapsed) {
-        for (Task task : catTasks) {
-          Project proj = projectsById.get(task.projectId());
-          String projectName = proj == null ? "Unknown" : proj.name();
-          next.add(new TaskItem(task, projectName));
-        }
-      }
+    }
+    if (!orphanTasks.isEmpty()) {
+      Category orphanCat =
+          new Category(
+              "__uncategorized__", "Uncategorized", Integer.MAX_VALUE, null, Instant.EPOCH, false);
+      appendCategoryGroup(
+          next, orphanCat, orphanTasks, projectsById, collapsedCategoryIds, renderDate);
     }
     List<RowItem> previous = new ArrayList<>(items);
     DiffUtil.DiffResult diff =
@@ -112,6 +134,28 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
     items.clear();
     items.addAll(next);
     diff.dispatchUpdatesTo(this);
+  }
+
+  private static void appendCategoryGroup(
+      List<RowItem> out,
+      Category category,
+      List<Task> catTasks,
+      Map<String, Project> projectsById,
+      Set<String> collapsedCategoryIds,
+      LocalDate renderDate) {
+    if (catTasks.isEmpty()) {
+      return;
+    }
+    boolean collapsed = collapsedCategoryIds.contains(category.id());
+    out.add(new HeaderItem(category, catTasks.size(), collapsed));
+    if (!collapsed) {
+      for (int i = 0; i < catTasks.size(); i++) {
+        Task task = catTasks.get(i);
+        Project proj = projectsById.get(task.projectId());
+        String projectName = proj == null ? "Unknown" : proj.name();
+        out.add(new TaskItem(task, projectName, renderDate, i == catTasks.size() - 1));
+      }
+    }
   }
 
   @Override
@@ -159,6 +203,8 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
     }
 
     void bind(HeaderItem item, RowCallbacks callbacks) {
+      itemView.setBackgroundResource(
+          item.collapsed() ? R.drawable.bg_card : R.drawable.bg_card_top);
       chevronView.setImageResource(
           item.collapsed() ? R.drawable.ic_chevron_right : R.drawable.ic_chevron_down);
       titleView.setText(item.category().name());
@@ -175,6 +221,7 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
     private final TextView titleView;
     private final TextView dueView;
     private final TextView projectView;
+    private final View dividerView;
 
     TaskHolder(@NonNull View itemView) {
       super(itemView);
@@ -182,13 +229,19 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
       this.titleView = itemView.findViewById(R.id.text_task_title);
       this.dueView = itemView.findViewById(R.id.text_task_due);
       this.projectView = itemView.findViewById(R.id.text_task_project);
+      this.dividerView = itemView.findViewById(R.id.view_row_divider);
     }
 
     void bind(TaskItem item, RowCallbacks callbacks) {
       Task task = item.task();
+      itemView.setBackgroundResource(
+          item.lastInSection() ? R.drawable.bg_card_bottom : R.drawable.bg_card_middle);
+      if (dividerView != null) {
+        dividerView.setVisibility(item.lastInSection() ? View.GONE : View.VISIBLE);
+      }
       titleView.setText(task.title());
       projectView.setText(item.projectName());
-      bindDueBadge(dueView, task.dueDate());
+      bindDueBadge(dueView, task.dueDate(), item.renderDate());
       completeButton.setOnClickListener(ignored -> callbacks.onCompleteTask().accept(task));
       itemView.setOnClickListener(ignored -> callbacks.onEditTask().accept(task));
       itemView.setOnLongClickListener(
@@ -198,9 +251,8 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
           });
     }
 
-    private static void bindDueBadge(TextView view, LocalDate dueDate) {
+    private static void bindDueBadge(TextView view, LocalDate dueDate, LocalDate today) {
       Context ctx = view.getContext();
-      LocalDate today = LocalDate.now();
       UiFormatters.DueUrgency urgency = UiFormatters.urgencyFor(dueDate, today);
       if (urgency == UiFormatters.DueUrgency.NONE) {
         view.setText("—");

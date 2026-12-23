@@ -47,6 +47,8 @@ class LogExporterTest {
     assertTrue(json.contains("Ship release"));
     assertFalse(json.contains("Undone item"));
 
+    String mdText = LogExporter.toMarkdown(2026, entries, ZoneOffset.UTC);
+    assertTrue(mdText.contains("12/21/2026 10:00"));
     Path mdPath = tempDir.resolve("summary.md");
     LogExporter.exportMarkdown(mdPath, 2026, entries);
     String md = Files.readString(mdPath);

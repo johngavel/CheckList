@@ -13,6 +13,7 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -26,6 +27,9 @@ import java.util.function.UnaryOperator;
 public final class RecurrenceEngine {
 
   private static final int BIWEEKLY_WEEKS = 2;
+  private static final long WEEKLY_DAYS = 7L;
+  private static final long BIWEEKLY_DAYS = 14L;
+  private static final int MAX_CATCH_UP_OCCURRENCES = 2_000;
   private static final int BIMONTHLY_MONTHS = 2;
   private static final int QUARTERLY_MONTHS = 3;
   private static final int SEMI_ANNUAL_MONTHS = 6;
@@ -89,6 +93,68 @@ public final class RecurrenceEngine {
     Objects.requireNonNull(runDate, "runDate must not be null");
     String key = recurringTaskId + ":" + runDate;
     return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
+  }
+
+  /**
+   * Computes the first scheduled run date on or after {@code floorDate} preserving anchor rules.
+   */
+  public static LocalDate nextRunOnOrAfter(
+      LocalDate anchorStartDate,
+      RecurrenceFrequency frequency,
+      Integer customIntervalDays,
+      LocalDate floorDate) {
+    Objects.requireNonNull(anchorStartDate, "anchorStartDate must not be null");
+    Objects.requireNonNull(frequency, "frequency must not be null");
+    Objects.requireNonNull(floorDate, "floorDate must not be null");
+    LocalDate initial = initialNextRunDate(anchorStartDate, frequency);
+    if (!initial.isBefore(floorDate)) {
+      return initial;
+    }
+    if (frequency == RecurrenceFrequency.DAILY) {
+      return floorDate;
+    }
+    if (frequency == RecurrenceFrequency.WEEKDAYS) {
+      return initialNextRunDate(floorDate, RecurrenceFrequency.WEEKDAYS);
+    }
+    Integer months = MONTH_INCREMENTS.get(frequency);
+    if (months != null) {
+      return advanceMonthsToFloor(anchorStartDate, initial, months, floorDate);
+    }
+    long stepDays = fixedDayStep(frequency, customIntervalDays);
+    long daysBehind = ChronoUnit.DAYS.between(initial, floorDate);
+    long steps = (daysBehind + stepDays - 1L) / stepDays;
+    return initial.plusDays(steps * stepDays);
+  }
+
+  private static LocalDate advanceMonthsToFloor(
+      LocalDate anchorStartDate, LocalDate initial, int stepMonths, LocalDate floorDate) {
+    long monthsBehind =
+        ChronoUnit.MONTHS.between(YearMonth.from(initial), YearMonth.from(floorDate));
+    long wholeSteps = Math.max(0L, monthsBehind / stepMonths);
+    LocalDate candidate =
+        wholeSteps == 0L
+            ? initial
+            : addMonthsClamped(anchorStartDate, initial, (int) (wholeSteps * stepMonths));
+    while (candidate.isBefore(floorDate)) {
+      candidate = addMonthsClamped(anchorStartDate, candidate, stepMonths);
+    }
+    return candidate;
+  }
+
+  private static long fixedDayStep(RecurrenceFrequency frequency, Integer customIntervalDays) {
+    if (frequency == RecurrenceFrequency.WEEKLY) {
+      return WEEKLY_DAYS;
+    }
+    if (frequency == RecurrenceFrequency.BIWEEKLY) {
+      return BIWEEKLY_DAYS;
+    }
+    if (frequency == RecurrenceFrequency.CUSTOM_DAYS) {
+      if (customIntervalDays == null || customIntervalDays <= 0) {
+        throw new IllegalArgumentException("customIntervalDays must be positive");
+      }
+      return customIntervalDays.longValue();
+    }
+    throw new IllegalStateException("Unhandled frequency: " + frequency);
   }
 
   /** Advances a run date by one interval according to {@code frequency} and anchor day. */
@@ -159,7 +225,16 @@ public final class RecurrenceEngine {
       Set<String> knownTaskIds,
       List<Task> updatedTasks) {
     LocalDate cursor = rt.nextRunDate();
+    int count = 0;
     while (!cursor.isAfter(today)) {
+      if (++count > MAX_CATCH_UP_OCCURRENCES) {
+        throw new IllegalArgumentException(
+            "Recurring schedule catch-up exceeded limit of "
+                + MAX_CATCH_UP_OCCURRENCES
+                + " occurrences for '"
+                + rt.title()
+                + "'");
+      }
       String taskId = deterministicTaskId(rt.id(), cursor);
       if (knownTaskIds.add(taskId)) {
         updatedTasks.add(

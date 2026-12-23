@@ -60,11 +60,20 @@ public final class LogExporter {
 
   /** Renders active log entries as a Markdown summary for the given year. */
   public static String toMarkdown(int year, List<CompletedLogEntry> entries) {
+    return toMarkdown(year, entries, ZoneId.systemDefault());
+  }
+
+  /**
+   * Renders active log entries as a Markdown summary using timestamps formatted in {@code zoneId}.
+   */
+  public static String toMarkdown(int year, List<CompletedLogEntry> entries, ZoneId zoneId) {
+    Objects.requireNonNull(zoneId, "zoneId must not be null");
     List<CompletedLogEntry> active = sortedActiveEntries(entries);
     StringBuilder sb = new StringBuilder();
     sb.append("# Completed Log - ").append(year).append("\n\n");
     sb.append("Total completed actions: ").append(active.size()).append("\n\n");
     for (CompletedLogEntry entry : active) {
+      String formattedTime = LOCAL_TIMESTAMP_FORMAT.format(entry.completedAt().atZone(zoneId));
       sb.append("- **")
           .append(entry.taskTitle())
           .append("** (")
@@ -72,7 +81,7 @@ public final class LogExporter {
           .append(" / ")
           .append(entry.categoryName())
           .append(") - ")
-          .append(entry.completedAt())
+          .append(formattedTime)
           .append('\n');
     }
     return sb.toString();

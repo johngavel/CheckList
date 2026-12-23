@@ -117,8 +117,10 @@ public final class CategorySectionPanel extends JPanel {
     header.addMouseListener(
         new MouseAdapter() {
           @Override
-          public void mouseClicked(MouseEvent ignored) {
-            callbacks.onToggleCollapse().accept(category);
+          public void mousePressed(MouseEvent event) {
+            if (SwingUtilities.isLeftMouseButton(event)) {
+              callbacks.onToggleCollapse().accept(category);
+            }
           }
         });
     return header;
@@ -147,10 +149,11 @@ public final class CategorySectionPanel extends JPanel {
     JPanel row = new JPanel();
     row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
     row.setOpaque(true);
+    row.setFocusable(true);
     row.setPreferredSize(new Dimension(0, TaskRowSupport.ROW_HEIGHT));
     row.setMaximumSize(new Dimension(Integer.MAX_VALUE, TaskRowSupport.ROW_HEIGHT));
 
-    row.add(createCompleteButton(task, callbacks));
+    row.add(createCompleteButton(task, row, callbacks));
     row.add(Box.createHorizontalStrut(TaskRowSupport.HEADER_GAP));
     row.add(
         TaskRowSupport.wrapFixedCell(
@@ -178,7 +181,7 @@ public final class CategorySectionPanel extends JPanel {
     return row;
   }
 
-  private static JButton createCompleteButton(Task task, SectionCallbacks callbacks) {
+  private JButton createCompleteButton(Task task, JPanel row, SectionCallbacks callbacks) {
     JButton checkBtn = new JButton(VectorIcons.checkCircle(false));
     checkBtn.setToolTipText("Complete task");
     checkBtn.setBorderPainted(false);
@@ -195,11 +198,18 @@ public final class CategorySectionPanel extends JPanel {
           @Override
           public void mouseEntered(MouseEvent ignored) {
             checkBtn.setIcon(VectorIcons.checkCircle(true));
+            hoveredRows.put(task.id(), true);
+            TaskRowSupport.applyRowState(row, task.id().equals(activeSelectedTaskId), true);
           }
 
           @Override
-          public void mouseExited(MouseEvent ignored) {
+          public void mouseExited(MouseEvent event) {
             checkBtn.setIcon(VectorIcons.checkCircle(false));
+            Point pt = SwingUtilities.convertPoint(checkBtn, event.getPoint(), row);
+            if (!row.contains(pt)) {
+              hoveredRows.put(task.id(), false);
+              TaskRowSupport.applyRowState(row, task.id().equals(activeSelectedTaskId), false);
+            }
           }
         });
     return checkBtn;
@@ -228,6 +238,7 @@ public final class CategorySectionPanel extends JPanel {
             if (!SwingUtilities.isLeftMouseButton(event)) {
               return;
             }
+            row.requestFocusInWindow();
             if (event.getClickCount() >= 2) {
               callbacks.onEditTask().accept(task);
             } else {

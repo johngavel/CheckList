@@ -111,8 +111,7 @@ final class SyncCollections {
         TaskTemplate::id,
         TaskTemplate::updatedAt,
         TaskTemplate::deleted,
-        item ->
-            item.items().stream().anyMatch(i -> scope.sharedProjectIds().contains(i.projectId())),
+        item -> SyncCollections.isSingleSharedTemplate(item, scope.sharedProjectIds()),
         item -> SyncMerger.remapTemplate(item, scope.projRemap(), scope.catRemap(), scope.now()));
   }
 
@@ -141,5 +140,14 @@ final class SyncCollections {
         CompletedLogEntry::deleted,
         item -> scope.sharedProjectIds().contains(item.projectId()),
         item -> SyncMerger.remapLogEntry(item, scope.projRemap(), scope.catRemap(), scope.now()));
+  }
+
+  static boolean isSingleSharedTemplate(TaskTemplate tpl, Set<String> sharedIds) {
+    if (tpl.items().isEmpty()) {
+      return false;
+    }
+    String firstProj = tpl.items().get(0).projectId();
+    return sharedIds.contains(firstProj)
+        && tpl.items().stream().allMatch(i -> firstProj.equals(i.projectId()));
   }
 }

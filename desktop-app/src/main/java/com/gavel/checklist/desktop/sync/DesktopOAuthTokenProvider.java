@@ -10,6 +10,7 @@ import com.gavel.checklist.core.sync.AuthException;
 import com.gavel.checklist.core.sync.AuthTokenProvider;
 import com.gavel.checklist.desktop.app.AppPaths;
 import com.google.api.client.auth.oauth2.AuthorizationCodeFlow;
+import com.google.api.client.auth.oauth2.AuthorizationCodeRequestUrl;
 import com.google.api.client.auth.oauth2.BearerToken;
 import com.google.api.client.auth.oauth2.ClientParametersAuthentication;
 import com.google.api.client.auth.oauth2.Credential;
@@ -22,6 +23,8 @@ import com.google.api.client.util.store.FileDataStoreFactory;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.awt.Desktop;
+import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -31,6 +34,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /** Loopback OAuth 2.0 {@link AuthTokenProvider} using Google Drive {@code drive.file} scope. */
@@ -48,6 +52,11 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
 
   private final Path dataDir;
   private final String bundledResourcePath;
+  private final Object receiverLock = new Object();
+  private final Object connectLock = new Object();
+  private final Object tokenIoLock = new Object();
+  private volatile LocalServerReceiver pendingReceiver;
+  private String invalidatedToken;
 
   public DesktopOAuthTokenProvider(Path dataDir) {
     this(dataDir, BUNDLED_OAUTH_RESOURCE);
@@ -60,33 +69,59 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
 
   @Override
   public boolean isConfigured() {
-    return loadClientCredentials() != null;
+    return isConfigured(System::getenv);
+  }
+
+  boolean isConfigured(Function<String, String> envLookup) {
+    return loadClientCredentials(envLookup) != null;
   }
 
   @Override
   public String getAccessToken() throws AuthException {
     ClientCredentials creds = requireCredentials();
-    try {
-      AuthorizationCodeFlow flow = buildFlow(creds);
-      Credential credential = flow.loadCredential(USER_KEY);
-      if (credential == null) {
-        throw new AuthException("Google Drive is not signed in");
+    synchronized (tokenIoLock) {
+      try {
+        AuthorizationCodeFlow flow = buildFlow(creds);
+        Credential credential = flow.loadCredential(USER_KEY);
+        if (credential == null) {
+          throw new AuthException("Google Drive is not signed in");
+        }
+        boolean forceRefresh =
+            invalidatedToken != null && invalidatedToken.equals(credential.getAccessToken());
+        refreshIfNeeded(credential, forceRefresh);
+        invalidatedToken = null;
+        String token = credential.getAccessToken();
+        if (token == null || token.isBlank()) {
+          throw new AuthException("Empty Google Drive access token");
+        }
+        return token;
+      } catch (IOException ex) {
+        throw new AuthException("Google Drive authentication failed", ex);
       }
-      refreshIfNeeded(credential);
-      String token = credential.getAccessToken();
-      if (token == null || token.isBlank()) {
-        throw new AuthException("Empty Google Drive access token");
-      }
-      return token;
-    } catch (IOException ex) {
-      throw new AuthException("Google Drive authentication failed", ex);
     }
   }
 
-  private static void refreshIfNeeded(Credential credential) throws IOException, AuthException {
+  @Override
+  public void invalidateAccessToken(String token) {
+    if (token != null && !token.isBlank()) {
+      synchronized (tokenIoLock) {
+        invalidatedToken = token;
+      }
+    }
+  }
+
+  String currentInvalidatedTokenForTest() {
+    synchronized (tokenIoLock) {
+      return invalidatedToken;
+    }
+  }
+
+  static void refreshIfNeeded(Credential credential, boolean forceRefresh)
+      throws IOException, AuthException {
     Long expiresIn = credential.getExpiresInSeconds();
     boolean needsRefresh =
-        credential.getAccessToken() == null
+        forceRefresh
+            || credential.getAccessToken() == null
             || (expiresIn != null && expiresIn <= MIN_VALID_SECONDS);
     if (needsRefresh && !credential.refreshToken()) {
       throw new AuthException("Failed to refresh Google Drive access token");
@@ -96,33 +131,85 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
   /** Launches browser-based loopback OAuth consent flow and persists refresh token locally. */
   public void connectInteractive() throws AuthException {
     ClientCredentials creds = requireCredentials();
-    try {
-      AuthorizationCodeFlow flow = buildFlow(creds);
+    synchronized (connectLock) {
+      cancelInteractive();
       LocalServerReceiver receiver = new LocalServerReceiver.Builder().setPort(-1).build();
+      synchronized (receiverLock) {
+        pendingReceiver = receiver;
+      }
       try {
-        Credential credential =
-            new AuthorizationCodeInstalledApp(flow, receiver).authorize(USER_KEY);
+        AuthorizationCodeFlow flow;
+        synchronized (tokenIoLock) {
+          flow = buildFlow(creds);
+        }
+        Credential credential = createInstalledApp(flow, receiver).authorize(USER_KEY);
         if (credential == null || credential.getAccessToken() == null) {
           throw new AuthException("OAuth sign-in did not complete");
         }
+      } catch (IOException ex) {
+        throw new AuthException("Interactive Google Drive sign-in failed: " + ex.getMessage(), ex);
       } finally {
-        receiver.stop();
+        synchronized (receiverLock) {
+          if (pendingReceiver == receiver) {
+            pendingReceiver = null;
+          }
+        }
+        stopReceiverQuietly(receiver);
       }
-    } catch (IOException ex) {
-      throw new AuthException("Interactive Google Drive sign-in failed", ex);
+    }
+  }
+
+  private static AuthorizationCodeInstalledApp createInstalledApp(
+      AuthorizationCodeFlow flow, LocalServerReceiver receiver) {
+    return new AuthorizationCodeInstalledApp(flow, receiver) {
+      @Override
+      protected void onAuthorization(AuthorizationCodeRequestUrl authorizationUrl)
+          throws IOException {
+        if (GraphicsEnvironment.isHeadless()
+            || !Desktop.isDesktopSupported()
+            || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+          throw new IOException(
+              "No desktop browser available to open Google sign-in URL: "
+                  + authorizationUrl.build());
+        }
+        super.onAuthorization(authorizationUrl);
+      }
+    };
+  }
+
+  /** Stops any active interactive OAuth receiver to abort a pending sign-in. */
+  public void cancelInteractive() {
+    LocalServerReceiver receiver;
+    synchronized (receiverLock) {
+      receiver = pendingReceiver;
+      pendingReceiver = null;
+    }
+    stopReceiverQuietly(receiver);
+  }
+
+  private static void stopReceiverQuietly(LocalServerReceiver receiver) {
+    if (receiver != null) {
+      try {
+        receiver.stop();
+      } catch (IOException ignored) {
+        // Best-effort cleanup of loopback OAuth server socket.
+      }
     }
   }
 
   /** Clears locally cached OAuth token files from {@code <dataDir>/tokens/}. */
   public void disconnect() throws IOException {
-    Path tokensDir = AppPaths.tokensDir(dataDir);
-    if (!Files.exists(tokensDir)) {
-      return;
-    }
-    try (Stream<Path> walk = Files.list(tokensDir)) {
-      for (Path entry : walk.toList()) {
-        if (Files.isRegularFile(entry)) {
-          Files.deleteIfExists(entry);
+    synchronized (tokenIoLock) {
+      invalidatedToken = null;
+      Path tokensDir = AppPaths.tokensDir(dataDir);
+      if (!Files.exists(tokensDir)) {
+        return;
+      }
+      try (Stream<Path> walk = Files.list(tokensDir)) {
+        for (Path entry : walk.toList()) {
+          if (Files.isRegularFile(entry)) {
+            Files.deleteIfExists(entry);
+          }
         }
       }
     }
@@ -139,6 +226,10 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
   }
 
   private ClientCredentials loadClientCredentials() {
+    return loadClientCredentials(System::getenv);
+  }
+
+  private ClientCredentials loadClientCredentials(Function<String, String> envLookup) {
     Path file = AppPaths.oauthClientFile(dataDir);
     if (Files.isRegularFile(file)) {
       ClientCredentials fromFile = parseClientSecretsFile(file);
@@ -146,8 +237,8 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
         return fromFile;
       }
     }
-    String envId = System.getenv(ENV_CLIENT_ID);
-    String envSecret = System.getenv(ENV_CLIENT_SECRET);
+    String envId = envLookup.apply(ENV_CLIENT_ID);
+    String envSecret = envLookup.apply(ENV_CLIENT_SECRET);
     if (envId != null && !envId.isBlank() && envSecret != null && !envSecret.isBlank()) {
       return new ClientCredentials(envId.trim(), envSecret.trim());
     }

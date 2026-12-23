@@ -8,9 +8,14 @@ plugins {
   id 'com.gradleup.shadow'
 }
 
+def defaultJvmArgs = ['-Xms32m', '-Xmx128m']
+if (System.getProperty('os.name', '').toLowerCase(Locale.ROOT).contains('linux')) {
+  defaultJvmArgs.add('--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED')
+}
+
 application {
   mainClass = 'com.gavel.checklist.desktop.Main'
-  applicationDefaultJvmArgs = ['-Xms32m', '-Xmx128m']
+  applicationDefaultJvmArgs = defaultJvmArgs
 }
 
 dependencies {
@@ -161,6 +166,7 @@ def registerWindowsInstaller = { String taskName, String pkgType ->
       '--win-shortcut',
       '--win-menu',
       '--win-per-user-install',
+      '--win-upgrade-uuid', 'a7c4e821-5b3f-4d9a-8c1e-2f7b9a6d3014',
       '--icon', file('src/main/resources/icons/icon.ico').absolutePath,
       '--dest', outDir.absolutePath
     )

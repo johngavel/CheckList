@@ -22,9 +22,11 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
@@ -54,8 +56,9 @@ public final class Main {
     if (!Arrays.asList(args).contains(SMOKE_TEST_FLAG)) {
       return false;
     }
+    Path tempDir = null;
     try {
-      Path tempDir = Files.createTempDirectory("checklist-smoke-");
+      tempDir = Files.createTempDirectory("checklist-smoke-");
       LocalRepository repo = new LocalRepository(tempDir);
       ChecklistService service = new ChecklistService(repo);
       service.initialize();
@@ -67,45 +70,66 @@ public final class Main {
       return true;
     } catch (IOException ex) {
       throw new IllegalStateException("Smoke test initialization failed", ex);
+    } finally {
+      deleteRecursivelyQuietly(tempDir);
+    }
+  }
+
+  private static void deleteRecursivelyQuietly(Path dir) {
+    if (dir == null || !Files.exists(dir)) {
+      return;
+    }
+    try (Stream<Path> walk = Files.walk(dir)) {
+      walk.sorted(Comparator.reverseOrder())
+          .forEach(
+              path -> {
+                try {
+                  Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                  // Best-effort cleanup of temp smoke-test directory.
+                }
+              });
+    } catch (IOException ignored) {
+      // Best-effort cleanup of temp smoke-test directory.
     }
   }
 
   private static void launchGui() {
     Path dataDir = AppPaths.resolveDefaultDataDir();
+    SingleInstanceLock lock = null;
     try {
-      DiagnosticLogManager.install(dataDir);
-      SingleInstanceLock lock = SingleInstanceLock.tryAcquire(dataDir);
+      lock = SingleInstanceLock.tryAcquire(dataDir);
       if (lock == null) {
-        SwingUtilities.invokeLater(
-            () ->
-                JOptionPane.showMessageDialog(
-                    null,
-                    BuildInfo.APP_NAME + " is already running for " + dataDir,
-                    BuildInfo.APP_NAME,
-                    JOptionPane.INFORMATION_MESSAGE));
+        showStartupDialog(
+            BuildInfo.APP_NAME + " is already running for " + dataDir,
+            JOptionPane.INFORMATION_MESSAGE);
         return;
       }
+      DiagnosticLogManager.install(dataDir);
       LocalRepository repository = new LocalRepository(dataDir);
       ChecklistService service = new ChecklistService(repository);
       service.initialize();
       DesktopSettings settings = new DesktopSettingsStore(dataDir).load();
       configureLinuxDesktopWmClass();
+      SingleInstanceLock acquiredLock = lock;
       SwingUtilities.invokeLater(
           () -> {
             ThemeManager.applyTheme(settings.darkMode());
-            MainFrame frame = new MainFrame(dataDir, service, repository, settings, lock);
-            frame.setVisible(true);
+            new MainFrame(dataDir, service, repository, settings, acquiredLock).setVisible(true);
           });
     } catch (IOException ex) {
+      if (lock != null) {
+        lock.close();
+      }
       LOGGER.log(Level.SEVERE, "Failed to initialize desktop application", ex);
-      SwingUtilities.invokeLater(
-          () ->
-              JOptionPane.showMessageDialog(
-                  null,
-                  "Unable to start Cascade Checklist:\n" + ex.getMessage(),
-                  BuildInfo.APP_NAME,
-                  JOptionPane.ERROR_MESSAGE));
+      showStartupDialog(
+          "Unable to start Cascade Checklist:\n" + ex.getMessage(), JOptionPane.ERROR_MESSAGE);
     }
+  }
+
+  private static void showStartupDialog(String message, int messageType) {
+    SwingUtilities.invokeLater(
+        () -> JOptionPane.showMessageDialog(null, message, BuildInfo.APP_NAME, messageType));
   }
 
   private static void configureLinuxDesktopWmClass() {

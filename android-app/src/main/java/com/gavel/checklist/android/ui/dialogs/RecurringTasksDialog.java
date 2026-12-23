@@ -6,6 +6,7 @@
 package com.gavel.checklist.android.ui.dialogs;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
 import android.widget.AdapterView;
@@ -75,41 +76,81 @@ public final class RecurringTasksDialog {
       builder.setItems(
           rows, (ignored, idx) -> showActions(context, service, items.get(idx), onDataChanged));
     }
-    builder.show();
+    DialogUiSupport.showManaged(
+        context, builder, null, () -> DialogUiSupport.kindBundle("recurring"));
+  }
+
+  public static void showFromDraft(
+      Context context, ChecklistService service, Bundle draft, Runnable onDataChanged) {
+    if (draft == null || !draft.containsKey("recTitle")) {
+      show(context, service, onDataChanged);
+      return;
+    }
+    String recId = draft.getString("recId");
+    RecurringTask existing = null;
+    if (recId != null) {
+      try {
+        existing =
+            service.listRecurringTasks().stream()
+                .filter(rt -> rt.id().equals(recId))
+                .findFirst()
+                .orElse(null);
+      } catch (IOException ignored) {
+        existing = null;
+      }
+    }
+    showEditorWithDraft(context, service, existing, draft, onDataChanged);
   }
 
   private static void showActions(
       Context context, ChecklistService service, RecurringTask task, Runnable onDataChanged) {
     String[] actions = {"Edit Schedule", "Delete Schedule"};
-    new MaterialAlertDialogBuilder(context)
-        .setTitle(task.title())
-        .setItems(
-            actions,
-            (ignored, which) -> {
-              if (which == 0) {
-                showEditor(context, service, task, onDataChanged);
-              } else {
-                DialogUiSupport.confirmDelete(
-                    context,
-                    "Delete Schedule",
-                    "Delete recurring schedule '" + task.title() + "'?",
-                    () -> {
-                      try {
-                        service.deleteRecurringTask(task.id());
-                        onDataChanged.run();
-                        show(context, service, onDataChanged);
-                      } catch (IOException ex) {
-                        DialogUiSupport.showError(context, "Failed to delete schedule", ex);
-                      }
-                    });
-              }
-            })
-        .setNegativeButton("Back", (ignored, w) -> show(context, service, onDataChanged))
-        .show();
+    DialogUiSupport.showManaged(
+        context,
+        new MaterialAlertDialogBuilder(context)
+            .setTitle(task.title())
+            .setItems(
+                actions,
+                (ignored, which) -> {
+                  if (which == 0) {
+                    showEditor(context, service, task, onDataChanged);
+                  } else {
+                    DialogUiSupport.confirmDelete(
+                        context,
+                        "Delete Schedule",
+                        "Delete recurring schedule '" + task.title() + "'?",
+                        () -> {
+                          try {
+                            service.deleteRecurringTask(task.id());
+                            onDataChanged.run();
+                            show(context, service, onDataChanged);
+                          } catch (IOException ex) {
+                            DialogUiSupport.showError(
+                                context,
+                                "Failed to delete schedule",
+                                ex,
+                                () -> show(context, service, onDataChanged));
+                          }
+                        },
+                        () -> show(context, service, onDataChanged));
+                  }
+                })
+            .setNegativeButton("Back", (ignored, w) -> show(context, service, onDataChanged)),
+        () -> show(context, service, onDataChanged),
+        () -> DialogUiSupport.kindBundle("recurring"));
   }
 
   private static void showEditor(
       Context context, ChecklistService service, RecurringTask existing, Runnable onDataChanged) {
+    showEditorWithDraft(context, service, existing, null, onDataChanged);
+  }
+
+  private static void showEditorWithDraft(
+      Context context,
+      ChecklistService service,
+      RecurringTask existing,
+      Bundle draft,
+      Runnable onDataChanged) {
     List<Project> projects;
     List<Category> categories;
     try {
@@ -120,65 +161,101 @@ public final class RecurringTasksDialog {
       return;
     }
 
-    LinearLayout form = DialogUiSupport.makeFormContainer(context);
-    EditText titleField =
-        DialogUiSupport.singleLineInput(
-            context, "Task title", existing == null ? "" : existing.title());
-    Spinner projSpinner =
-        DialogUiSupport.buildSpinner(
-            context, projectChoices(projects), existing == null ? null : existing.projectId());
-    Spinner catSpinner =
-        DialogUiSupport.buildSpinner(
-            context, categoryChoices(categories), existing == null ? null : existing.categoryId());
-    EditText startField = new EditText(context);
-    startField.setText(
-        UiFormatters.formatUsDate(existing == null ? LocalDate.now() : existing.startDate()));
+    String initTitle =
+        draft != null
+            ? draft.getString("recTitle", "")
+            : (existing == null ? "" : existing.title());
+    String initProj =
+        draft != null
+            ? draft.getString("recProjId")
+            : (existing == null ? null : existing.projectId());
+    String initCat =
+        draft != null
+            ? draft.getString("recCatId")
+            : (existing == null ? null : existing.categoryId());
+    String initStart =
+        draft != null
+            ? draft.getString("recStart", "")
+            : UiFormatters.formatUsDate(existing == null ? LocalDate.now() : existing.startDate());
+    String initFreq =
+        draft != null
+            ? draft.getString("recFreq", RecurrenceFrequency.WEEKLY.name())
+            : (existing == null ? RecurrenceFrequency.WEEKLY.name() : existing.frequency().name());
+    String initCustom =
+        draft != null
+            ? draft.getString("recCustomDays", "")
+            : (existing != null && existing.customIntervalDays() != null
+                ? String.valueOf(existing.customIntervalDays())
+                : "");
 
-    Spinner freqSpinner =
-        DialogUiSupport.buildSpinner(
-            context,
-            frequencyChoices(),
-            existing == null ? RecurrenceFrequency.WEEKLY.name() : existing.frequency().name());
+    LinearLayout form = DialogUiSupport.makeFormContainer(context);
+    EditText titleField = DialogUiSupport.singleLineInput(context, "Task title", initTitle);
+    Spinner projSpinner = DialogUiSupport.buildSpinner(context, projectChoices(projects), initProj);
+    Spinner catSpinner =
+        DialogUiSupport.buildSpinner(context, categoryChoices(categories), initCat);
+    EditText startField = new EditText(context);
+    startField.setText(initStart);
+
+    Spinner freqSpinner = DialogUiSupport.buildSpinner(context, frequencyChoices(), initFreq);
     EditText customDaysField = new EditText(context);
     customDaysField.setInputType(InputType.TYPE_CLASS_NUMBER);
     customDaysField.setHint("Days (>= 1)");
-    if (existing != null && existing.customIntervalDays() != null) {
-      customDaysField.setText(String.valueOf(existing.customIntervalDays()));
+    if (!initCustom.isEmpty()) {
+      customDaysField.setText(initCustom);
     }
-    Runnable syncCustomVisibility =
-        () -> {
-          String sel = DialogUiSupport.selectedChoiceId(freqSpinner);
-          customDaysField.setVisibility(
-              RecurrenceFrequency.CUSTOM_DAYS.name().equals(sel) ? View.VISIBLE : View.GONE);
-        };
-    freqSpinner.setOnItemSelectedListener(
-        new AdapterView.OnItemSelectedListener() {
-          @Override
-          public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-            syncCustomVisibility.run();
-          }
-
-          @Override
-          public void onNothingSelected(AdapterView<?> parent) {}
-        });
-
     DialogUiSupport.addLabeledField(context, form, "Title", titleField);
     DialogUiSupport.addLabeledField(context, form, "Project", projSpinner);
     DialogUiSupport.addLabeledField(context, form, "Category", catSpinner);
     DialogUiSupport.addLabeledField(
         context, form, "Start Date", DialogUiSupport.buildDateRow(context, startField, false));
     DialogUiSupport.addLabeledField(context, form, "Frequency", freqSpinner);
-    DialogUiSupport.addLabeledField(context, form, "Every N Days (Custom only)", customDaysField);
-    syncCustomVisibility.run();
+    var customDaysLabel =
+        DialogUiSupport.addLabeledField(
+            context, form, "Every N Days (Custom only)", customDaysField);
+    Runnable updateCustomVisibility =
+        () -> {
+          String sel = DialogUiSupport.selectedChoiceId(freqSpinner);
+          int vis = RecurrenceFrequency.CUSTOM_DAYS.name().equals(sel) ? View.VISIBLE : View.GONE;
+          customDaysLabel.setVisibility(vis);
+          customDaysField.setVisibility(vis);
+        };
+    freqSpinner.setOnItemSelectedListener(
+        new AdapterView.OnItemSelectedListener() {
+          @Override
+          public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+            updateCustomVisibility.run();
+          }
+
+          @Override
+          public void onNothingSelected(AdapterView<?> parent) {}
+        });
+    updateCustomVisibility.run();
 
     var dialog =
-        new MaterialAlertDialogBuilder(context)
-            .setTitle(existing == null ? "New Recurring Schedule" : "Edit Recurring Schedule")
-            .setView(DialogUiSupport.wrapInScroll(context, form))
-            .setNegativeButton("Cancel", (ignored, w) -> show(context, service, onDataChanged))
-            .setPositiveButton("Save", null)
-            .create();
-    dialog.show();
+        DialogUiSupport.showManaged(
+            context,
+            new MaterialAlertDialogBuilder(context)
+                .setTitle(existing == null ? "New Recurring Schedule" : "Edit Recurring Schedule")
+                .setView(DialogUiSupport.wrapInScroll(context, form))
+                .setNegativeButton("Cancel", (ignored, w) -> show(context, service, onDataChanged))
+                .setPositiveButton("Save", null),
+            () -> show(context, service, onDataChanged),
+            () -> {
+              Bundle b = DialogUiSupport.kindBundle("recurring");
+              if (existing != null) {
+                b.putString("recId", existing.id());
+              }
+              b.putString("recTitle", titleField.getText().toString());
+              b.putString("recProjId", DialogUiSupport.selectedChoiceId(projSpinner));
+              b.putString("recCatId", DialogUiSupport.selectedChoiceId(catSpinner));
+              b.putString("recStart", startField.getText().toString());
+              b.putString("recFreq", DialogUiSupport.selectedChoiceId(freqSpinner));
+              b.putString("recCustomDays", customDaysField.getText().toString());
+              return b;
+            });
+    if (dialog == null) {
+      return;
+    }
     dialog
         .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
         .setOnClickListener(
@@ -186,10 +263,7 @@ public final class RecurringTasksDialog {
               try {
                 RecurrenceFrequency freq =
                     RecurrenceFrequency.valueOf(DialogUiSupport.selectedChoiceId(freqSpinner));
-                Integer customDays =
-                    freq == RecurrenceFrequency.CUSTOM_DAYS
-                        ? Integer.parseInt(customDaysField.getText().toString().trim())
-                        : null;
+                Integer customDays = parseCustomDaysIfNeeded(freq, customDaysField);
                 RecurringTaskInput input =
                     new RecurringTaskInput(
                         titleField.getText().toString(),
@@ -211,6 +285,18 @@ public final class RecurringTasksDialog {
                 DialogUiSupport.showError(context, "Could not save schedule", ex);
               }
             });
+  }
+
+  private static Integer parseCustomDaysIfNeeded(
+      RecurrenceFrequency freq, EditText customDaysField) {
+    if (freq != RecurrenceFrequency.CUSTOM_DAYS) {
+      return null;
+    }
+    try {
+      return Integer.parseInt(customDaysField.getText().toString().trim());
+    } catch (NumberFormatException ex) {
+      throw new IllegalArgumentException("Every N Days must be a positive integer", ex);
+    }
   }
 
   private static String formatFrequency(RecurringTask r) {

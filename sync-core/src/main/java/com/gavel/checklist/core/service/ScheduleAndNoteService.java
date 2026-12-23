@@ -21,6 +21,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /** Internal service handling recurring schedules, task templates, and notes. */
 final class ScheduleAndNoteService {
@@ -69,10 +70,7 @@ final class ScheduleAndNoteService {
     List<RecurringTask> all = repository.loadRecurringTasks();
     RecurringTask existing = findActiveRecurring(all, id);
     Instant now = clock.instant();
-    LocalDate nextRun =
-        input.startDate().equals(existing.startDate()) && input.frequency() == existing.frequency()
-            ? existing.nextRunDate()
-            : RecurrenceEngine.initialNextRunDate(input.startDate(), input.frequency());
+    LocalDate nextRun = computeUpdatedNextRun(existing, input);
     RecurringTask updated =
         new RecurringTask(
             existing.id(),
@@ -88,6 +86,18 @@ final class ScheduleAndNoteService {
     repository.saveRecurringTasks(
         CatalogSupport.replaceById(all, RecurringTask::id, id, updated), now);
     return updated;
+  }
+
+  private LocalDate computeUpdatedNextRun(RecurringTask existing, RecurringTaskInput input) {
+    if (!input.startDate().equals(existing.startDate())) {
+      return RecurrenceEngine.initialNextRunDate(input.startDate(), input.frequency());
+    }
+    if (input.frequency() == existing.frequency()
+        && Objects.equals(input.customIntervalDays(), existing.customIntervalDays())) {
+      return existing.nextRunDate();
+    }
+    return RecurrenceEngine.nextRunOnOrAfter(
+        input.startDate(), input.frequency(), input.customIntervalDays(), LocalDate.now(clock));
   }
 
   void deleteRecurringTask(String id) throws IOException {

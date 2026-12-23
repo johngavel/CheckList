@@ -30,7 +30,7 @@ All code must pass local `./ci.sh` and GitHub Actions CI before being considered
 ## 3. Naming, Size & Complexity
 - **Packages:** Lowercase (`com.gavel.checklist.core.*`, `.desktop.*`, `.android.*`).
 - **Types (`class`, `interface`, `enum`):** `PascalCase` (e.g., `DriveSyncEngine`, `RecurrenceFrequency`).
-- **Methods & variables:** `camelCase` (e.g., `undoCompletion`, `nextRunDate`).
+- **Methods & variables:** `camelCase` (e.g., `undoLastCompletion`, `nextRunDate`).
 - **Constants (`static final`):** `UPPER_SNAKE_CASE` (e.g., `MAX_NOTE_LENGTH = 500`).
 - **Lines of Code (LOC) bounds:**
   - **Methods:** Target **≤ 40 lines** (split larger methods into focused, well-named helpers).

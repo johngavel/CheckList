@@ -19,7 +19,6 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 
 /** Minimal OkHttp client for Google Drive REST v3 {@code drive.file} operations. */
 public final class DriveHttpClient {
@@ -62,7 +61,9 @@ public final class DriveHttpClient {
   /** Creates a client targeting Google Drive production endpoints. */
   public DriveHttpClient(AuthTokenProvider tokenProvider) {
     this(
-        new OkHttpClient(), tokenProvider, Objects.requireNonNull(HttpUrl.parse(DEFAULT_BASE_URL)));
+        DriveTransportSupport.defaultHttpClient(),
+        tokenProvider,
+        Objects.requireNonNull(HttpUrl.parse(DEFAULT_BASE_URL)));
   }
 
   /** Creates a client with injectable {@link OkHttpClient} and base {@link HttpUrl} for tests. */
@@ -102,7 +103,8 @@ public final class DriveHttpClient {
       throws AuthException, SyncException {
     Map<String, RemoteFile> byName = new HashMap<>();
     String pageToken = null;
-    String query = "'" + escapeQuery(folderId) + "' in parents and trashed = false";
+    String query =
+        "'" + DriveTransportSupport.escapeQuery(folderId) + "' in parents and trashed = false";
     do {
       HttpUrl.Builder url =
           baseUrl
@@ -120,8 +122,8 @@ public final class DriveHttpClient {
           executeJson(new Request.Builder().url(url.build()).get(), DriveFileList.class);
       if (page.files() != null) {
         for (RemoteFile ref : page.files()) {
-          if (ref.name() != null && ref.id() != null) {
-            byName.put(ref.name(), ref);
+          if (ref != null && ref.name() != null && ref.id() != null) {
+            byName.putIfAbsent(ref.name(), ref);
           }
         }
       }
@@ -253,18 +255,21 @@ public final class DriveHttpClient {
             .addPathSegment(folderId)
             .addQueryParameter("fields", "id,name,trashed")
             .build();
-    Request request = authorizedRequest(new Request.Builder().url(url).get());
+    Request request =
+        DriveTransportSupport.authorizedRequest(
+            tokenProvider, new Request.Builder().url(url).get());
     try (Response response = httpClient.newCall(request).execute()) {
       if (response.code() == HTTP_NOT_FOUND) {
         return false;
       }
       if (response.code() == HTTP_UNAUTHORIZED) {
+        DriveTransportSupport.invalidateBearer(tokenProvider, request);
         throw new AuthException("Google Drive authorization expired (HTTP 401)");
       }
       if (!response.isSuccessful()) {
         throw new SyncException("Failed to verify Drive folder: HTTP " + response.code());
       }
-      String raw = readBody(response);
+      String raw = DriveTransportSupport.readBody(response);
       RemoteFile ref = gson.fromJson(raw, RemoteFile.class);
       return ref != null && ref.id() != null && !Boolean.TRUE.equals(ref.trashed());
     } catch (IOException ex) {
@@ -275,24 +280,31 @@ public final class DriveHttpClient {
   private String findFolderByName(String folderName) throws AuthException, SyncException {
     String query =
         "name = '"
-            + escapeQuery(folderName)
+            + DriveTransportSupport.escapeQuery(folderName)
             + "' and mimeType = '"
             + FOLDER_MIME_TYPE
             + "' and trashed = false";
-    HttpUrl url =
-        baseUrl
-            .newBuilder()
-            .addPathSegments("drive/v3/files")
-            .addQueryParameter("q", query)
-            .addQueryParameter("spaces", "drive")
-            .addQueryParameter("fields", "files(id,name)")
-            .addQueryParameter("pageSize", "10")
-            .build();
-    DriveFileList list = executeJson(new Request.Builder().url(url).get(), DriveFileList.class);
-    if (list.files() == null || list.files().isEmpty()) {
-      return null;
-    }
-    return list.files().get(0).id();
+    String pageToken = null;
+    do {
+      HttpUrl.Builder url =
+          baseUrl
+              .newBuilder()
+              .addPathSegments("drive/v3/files")
+              .addQueryParameter("q", query)
+              .addQueryParameter("spaces", "drive")
+              .addQueryParameter("fields", "nextPageToken,files(id,name)")
+              .addQueryParameter("pageSize", Integer.toString(PAGE_SIZE));
+      if (pageToken != null) {
+        url.addQueryParameter("pageToken", pageToken);
+      }
+      DriveFileList list =
+          executeJson(new Request.Builder().url(url.build()).get(), DriveFileList.class);
+      if (list.files() != null && !list.files().isEmpty() && list.files().get(0).id() != null) {
+        return list.files().get(0).id();
+      }
+      pageToken = list.nextPageToken();
+    } while (pageToken != null && !pageToken.isBlank());
+    return null;
   }
 
   /** Creates a Google Drive folder with {@code folderName} and returns its file ID. */
@@ -316,41 +328,11 @@ public final class DriveHttpClient {
 
   private <T> T executeJson(Request.Builder builder, Class<T> type)
       throws AuthException, SyncException {
-    String raw = executeText(builder);
-    return gson.fromJson(raw, type);
+    return DriveTransportSupport.executeJson(httpClient, tokenProvider, gson, builder, type);
   }
 
   private String executeText(Request.Builder builder) throws AuthException, SyncException {
-    Request request = authorizedRequest(builder);
-    try (Response response = httpClient.newCall(request).execute()) {
-      if (response.code() == HTTP_UNAUTHORIZED) {
-        throw new AuthException("Google Drive authorization expired (HTTP 401)");
-      }
-      String raw = readBody(response);
-      if (!response.isSuccessful()) {
-        throw new SyncException("Drive API request failed: HTTP " + response.code() + " - " + raw);
-      }
-      return raw;
-    } catch (IOException ex) {
-      throw new SyncException("Network error communicating with Google Drive", ex);
-    }
-  }
-
-  private Request authorizedRequest(Request.Builder builder) throws AuthException {
-    String token = tokenProvider.getAccessToken();
-    if (token == null || token.isBlank()) {
-      throw new AuthException("Missing OAuth access token");
-    }
-    return builder.header("Authorization", "Bearer " + token).build();
-  }
-
-  private static String readBody(Response response) throws IOException {
-    ResponseBody body = response.body();
-    return body == null ? "" : body.string();
-  }
-
-  private static String escapeQuery(String value) {
-    return value.replace("\\", "\\\\").replace("'", "\\'");
+    return DriveTransportSupport.executeText(httpClient, tokenProvider, builder);
   }
 
   private record DriveFileList(List<RemoteFile> files, String nextPageToken) {}

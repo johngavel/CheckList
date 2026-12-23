@@ -21,7 +21,10 @@ public final class DriveSyncWorker extends Worker {
   @NonNull
   @Override
   public Result doWork() {
-    ChecklistApp app = ChecklistApp.from(getApplicationContext());
+    return execute(ChecklistApp.from(getApplicationContext()));
+  }
+
+  static Result execute(ChecklistApp app) {
     if (app == null || app.syncController() == null) {
       return Result.success();
     }

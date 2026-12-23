@@ -110,6 +110,14 @@ public final class DialogSupport {
     form.add(field, right);
   }
 
+  /** Shows a YES/NO delete confirmation dialog and returns {@code true} if confirmed. */
+  public static boolean confirmDelete(Component parent, String itemDescription) {
+    int confirm =
+        JOptionPane.showConfirmDialog(
+            parent, "Delete " + itemDescription + "?", "Confirm Delete", JOptionPane.YES_NO_OPTION);
+    return confirm == JOptionPane.YES_OPTION;
+  }
+
   /** Selects the dropdown entry matching {@code id}. */
   public static void selectChoice(JComboBox<ComboChoice> combo, String id) {
     for (int i = 0; i < combo.getItemCount(); i++) {

@@ -7,11 +7,14 @@ package com.gavel.checklist.desktop.ui.dialogs;
 
 import com.gavel.checklist.desktop.app.AppPaths;
 import com.gavel.checklist.desktop.sync.DesktopSyncController;
+import com.gavel.checklist.desktop.sync.SyncStatusListener;
 import com.gavel.checklist.desktop.theme.ThemeManager;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Frame;
 import java.awt.GridBagLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.function.Consumer;
@@ -28,14 +31,31 @@ public final class SettingsDialog extends JDialog {
 
   private static final int PAD = 16;
 
-  private final Path dataDir;
-  private final DesktopSyncController syncController;
-  private final Consumer<Boolean> onThemeChanged;
+  private final transient Path dataDir;
+  private final transient DesktopSyncController syncController;
+  private final transient Consumer<Boolean> onThemeChanged;
   private final JLabel driveStatusLabel = new JLabel();
   private final JButton connectBtn = new JButton("Connect Google Drive");
   private final JButton disconnectBtn = new JButton("Disconnect");
   private final JButton syncNowBtn = new JButton("Sync Now");
   private final JCheckBox darkModeCheck = new JCheckBox("Dark Mode", ThemeManager.isDarkActive());
+  private boolean connectInProgress;
+  private boolean syncingNow;
+  private boolean closedCleanupDone;
+  private final transient SyncStatusListener syncObserver =
+      new SyncStatusListener() {
+        @Override
+        public void onSyncStatusChanged(SyncBannerState state, String message) {
+          if (isDisplayable()) {
+            applyLiveStatus(state, message);
+          }
+        }
+
+        @Override
+        public void onDataUpdated() {
+          // MainFrame reloads cards independently.
+        }
+      };
 
   /** Creates and displays the Settings dialog. */
   public SettingsDialog(
@@ -48,9 +68,47 @@ public final class SettingsDialog extends JDialog {
     this.syncController = syncController;
     this.onThemeChanged = onThemeChanged;
     buildUi();
+    setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+    syncController.addStatusListener(syncObserver);
+    addWindowListener(
+        new WindowAdapter() {
+          @Override
+          public void windowClosing(WindowEvent ignored) {
+            onDialogClosed();
+          }
+
+          @Override
+          public void windowClosed(WindowEvent ignored) {
+            onDialogClosed();
+          }
+        });
     refreshState();
     pack();
     setLocationRelativeTo(owner);
+  }
+
+  private void onDialogClosed() {
+    if (closedCleanupDone) {
+      return;
+    }
+    closedCleanupDone = true;
+    syncController.removeStatusListener(syncObserver);
+    if (connectInProgress) {
+      connectInProgress = false;
+      syncController.cancelPendingConnect();
+    }
+  }
+
+  private void applyLiveStatus(SyncStatusListener.SyncBannerState state, String message) {
+    syncingNow = state == SyncStatusListener.SyncBannerState.SYNCING;
+    if (syncController.isSyncEnabled()) {
+      driveStatusLabel.setText("Connected (/GavelChecklistData/) — " + message);
+    } else if (syncingNow) {
+      driveStatusLabel.setText(message);
+    }
+    connectBtn.setEnabled(!syncController.isSyncEnabled() && !connectInProgress);
+    disconnectBtn.setEnabled(syncController.isSyncEnabled() && !connectInProgress);
+    syncNowBtn.setEnabled(syncController.isSyncEnabled() && !syncingNow && !connectInProgress);
   }
 
   private void buildUi() {
@@ -69,6 +127,7 @@ public final class SettingsDialog extends JDialog {
     JPanel south = new JPanel(new FlowLayout(FlowLayout.RIGHT));
     JButton closeBtn = new JButton("Close");
     closeBtn.addActionListener(ignored -> dispose());
+    getRootPane().setDefaultButton(closeBtn);
     south.add(closeBtn);
     root.add(south, BorderLayout.SOUTH);
     setContentPane(root);
@@ -96,9 +155,9 @@ public final class SettingsDialog extends JDialog {
     } else {
       driveStatusLabel.setText("Needs oauth-client.json in " + AppPaths.oauthClientFile(dataDir));
     }
-    connectBtn.setEnabled(!enabled);
-    disconnectBtn.setEnabled(enabled);
-    syncNowBtn.setEnabled(enabled);
+    connectBtn.setEnabled(!enabled && !connectInProgress);
+    disconnectBtn.setEnabled(enabled && !connectInProgress);
+    syncNowBtn.setEnabled(enabled && !syncingNow && !connectInProgress);
   }
 
   private void connectDrive() {
@@ -112,10 +171,20 @@ public final class SettingsDialog extends JDialog {
           JOptionPane.INFORMATION_MESSAGE);
       return;
     }
+    connectInProgress = true;
     connectBtn.setEnabled(false);
     syncController.connectDrive(
-        this::refreshState,
+        () -> {
+          connectInProgress = false;
+          if (isDisplayable()) {
+            refreshState();
+          }
+        },
         err -> {
+          connectInProgress = false;
+          if (!isDisplayable()) {
+            return;
+          }
           DialogSupport.showError(
               this, "Google Drive connect failed", new IllegalStateException(err));
           refreshState();

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Copyright (c) 2026 John J. Gavel
+# SPDX-License-Identifier: MIT
+set -eu
+
+JAVA_BIN=""
+for candidate in "$SNAP"/usr/lib/jvm/java-21-openjdk-*/bin/java "$SNAP"/usr/bin/java; do
+  if [ -x "$candidate" ]; then
+    JAVA_BIN="$candidate"
+    break
+  fi
+done
+
+if [ -z "$JAVA_BIN" ]; then
+  echo "Unable to locate OpenJDK 21 runtime inside snap" >&2
+  exit 1
+fi
+
+exec "$JAVA_BIN" -Xms32m -Xmx128m --add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED -jar "$SNAP/jar/checklist-desktop.jar" "$@"

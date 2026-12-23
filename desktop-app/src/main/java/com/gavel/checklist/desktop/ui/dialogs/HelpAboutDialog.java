@@ -6,9 +6,11 @@
 package com.gavel.checklist.desktop.ui.dialogs;
 
 import com.gavel.checklist.core.BuildInfo;
+import com.gavel.checklist.desktop.app.AppPaths;
 import com.gavel.checklist.desktop.app.DiagnosticLogManager;
 import com.gavel.checklist.desktop.theme.ThemeManager;
 import java.awt.BorderLayout;
+import java.awt.Desktop;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Frame;
@@ -80,6 +82,7 @@ public final class HelpAboutDialog extends JDialog {
     south.add(androidBtn);
     south.add(githubBtn);
     south.add(closeBtn);
+    getRootPane().setDefaultButton(closeBtn);
     root.add(south, BorderLayout.SOUTH);
     setContentPane(root);
   }
@@ -97,15 +100,35 @@ public final class HelpAboutDialog extends JDialog {
     panel.add(new JScrollPane(area), BorderLayout.CENTER);
 
     JPanel bar = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+    JButton openBtn = new JButton("Open Log File");
+    openBtn.addActionListener(ignored -> openLogFile());
     JButton copyBtn = new JButton("Copy Diagnostic Log");
     copyBtn.addActionListener(
         ignored -> {
           DialogSupport.copyToClipboard(area.getText());
           JOptionPane.showMessageDialog(this, "Copied recent log entries to clipboard.");
         });
+    bar.add(openBtn);
     bar.add(copyBtn);
     panel.add(bar, BorderLayout.SOUTH);
     return panel;
+  }
+
+  private void openLogFile() {
+    Path logDir = AppPaths.logsDir(dataDir);
+    Path target =
+        java.nio.file.Files.exists(AppPaths.mainLogFile(dataDir))
+            ? AppPaths.mainLogFile(dataDir)
+            : logDir;
+    try {
+      if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+        Desktop.getDesktop().open(target.toFile());
+        return;
+      }
+      JOptionPane.showMessageDialog(this, "Diagnostic log location:\n" + target);
+    } catch (IOException ex) {
+      DialogSupport.showError(this, "Unable to open log file", ex);
+    }
   }
 
   private static JScrollPane readOnlyArea(String content) {
@@ -124,6 +147,7 @@ public final class HelpAboutDialog extends JDialog {
           moves the task to its Category's configured Next Category (or marks it done if none).
         - Undo (Ctrl+Z): Reverts the most recent completion (up to 50 steps) and removes its log entry.
         - Due Date Cues: Red = overdue or due today; Yellow = due within 7 days.
+        - Upcoming (7d) Filter: Shows tasks due within 7 days AND keeps tasks with no due date visible.
         - Notes: Can be Stand-alone, Project-only, or Project + Category (max 500 characters).
         - How to Share a Project (2-User Sync):
           1. Both users connect Google Drive in Settings (personal data stays private in /GavelChecklistData/).
@@ -136,7 +160,7 @@ public final class HelpAboutDialog extends JDialog {
           * F5: Sync Now
           * Enter: Edit selected task
           * Delete: Delete selected task
-          * Esc: Close active dialog
+          * Esc: Unselect task (main window) or close active dialog
         """;
   }
 
@@ -148,7 +172,7 @@ public final class HelpAboutDialog extends JDialog {
         - OkHttp (Apache License 2.0) — https://square.github.io/okhttp/
         - FlatLaf (Apache License 2.0) — https://www.formdev.com/flatlaf/
         - Google OAuth Client for Java (Apache License 2.0) — https://github.com/googleapis/google-oauth-java-client
-        - ArchUnit & JUnit 5 (Eclipse Public License 2.0 / Apache 2.0, test only)
+        - ArchUnit & JUnit 6 (Eclipse Public License 2.0 / Apache 2.0, test only)
         """;
   }
 }

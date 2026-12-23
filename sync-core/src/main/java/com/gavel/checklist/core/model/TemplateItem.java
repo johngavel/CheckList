@@ -22,5 +22,8 @@ public record TemplateItem(
     title = ValidationUtils.requireSingleLine(title, "TemplateItem title");
     projectId = ValidationUtils.requireId(projectId, "TemplateItem projectId");
     categoryId = ValidationUtils.requireId(categoryId, "TemplateItem categoryId");
+    if (dueOffsetDays != null && dueOffsetDays < 0) {
+      throw new IllegalArgumentException("TemplateItem dueOffsetDays must be >= 0");
+    }
   }
 }

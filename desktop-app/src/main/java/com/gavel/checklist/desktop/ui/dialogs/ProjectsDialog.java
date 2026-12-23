@@ -7,6 +7,7 @@ package com.gavel.checklist.desktop.ui.dialogs;
 
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.service.ChecklistService;
+import com.gavel.checklist.core.storage.SeedData;
 import com.gavel.checklist.core.sync.ShareProjectResult;
 import com.gavel.checklist.desktop.sync.DesktopSyncController;
 import com.gavel.checklist.desktop.theme.ThemeManager;
@@ -43,7 +44,10 @@ public final class ProjectsDialog extends JDialog {
   private final JButton shareBtn = new JButton("Share...");
   private final JButton joinBtn = new JButton("Join Shared...");
   private final JButton leaveBtn = new JButton("Leave Shared");
+  private final JButton renameBtn = new JButton("Rename");
   private final JButton deleteBtn = new JButton("Delete");
+  private boolean shareInProgress;
+  private boolean joinInProgress;
 
   /** Creates and displays the Projects dialog without Drive sharing controls. */
   public ProjectsDialog(Frame owner, ChecklistService service, Runnable onChanged) {
@@ -101,8 +105,8 @@ public final class ProjectsDialog extends JDialog {
     JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT));
     JButton addBtn = new JButton("Add");
     ThemeManager.stylePrimaryButton(addBtn);
+    getRootPane().setDefaultButton(addBtn);
     addBtn.addActionListener(ignored -> addProject());
-    JButton renameBtn = new JButton("Rename");
     renameBtn.addActionListener(ignored -> renameSelected());
     deleteBtn.addActionListener(ignored -> deleteSelected());
     JButton closeBtn = new JButton("Close");
@@ -123,9 +127,28 @@ public final class ProjectsDialog extends JDialog {
     }
     boolean hasSelection = row != null;
     boolean isShared = hasSelection && row.project().isShared();
-    shareBtn.setEnabled(hasSelection && syncController != null);
+    boolean isGeneral = hasSelection && SeedData.GENERAL_PROJECT_ID.equals(row.project().id());
+    boolean syncReady = syncController != null && syncController.isSyncEnabled();
+    shareBtn.setEnabled(
+        canShareProject(hasSelection ? row.project() : null, syncReady, shareInProgress));
+    shareBtn.setToolTipText(
+        isGeneral ? "The default General project stays private and cannot be shared" : null);
+    joinBtn.setEnabled(syncReady && !joinInProgress);
+    renameBtn.setEnabled(hasSelection);
+    deleteBtn.setEnabled(hasSelection && !isShared);
     leaveBtn.setVisible(isShared);
     deleteBtn.setVisible(!isShared);
+    if (leaveBtn.getParent() != null) {
+      leaveBtn.getParent().revalidate();
+      leaveBtn.getParent().repaint();
+    }
+  }
+
+  static boolean canShareProject(Project project, boolean syncReady, boolean shareInProgress) {
+    return project != null
+        && !SeedData.GENERAL_PROJECT_ID.equals(project.id())
+        && syncReady
+        && !shareInProgress;
   }
 
   private void refreshList() {
@@ -167,7 +190,8 @@ public final class ProjectsDialog extends JDialog {
 
   private void deleteSelected() {
     ProjectRow selected = projectList.getSelectedValue();
-    if (selected == null) {
+    if (selected == null
+        || !DialogSupport.confirmDelete(this, "project '" + selected.project().name() + "'")) {
       return;
     }
     try {
@@ -194,13 +218,25 @@ public final class ProjectsDialog extends JDialog {
     if (email == null) {
       return;
     }
-    shareBtn.setEnabled(false);
+    shareInProgress = true;
+    onSelectionChanged();
     syncController.shareProject(
         selected.project().id(),
         email.trim(),
-        this::showShareResult,
+        result -> {
+          shareInProgress = false;
+          if (!isDisplayable()) {
+            return;
+          }
+          onSelectionChanged();
+          showShareResult(result);
+        },
         err -> {
-          shareBtn.setEnabled(true);
+          shareInProgress = false;
+          if (!isDisplayable()) {
+            return;
+          }
+          onSelectionChanged();
           DialogSupport.showError(this, "Could not share project", new IllegalStateException(err));
         });
   }
@@ -244,17 +280,26 @@ public final class ProjectsDialog extends JDialog {
     if (linkOrId == null || linkOrId.isBlank()) {
       return;
     }
-    joinBtn.setEnabled(false);
+    joinInProgress = true;
+    onSelectionChanged();
     syncController.joinSharedProject(
         linkOrId.trim(),
         project -> {
-          joinBtn.setEnabled(true);
+          joinInProgress = false;
+          if (!isDisplayable()) {
+            return;
+          }
+          onSelectionChanged();
           onChanged.run();
           refreshList();
           JOptionPane.showMessageDialog(this, "Joined shared project '" + project.name() + "'.");
         },
         err -> {
-          joinBtn.setEnabled(true);
+          joinInProgress = false;
+          if (!isDisplayable()) {
+            return;
+          }
+          onSelectionChanged();
           DialogSupport.showError(
               this, "Could not join shared project", new IllegalStateException(err));
         });

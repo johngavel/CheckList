@@ -59,6 +59,10 @@ public final class TemplatesDialog extends JDialog {
   private final JComboBox<DialogSupport.ComboChoice> itemProjectCombo = new JComboBox<>();
   private final JComboBox<DialogSupport.ComboChoice> itemCategoryCombo = new JComboBox<>();
   private final JTextField dueOffsetField = new JTextField(OFFSET_COLS);
+  private final JButton updateItemBtn = new JButton("Update Item");
+  private final JButton removeItemBtn = new JButton("Remove Item");
+  private final JButton moveItemUpBtn = new JButton("Move Up");
+  private final JButton moveItemDownBtn = new JButton("Move Down");
 
   /** Creates and displays the Templates dialog. */
   public TemplatesDialog(Frame owner, ChecklistService service, Runnable onChanged) {
@@ -94,10 +98,8 @@ public final class TemplatesDialog extends JDialog {
     JPanel applyPanel = new JPanel(new BorderLayout(SMALL_GAP, SMALL_GAP));
     applyPanel.setBorder(BorderFactory.createTitledBorder("Apply Template"));
     applyPanel.add(overrideProjectCombo, BorderLayout.CENTER);
-    JButton applyBtn = new JButton("Apply");
-    applyBtn.addActionListener(ignored -> applySelectedTemplate());
-    JButton delBtn = new JButton("Delete Template");
-    delBtn.addActionListener(ignored -> deleteSelectedTemplate());
+    JButton applyBtn = btn("Apply", this::applySelectedTemplate);
+    JButton delBtn = btn("Delete Template", this::deleteSelectedTemplate);
     JPanel btns = new JPanel(new FlowLayout(FlowLayout.RIGHT));
     btns.add(delBtn);
     btns.add(applyBtn);
@@ -114,6 +116,7 @@ public final class TemplatesDialog extends JDialog {
     right.add(top, BorderLayout.NORTH);
 
     itemList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+    itemList.addListSelectionListener(ignored -> loadSelectedItemIntoEditor());
     right.add(new JScrollPane(itemList), BorderLayout.CENTER);
 
     JPanel bottom = new JPanel(new BorderLayout(SMALL_GAP, SMALL_GAP));
@@ -125,18 +128,26 @@ public final class TemplatesDialog extends JDialog {
 
   private JPanel buildItemEditor() {
     JPanel form = new JPanel(new GridBagLayout());
-    form.setBorder(BorderFactory.createTitledBorder("Add Item"));
+    form.setBorder(BorderFactory.createTitledBorder("Template Item"));
     int row = 0;
     DialogSupport.addFormRow(form, row++, "Title:", itemTitleField);
     DialogSupport.addFormRow(form, row++, "Project:", itemProjectCombo);
     DialogSupport.addFormRow(form, row++, "Category:", itemCategoryCombo);
     DialogSupport.addFormRow(form, row++, "Due Offset (days):", dueOffsetField);
     JPanel itemBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-    JButton addItemBtn = new JButton("Add Item");
-    addItemBtn.addActionListener(ignored -> addItemToModel());
-    JButton removeItemBtn = new JButton("Remove Selected Item");
+    JButton addItemBtn = btn("Add Item", () -> saveItem(false));
+    moveItemUpBtn.setEnabled(false);
+    moveItemUpBtn.addActionListener(ignored -> moveSelectedItem(-1));
+    moveItemDownBtn.setEnabled(false);
+    moveItemDownBtn.addActionListener(ignored -> moveSelectedItem(1));
+    updateItemBtn.setEnabled(false);
+    updateItemBtn.addActionListener(ignored -> saveItem(true));
+    removeItemBtn.setEnabled(false);
     removeItemBtn.addActionListener(ignored -> removeSelectedItem());
+    itemBtns.add(moveItemUpBtn);
+    itemBtns.add(moveItemDownBtn);
     itemBtns.add(removeItemBtn);
+    itemBtns.add(updateItemBtn);
     itemBtns.add(addItemBtn);
     DialogSupport.addFormRow(form, row++, "", itemBtns);
     return form;
@@ -144,17 +155,28 @@ public final class TemplatesDialog extends JDialog {
 
   private JPanel buildSaveButtons() {
     JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-    JButton createBtn = new JButton("Save as New");
+    JButton createBtn = btn("Save as New", () -> saveTemplate(false));
     ThemeManager.stylePrimaryButton(createBtn);
-    createBtn.addActionListener(ignored -> saveTemplate(false));
-    JButton updateBtn = new JButton("Update Selected");
-    updateBtn.addActionListener(ignored -> saveTemplate(true));
-    JButton closeBtn = new JButton("Close");
-    closeBtn.addActionListener(ignored -> dispose());
+    getRootPane().setDefaultButton(createBtn);
+    panel.add(btn("New / Clear", this::resetTemplateEditor));
     panel.add(createBtn);
-    panel.add(updateBtn);
-    panel.add(closeBtn);
+    panel.add(btn("Update Selected", () -> saveTemplate(true)));
+    panel.add(btn("Close", this::dispose));
     return panel;
+  }
+
+  private static JButton btn(String label, Runnable action) {
+    JButton button = new JButton(label);
+    button.addActionListener(ignored -> action.run());
+    return button;
+  }
+
+  private void resetTemplateEditor() {
+    templateList.clearSelection();
+    nameField.setText("");
+    itemModel.clear();
+    itemList.clearSelection();
+    clearItemEditor();
   }
 
   private void loadData() {
@@ -172,22 +194,35 @@ public final class TemplatesDialog extends JDialog {
       for (Category category : service.listCategories()) {
         itemCategoryCombo.addItem(new DialogSupport.ComboChoice(category.id(), category.name()));
       }
-      refreshTemplateList();
+      refreshTemplateList(null);
     } catch (IOException ex) {
       DialogSupport.showError(this, "Failed to load template options", ex);
     }
   }
 
-  private void refreshTemplateList() throws IOException {
+  private void refreshTemplateList(String selectTemplateId) throws IOException {
     templateModel.clear();
+    int selectedIdx = -1;
     for (TaskTemplate template : service.listTemplates()) {
-      templateModel.addElement(new TemplateRow(template));
+      TemplateRow row = new TemplateRow(template);
+      templateModel.addElement(row);
+      if (template.id().equals(selectTemplateId)) {
+        selectedIdx = templateModel.size() - 1;
+      }
+    }
+    if (selectedIdx >= 0) {
+      templateList.setSelectedIndex(selectedIdx);
+    } else {
+      nameField.setText("");
+      itemModel.clear();
+      clearItemEditor();
     }
   }
 
   private void loadSelectedTemplate() {
     TemplateRow selected = templateList.getSelectedValue();
     itemModel.clear();
+    clearItemEditor();
     if (selected == null) {
       return;
     }
@@ -197,28 +232,83 @@ public final class TemplatesDialog extends JDialog {
     }
   }
 
-  private void addItemToModel() {
+  private void loadSelectedItemIntoEditor() {
+    int idx = itemList.getSelectedIndex();
+    boolean hasSelection = idx >= 0;
+    updateItemBtn.setEnabled(hasSelection);
+    removeItemBtn.setEnabled(hasSelection);
+    moveItemUpBtn.setEnabled(idx > 0);
+    moveItemDownBtn.setEnabled(hasSelection && idx + 1 < itemModel.size());
+    if (!hasSelection) {
+      return;
+    }
+    TemplateItem item = itemModel.get(idx).item();
+    itemTitleField.setText(item.title());
+    DialogSupport.selectChoice(itemProjectCombo, item.projectId());
+    DialogSupport.selectChoice(itemCategoryCombo, item.categoryId());
+    dueOffsetField.setText(
+        item.dueOffsetDays() == null ? "" : Integer.toString(item.dueOffsetDays()));
+  }
+
+  private void saveItem(boolean updateExisting) {
+    int idx = itemList.getSelectedIndex();
+    if (updateExisting && idx < 0) {
+      return;
+    }
+    TemplateItem item = buildItemFromEditor();
+    if (item == null) {
+      return;
+    }
+    if (updateExisting) {
+      itemModel.set(idx, new ItemRow(item));
+      itemList.clearSelection();
+    } else {
+      itemModel.addElement(new ItemRow(item));
+    }
+    clearItemEditor();
+  }
+
+  private TemplateItem buildItemFromEditor() {
     DialogSupport.ComboChoice proj = (DialogSupport.ComboChoice) itemProjectCombo.getSelectedItem();
     DialogSupport.ComboChoice cat = (DialogSupport.ComboChoice) itemCategoryCombo.getSelectedItem();
     if (proj == null || cat == null) {
-      return;
+      return null;
     }
     try {
       String rawOffset = dueOffsetField.getText().trim();
       Integer offset = rawOffset.isEmpty() ? null : Integer.parseInt(rawOffset);
-      itemModel.addElement(
-          new ItemRow(new TemplateItem(itemTitleField.getText(), proj.id(), cat.id(), offset)));
-      itemTitleField.setText("");
-      dueOffsetField.setText("");
+      return new TemplateItem(itemTitleField.getText(), proj.id(), cat.id(), offset);
     } catch (IllegalArgumentException ex) {
       DialogSupport.showError(this, "Invalid template item", ex);
+      return null;
     }
+  }
+
+  private void clearItemEditor() {
+    itemTitleField.setText("");
+    dueOffsetField.setText("");
+    updateItemBtn.setEnabled(false);
+    removeItemBtn.setEnabled(false);
+    moveItemUpBtn.setEnabled(false);
+    moveItemDownBtn.setEnabled(false);
+  }
+
+  private void moveSelectedItem(int delta) {
+    int idx = itemList.getSelectedIndex();
+    int targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= itemModel.size()) {
+      return;
+    }
+    ItemRow moved = itemModel.remove(idx);
+    itemModel.add(targetIdx, moved);
+    itemList.setSelectedIndex(targetIdx);
   }
 
   private void removeSelectedItem() {
     int idx = itemList.getSelectedIndex();
     if (idx >= 0) {
       itemModel.remove(idx);
+      clearItemEditor();
     }
   }
 
@@ -228,25 +318,36 @@ public final class TemplatesDialog extends JDialog {
       items.add(itemModel.get(i).item());
     }
     try {
+      TaskTemplate saved;
       if (updateSelected) {
         TemplateRow selected = templateList.getSelectedValue();
         if (selected == null) {
           throw new IllegalArgumentException("Select a template to update");
         }
-        service.updateTemplate(selected.template().id(), nameField.getText(), items);
+        saved = service.updateTemplate(selected.template().id(), nameField.getText(), items);
       } else {
-        service.createTemplate(nameField.getText(), items);
+        saved = service.createTemplate(nameField.getText(), items);
       }
       onChanged.run();
-      refreshTemplateList();
+      refreshTemplateList(saved.id());
     } catch (IllegalArgumentException | IOException ex) {
       DialogSupport.showError(this, "Cannot save template", ex);
     }
   }
 
-  private void deleteSelectedTemplate() {
+  private TemplateRow requireSelectedTemplate(String action) {
     TemplateRow selected = templateList.getSelectedValue();
     if (selected == null) {
+      DialogSupport.showError(
+          this, "Select template", new IllegalArgumentException("Select a template to " + action));
+    }
+    return selected;
+  }
+
+  private void deleteSelectedTemplate() {
+    TemplateRow selected = requireSelectedTemplate("delete");
+    if (selected == null
+        || !DialogSupport.confirmDelete(this, "template '" + selected.template().name() + "'")) {
       return;
     }
     try {
@@ -254,14 +355,14 @@ public final class TemplatesDialog extends JDialog {
       nameField.setText("");
       itemModel.clear();
       onChanged.run();
-      refreshTemplateList();
+      refreshTemplateList(null);
     } catch (IOException ex) {
       DialogSupport.showError(this, "Cannot delete template", ex);
     }
   }
 
   private void applySelectedTemplate() {
-    TemplateRow selected = templateList.getSelectedValue();
+    TemplateRow selected = requireSelectedTemplate("apply");
     if (selected == null) {
       return;
     }

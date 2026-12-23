@@ -21,7 +21,7 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 - [x] **GitHub Actions Release Secrets (for signed APK & bundled Desktop OAuth in Releases):**
   - Add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `DESKTOP_OAUTH_CLIENT_JSON` under **GitHub Repo → Settings → Secrets and variables → Actions**.
 - [x] **Clean `./ci.sh` build:**
-  - Verified `./ci.sh` exits `0` (`v0.1.0+45`) with `dist/checklist-desktop.jar`, `dist/cascade-checklist_*.deb` (`dpkg-deb -I` valid), and signed `dist/checklist-android.apk` (`apksigner verify` SHA-1 match).
+  - Verified `./ci.sh` exits `0` (`v0.1.4`) with `dist/checklist-desktop.jar`, `dist/cascade-checklist_*.deb` (`dpkg-deb -I` valid), and signed `dist/checklist-android.apk` (`apksigner verify` SHA-1 match).
 
 ---
 
@@ -49,7 +49,7 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 - [ ] **Undo Completion:** Click **Undo** after finishing the final stage; confirm task returns to the open list in its prior Category and its completion log entry disappears from **Completed Log**.
 - [ ] **Delete vs Complete:** Delete an open task and confirm it vanishes from the open list without adding a row to **Completed Log**.
 - [ ] **Recurring Tasks:** Create a schedule (`Daily`, `WEEKDAYS`, or `CUSTOM_DAYS`) with `startDate <= today`, trigger refresh/midnight catch-up, and verify open tasks appear with no due date without duplicates.
-- [ ] **Templates & Apply Override:** Create a brand-new template, tap **+ Add Item** to add 2+ items with due-date offsets, save the template, apply it with an **Override Project**, and verify all spawned tasks receive the overridden Project.
+- [ ] **Templates & Apply Override:** Create a brand-new template, tap **+ Add Item** to add 2+ items with due-date offsets, edit an existing item (Desktop: **Update Item**; Android: tap item or **Edit Item**), delete an item (Desktop: **Remove Item**; Android: **Delete** inside **Edit Template Item**), save the template, apply it with an **Override Project**, and verify all spawned tasks receive the overridden Project.
 - [ ] **Upcoming (7d) Filter:** Create tasks due today, `+20d`, and with **no due date**; toggle **Upcoming (7d)** on Desktop and Android and confirm undated tasks remain visible while `+20d` tasks are hidden.
 - [ ] **Notes Scoping & Limit:** Create stand-alone, project-only, and project+category notes; verify live `X / 500` counter, filtering (including `None / Stand-alone`), and sorting.
 - [ ] **Completed Log Export:** Filter **Completed Log** by Year and Project, then export both **CSV** and **JSON** on Desktop and Android (via Storage Access Framework).

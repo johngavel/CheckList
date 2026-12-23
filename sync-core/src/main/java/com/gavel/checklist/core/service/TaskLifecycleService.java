@@ -19,8 +19,10 @@ import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Internal service handling open tasks, completions, completion logs, and undo history. */
 final class TaskLifecycleService {
@@ -94,6 +96,9 @@ final class TaskLifecycleService {
             now,
             true);
     repository.saveTasks(CatalogSupport.replaceById(all, Task::id, taskId, deleted), now);
+    synchronized (undoStack) {
+      undoStack.removeIf(r -> taskId.equals(r.taskId()));
+    }
   }
 
   CompletionReceipt completeTask(String taskId) throws IOException {
@@ -125,22 +130,58 @@ final class TaskLifecycleService {
   }
 
   boolean canUndo() {
-    return !undoStack.isEmpty();
+    synchronized (undoStack) {
+      return !undoStack.isEmpty();
+    }
   }
 
   int undoStackSize() {
-    return undoStack.size();
+    synchronized (undoStack) {
+      return undoStack.size();
+    }
   }
 
   void clearUndoHistory() {
-    undoStack.clear();
+    synchronized (undoStack) {
+      undoStack.clear();
+    }
+  }
+
+  void discardReceiptsForProject(String projectId) throws IOException {
+    Set<String> projectTaskIds = new HashSet<>();
+    for (Task t : repository.loadTasks()) {
+      if (projectId.equals(t.projectId())) {
+        projectTaskIds.add(t.id());
+      }
+    }
+    synchronized (undoStack) {
+      undoStack.removeIf(r -> projectTaskIds.contains(r.taskId()));
+    }
   }
 
   Task undoLastCompletion() throws IOException {
-    if (undoStack.isEmpty()) {
-      throw new IllegalStateException("Nothing to undo");
+    CompletionReceipt receipt;
+    synchronized (undoStack) {
+      if (undoStack.isEmpty()) {
+        throw new IllegalStateException("Nothing to undo");
+      }
+      receipt = undoStack.peek();
     }
-    CompletionReceipt receipt = undoStack.pop();
+    try {
+      Task restored = applyUndo(receipt);
+      synchronized (undoStack) {
+        undoStack.remove(receipt);
+      }
+      return restored;
+    } catch (IllegalArgumentException | IllegalStateException ex) {
+      synchronized (undoStack) {
+        undoStack.remove(receipt);
+      }
+      throw ex;
+    }
+  }
+
+  private Task applyUndo(CompletionReceipt receipt) throws IOException {
     List<Task> allTasks = repository.loadTasks();
     Task task =
         allTasks.stream()
@@ -220,10 +261,12 @@ final class TaskLifecycleService {
   }
 
   private void pushUndoReceipt(CompletionReceipt receipt) {
-    if (undoStack.size() >= ChecklistConstants.MAX_UNDO_STACK) {
-      undoStack.removeLast();
+    synchronized (undoStack) {
+      if (undoStack.size() >= ChecklistConstants.MAX_UNDO_STACK) {
+        undoStack.removeLast();
+      }
+      undoStack.push(receipt);
     }
-    undoStack.push(receipt);
   }
 
   private static String resolveActiveNextCategory(List<Category> categories, Category currentCat) {

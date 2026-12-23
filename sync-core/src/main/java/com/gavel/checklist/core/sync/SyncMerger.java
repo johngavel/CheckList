@@ -16,11 +16,14 @@ import com.gavel.checklist.core.model.TemplateItem;
 import com.gavel.checklist.core.storage.LocalRepository;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -58,7 +61,7 @@ final class SyncMerger {
       if (project.deleted()) {
         continue;
       }
-      String key = project.name().toLowerCase(Locale.ROOT);
+      String key = projectDedupKey(project);
       Project winner = winnersByName.get(key);
       if (winner == null) {
         winnersByName.put(key, project);
@@ -70,11 +73,7 @@ final class SyncMerger {
         remap.put(project.id(), winner.id());
       }
     }
-    addDeletedNameRemaps(
-        merged,
-        winnersByName,
-        new NameSchema<>(Project::deleted, Project::name, Project::id),
-        remap);
+    addDeletedProjectRemaps(merged, winnersByName, remap);
     List<Project> updated =
         merged.stream()
             .map(
@@ -83,8 +82,9 @@ final class SyncMerger {
                         ? new Project(p.id(), p.name(), p.sharedFolderId(), now, true)
                         : p)
             .toList();
+    List<Project> uniqueNames = SharedProjectSync.disambiguateActiveProjectNames(updated);
     return new DedupResult<>(
-        LocalRepository.prune(updated, Project::deleted, Project::updatedAt, now),
+        LocalRepository.prune(uniqueNames, Project::deleted, Project::updatedAt, now),
         Map.copyOf(remap));
   }
 
@@ -125,7 +125,14 @@ final class SyncMerger {
     if (projId.equals(task.projectId()) && catId.equals(task.categoryId())) {
       return task;
     }
-    return new Task(task.id(), task.title(), projId, catId, task.dueDate(), now, task.deleted());
+    return new Task(
+        task.id(),
+        task.title(),
+        projId,
+        catId,
+        task.dueDate(),
+        now == null ? task.updatedAt() : now,
+        task.deleted());
   }
 
   static RecurringTask remapRecurringTask(
@@ -147,7 +154,7 @@ final class SyncMerger {
         rt.frequency(),
         rt.customIntervalDays(),
         rt.nextRunDate(),
-        now,
+        now == null ? rt.updatedAt() : now,
         rt.deleted());
   }
 
@@ -166,7 +173,11 @@ final class SyncMerger {
       }
       items.add(new TemplateItem(item.title(), projId, catId, item.dueOffsetDays()));
     }
-    return changed ? new TaskTemplate(tpl.id(), tpl.name(), items, now, tpl.deleted()) : tpl;
+    if (!changed) {
+      return tpl;
+    }
+    return new TaskTemplate(
+        tpl.id(), tpl.name(), items, now == null ? tpl.updatedAt() : now, tpl.deleted());
   }
 
   static Note remapNote(
@@ -177,7 +188,13 @@ final class SyncMerger {
         && java.util.Objects.equals(catId, note.categoryId())) {
       return note;
     }
-    return new Note(note.id(), note.content(), projId, catId, now, note.deleted());
+    return new Note(
+        note.id(),
+        note.content(),
+        projId,
+        catId,
+        now == null ? note.updatedAt() : now,
+        note.deleted());
   }
 
   static CompletedLogEntry remapLogEntry(
@@ -199,12 +216,31 @@ final class SyncMerger {
         catId,
         entry.categoryName(),
         entry.completedAt(),
-        now,
+        now == null ? entry.updatedAt() : now,
         entry.deleted());
   }
 
   private record NameSchema<T>(
       Predicate<T> deletedFn, Function<T, String> nameFn, Function<T, String> idFn) {}
+
+  private static String projectDedupKey(Project project) {
+    return project.isShared()
+        ? "S:" + project.sharedFolderId()
+        : "P:" + project.name().toLowerCase(Locale.ROOT);
+  }
+
+  private static void addDeletedProjectRemaps(
+      List<Project> merged, Map<String, Project> winnersByKey, Map<String, String> remap) {
+    for (Project project : merged) {
+      if (!project.deleted()) {
+        continue;
+      }
+      Project winner = winnersByKey.get(projectDedupKey(project));
+      if (winner != null) {
+        remap.putIfAbsent(project.id(), winner.id());
+      }
+    }
+  }
 
   private static <T> void addDeletedNameRemaps(
       List<T> items,
@@ -230,28 +266,44 @@ final class SyncMerger {
         byId.put(category.id(), category);
       }
     }
+    List<Category> sortedActive =
+        byId.values().stream()
+            .sorted(
+                Comparator.comparingInt(Category::sortOrder)
+                    .thenComparing(Category::name, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(Category::id))
+            .toList();
+    Set<String> claimedTargets = new HashSet<>();
+    Map<String, String> validatedNext = new HashMap<>();
+    for (Category active : sortedActive) {
+      String candidateNext = remapNullable(active.nextCategoryId(), remap);
+      if (isValidNextLink(active, candidateNext, byId) && claimedTargets.add(candidateNext)) {
+        validatedNext.put(active.id(), candidateNext);
+      }
+    }
     List<Category> result = new ArrayList<>(merged.size());
     for (Category category : merged) {
-      result.add(normalizeSingleCategory(category, byId, remap, now));
+      result.add(normalizeSingleCategory(category, validatedNext, remap, now));
     }
     return result;
   }
 
   private static Category normalizeSingleCategory(
-      Category category, Map<String, Category> byId, Map<String, String> remap, Instant now) {
+      Category category,
+      Map<String, String> validatedNext,
+      Map<String, String> remap,
+      Instant now) {
     if (remap.containsKey(category.id()) && !category.deleted()) {
       return new Category(category.id(), category.name(), category.sortOrder(), null, now, true);
     }
-    String nextId = remapNullable(category.nextCategoryId(), remap);
-    if (!isValidNextLink(category, nextId, byId)) {
-      nextId = null;
-    }
+    String nextId = category.deleted() ? null : validatedNext.get(category.id());
+    boolean linkChanged = !java.util.Objects.equals(nextId, category.nextCategoryId());
     return new Category(
         category.id(),
         category.name(),
         category.sortOrder(),
         nextId,
-        category.updatedAt(),
+        linkChanged ? now : category.updatedAt(),
         category.deleted());
   }
 

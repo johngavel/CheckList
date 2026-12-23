@@ -11,6 +11,7 @@ import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.Task;
 import com.gavel.checklist.core.model.TaskTemplate;
 import com.gavel.checklist.core.model.TemplateItem;
+import com.gavel.checklist.core.model.ValidationUtils;
 import com.gavel.checklist.core.storage.LocalRepository;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -59,9 +60,10 @@ final class CatalogSupport {
 
   static void requireUniqueName(
       List<String> existingActiveNames, String candidate, String entityLabel) {
+    String normalized = ValidationUtils.requireSingleLine(candidate, entityLabel + " name");
     for (String existing : existingActiveNames) {
-      if (existing.equalsIgnoreCase(candidate)) {
-        throw new IllegalArgumentException(entityLabel + " already exists: " + candidate);
+      if (existing.equalsIgnoreCase(normalized)) {
+        throw new IllegalArgumentException(entityLabel + " already exists: " + normalized);
       }
     }
   }
