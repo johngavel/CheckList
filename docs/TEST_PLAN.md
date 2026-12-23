@@ -21,7 +21,7 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 - [x] **GitHub Actions Release Secrets (for signed APK & bundled Desktop OAuth in Releases):**
   - Add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `DESKTOP_OAUTH_CLIENT_JSON` under **GitHub Repo → Settings → Secrets and variables → Actions**.
 - [x] **Clean `./ci.sh` build:**
-  - Verified `./ci.sh` exits `0` (`v0.1.4`) with `dist/checklist-desktop.jar`, `dist/cascade-checklist_*.deb` (`dpkg-deb -I` valid), and signed `dist/checklist-android.apk` (`apksigner verify` SHA-1 match).
+  - Verified `./ci.sh` exits `0` (`v0.1.5`) with `dist/checklist-desktop.jar`, `dist/cascade-checklist_*.deb` (`dpkg-deb -I` valid), and signed `dist/checklist-android.apk` (`apksigner verify` SHA-1 match).
 
 ---
 

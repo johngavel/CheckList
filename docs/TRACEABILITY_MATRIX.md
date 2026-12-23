@@ -2,7 +2,7 @@
 
 # Checklist — Requirements, Design, Code & Test Traceability Matrix
 
-> Status: **v0.1.4 Verified (`main`)** — Traces all functional and non-functional requirements in [REQUIREMENTS.md](REQUIREMENTS.md) through [DESIGN.md](DESIGN.md) to pure-Java `:sync-core`, Desktop Swing `:desktop-app`, Android Views `:android-app`, automated unit/integration/Robolectric tests, and manual physical-device / live Drive acceptance checks in [TEST_PLAN.md](TEST_PLAN.md).
+> Status: **v0.1.5 Verified (`main`)** — Traces all functional and non-functional requirements in [REQUIREMENTS.md](REQUIREMENTS.md) through [DESIGN.md](DESIGN.md) to pure-Java `:sync-core`, Desktop Swing `:desktop-app`, Android Views `:android-app`, automated unit/integration/Robolectric tests, and manual physical-device / live Drive acceptance checks in [TEST_PLAN.md](TEST_PLAN.md).
 
 ---
 

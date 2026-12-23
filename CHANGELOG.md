@@ -9,13 +9,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ---
 
 ## [Unreleased]
-- **Added (`sync-core`, `desktop-app`, `android-app`):** Implemented **Two-User Shared Project Spaces** (`schemaVersion: 2`, `Project.sharedFolderId`, per-folder `SyncState.sharedLastSyncAt`), partitioning shared projects into dedicated Google Drive folders while keeping personal `/GavelChecklistData/` private, adding optimistic concurrency upload checks (`RemoteConflictException` + re-merge retry), `SeedData`/name/auto-import category reconciliation, **Share / Join / Leave Shared Project** flows in `ProjectsDialog`, `[Shared]` badges, and in-app **How to Share a Project** quick help (`HelpAboutDialog`).
-- **Added (`desktop-app`, `android-app`):** Added **Edit Item** support to `TemplatesDialog` on both Desktop (**Update Item** after selecting an item) and Android (tap any item row or **Edit Item** to edit title, project, category, due offset, or delete any item).
-- **Added (`desktop-app`):** Build-time bundling of Desktop OAuth client credentials (`generateDesktopOAuthConfig` from `DESKTOP_OAUTH_CLIENT_JSON`, env vars, or local developer `oauth-client.json`) with runtime override support in `DesktopOAuthTokenProvider` and release workflow injection (`DESKTOP_OAUTH_CLIENT_JSON`), so end-user Desktop releases can connect to Google Drive without manual `oauth-client.json` setup.
-- **Fixed (`android-app`):** Fixed `TemplatesDialog` crash when tapping **+ Add Item** while creating a new template (`TaskTemplate` was eagerly constructed with an empty item list before items were added); preserved the in-progress template name across item edits and kept **Add Template Item** open on validation errors.
-- **Changed (`sync-core`):** Updated the `Upcoming (7d)` task filter (`TaskLifecycleService.listTasksFiltered`) so tasks with no due date remain visible on both Desktop and Android, hiding only tasks due more than 7 days ahead.
-- **Tests & Docs:** Added Robolectric regression coverage (`MainActivityTest.templatesDialog_newTemplateAddItemAndSave_succeedsWithoutCrash`) and updated `REQUIREMENTS.md`, `DESIGN.md`, `TRACEABILITY_MATRIX.md`, `TEST_PLAN.md`, and `TODO.md` (including the planned v2 **Two-User Shared Project Spaces** design and sharing help specification).
 - Physical Android device installation/verification, live cross-device Drive sync checks, post-test cleanup, and `v1.0.0` promotion.
+
+---
+
+## [0.1.5] — 2026-12-23
+
+### Added
+- **Two-User Shared Project Spaces (`sync-core`, `desktop-app`, `android-app`):** Partitioned shared projects into dedicated Google Drive folders (`schemaVersion: 2`, `Project.sharedFolderId`, per-folder `SyncState.sharedLastSyncAt`) while keeping personal `/GavelChecklistData/` private, with optimistic concurrency upload checks (`RemoteConflictException` + re-merge retry), `SeedData`/name/auto-import category reconciliation, **Share / Join / Leave Shared Project** flows in `ProjectsDialog`, `[Shared]` badges, and in-app **How to Share a Project** quick help (`HelpAboutDialog`).
+- **Full Entity Edit Parity (`desktop-app`, `android-app`):** Added **Edit Item** support to `TemplatesDialog` on both Desktop (**Update Item** after selecting an item) and Android (tap any item row or **Edit Item** to edit title, project, category, due offset, or delete any item).
+- **Bundled Desktop OAuth (`desktop-app`):** Added build-time bundling of Desktop OAuth client credentials (`generateDesktopOAuthConfig` from `DESKTOP_OAUTH_CLIENT_JSON`, env vars, or local developer `oauth-client.json`) with runtime override support in `DesktopOAuthTokenProvider` and release workflow injection (`DESKTOP_OAUTH_CLIENT_JSON`).
+- **Snap Packaging & Release Hardening:** Added `snap/` packaging metadata (`snap/snapcraft.yaml`, desktop entry, icon, launcher) and ran `:desktop-app:test` prior to Windows installer packaging in `.github/workflows/release.yml`.
+
+### Changed
+- **Upcoming (7d) Filter (`sync-core`):** Updated `TaskLifecycleService.listTasksFiltered` so tasks with no due date remain visible on both Desktop and Android, hiding only tasks due more than 7 days ahead.
+
+### Fixed
+- **Three-Pass Comprehensive Review (`BUGS.md` — all Pass 1–3 items resolved):**
+  - **`:sync-core`:** Implemented `.bak` backup fallback recovery in `JsonStore` (without masking `SchemaVersionException`), disambiguated active private-vs-shared project name collisions in `SyncMerger`/`SharedProjectSync`, fixed `updateRecurringTask` `customIntervalDays` edits and avoided historical backfill on past-`startDate` frequency edits, purged deleted tasks from `undoStack`, remapped uploaded shared category `nextCategoryId` links, and hardened Drive HTTP transport/token invalidation, shared partition sync, and validation/referential-integrity edge cases.
+  - **`:desktop-app`:** Overrode `DesktopOAuthTokenProvider.invalidateAccessToken(String)` for HTTP 401 refresh, added epoch/shutdown guards across `DesktopSyncController` and `DesktopSyncWorkers`, consolidated orphaned tasks under `"Uncategorized"` on `MainFrame`, disabled Share on `General` in `ProjectsDialog`, and resolved UI/dialog/filter/shutdown edge cases.
+  - **`:android-app`:** Fixed `TemplatesDialog` crash when adding items to a new template, delivered post-rotation `AsyncShareJoinOutcome` live to active `MainActivity`, enabled account switching on **Reconnect Drive** with safe cancel fallback, switched `CompletedLogDialog` to weighted flexible height, omitted `"Share Project"` for `General`, consolidated orphaned tasks into a single `"Uncategorized"` section, and preserved unsaved dialog drafts across screen rotation (`CategoriesDialog`, `RecurringTasksDialog`, `TemplatesDialog`, `ProjectsDialog`).
+- **Tests & Docs:** Expanded automated test suite to **`123` passing tests** (`65` `:sync-core`, `31` `:desktop-app`, `27` `:android-app`) and updated `BUGS.md`, `REQUIREMENTS.md`, `DESIGN.md`, `TRACEABILITY_MATRIX.md`, `TEST_PLAN.md`, `IMPLEMENTATION_PLAN.md`, and `TODO.md`.
 
 ---
 

@@ -3,7 +3,7 @@
 
 name: cascade-checklist
 base: core22
-version: '0.1.4'
+version: '0.1.5'
 summary: Cross-platform waterfall task checklist with optional Google Drive sync
 description: |
   Cascade Checklist organizes tasks along sequential waterfall stages, supports

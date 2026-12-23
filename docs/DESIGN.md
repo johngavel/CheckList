@@ -2,7 +2,7 @@
 
 # Checklist — Architecture & Design
 
-> Status: **v0.1.4 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified (including Two-User Shared Project Spaces, full entity add/edit/delete parity, and bundled Desktop OAuth); Phase 5 physical Android device & cross-device live Drive verification in progress.
+> Status: **v0.1.5 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified (including Two-User Shared Project Spaces, full entity add/edit/delete parity, and bundled Desktop OAuth); Phase 5 physical Android device & cross-device live Drive verification in progress.
 
 ---
 
