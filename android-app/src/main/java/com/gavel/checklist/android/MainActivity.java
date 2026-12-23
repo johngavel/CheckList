@@ -148,7 +148,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
       RecurringTasksDialog.show(this, service, this::onLocalEdit);
       return true;
     } else if (id == R.id.menu_projects) {
-      ProjectsDialog.show(this, service, this::onLocalEdit);
+      ProjectsDialog.show(this, service, syncController, this::onLocalEdit);
       return true;
     } else if (id == R.id.menu_categories) {
       CategoriesDialog.show(this, service, this::onLocalEdit);
@@ -295,7 +295,8 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
       List<UiFormatters.ComboChoice> projChoices = new ArrayList<>();
       projChoices.add(new UiFormatters.ComboChoice("", "All Projects"));
       for (Project p : projects) {
-        projChoices.add(new UiFormatters.ComboChoice(p.id(), p.name()));
+        String label = p.isShared() ? p.name() + " [Shared]" : p.name();
+        projChoices.add(new UiFormatters.ComboChoice(p.id(), label));
       }
       bindChoices(projectSpinner, projChoices, prevProj);
 

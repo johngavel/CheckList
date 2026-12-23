@@ -7,6 +7,8 @@ package com.gavel.checklist.desktop.ui.dialogs;
 
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.service.ChecklistService;
+import com.gavel.checklist.core.sync.ShareProjectResult;
+import com.gavel.checklist.desktop.sync.DesktopSyncController;
 import com.gavel.checklist.desktop.theme.ThemeManager;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
@@ -18,29 +20,45 @@ import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 
-/** Modal dialog for adding, renaming, and deleting projects with referential checks. */
+/** Modal dialog for creating, renaming, sharing, joining, and deleting/leaving projects. */
 public final class ProjectsDialog extends JDialog {
 
   private static final int PAD = 14;
-  private static final int WIDTH = 460;
-  private static final int HEIGHT = 360;
+  private static final int WIDTH = 560;
+  private static final int HEIGHT = 390;
   private static final int NAME_COLS = 22;
 
   private final ChecklistService service;
+  private final DesktopSyncController syncController;
   private final Runnable onChanged;
   private final DefaultListModel<ProjectRow> model = new DefaultListModel<>();
   private final JList<ProjectRow> projectList = new JList<>(model);
   private final JTextField nameField = new JTextField(NAME_COLS);
+  private final JButton shareBtn = new JButton("Share...");
+  private final JButton joinBtn = new JButton("Join Shared...");
+  private final JButton leaveBtn = new JButton("Leave Shared");
+  private final JButton deleteBtn = new JButton("Delete");
 
-  /** Creates and displays the Projects dialog. */
+  /** Creates and displays the Projects dialog without Drive sharing controls. */
   public ProjectsDialog(Frame owner, ChecklistService service, Runnable onChanged) {
+    this(owner, service, null, onChanged);
+  }
+
+  /** Creates and displays the Projects dialog with optional Google Drive sharing controls. */
+  public ProjectsDialog(
+      Frame owner,
+      ChecklistService service,
+      DesktopSyncController syncController,
+      Runnable onChanged) {
     super(owner, "Projects", true);
     this.service = service;
+    this.syncController = syncController;
     this.onChanged = onChanged;
     buildUi();
     refreshList();
@@ -54,13 +72,7 @@ public final class ProjectsDialog extends JDialog {
     JPanel root = new JPanel(new BorderLayout(PAD, PAD));
     root.setBorder(BorderFactory.createEmptyBorder(PAD, PAD, PAD, PAD));
     projectList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-    projectList.addListSelectionListener(
-        ignored -> {
-          ProjectRow row = projectList.getSelectedValue();
-          if (row != null) {
-            nameField.setText(row.project().name());
-          }
-        });
+    projectList.addListSelectionListener(ignored -> onSelectionChanged());
     root.add(new JScrollPane(projectList), BorderLayout.CENTER);
 
     JPanel south = new JPanel(new BorderLayout(PAD, PAD));
@@ -74,21 +86,46 @@ public final class ProjectsDialog extends JDialog {
   }
 
   private JPanel buildActionPanel() {
-    JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+    JPanel wrapper = new JPanel(new BorderLayout(PAD, 0));
+    JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT));
+    shareBtn.addActionListener(ignored -> shareSelected());
+    joinBtn.addActionListener(ignored -> joinShared());
+    leaveBtn.addActionListener(ignored -> leaveSelected());
+    boolean canShare = syncController != null;
+    shareBtn.setVisible(canShare);
+    joinBtn.setVisible(canShare);
+    left.add(shareBtn);
+    left.add(joinBtn);
+    left.add(leaveBtn);
+
+    JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT));
     JButton addBtn = new JButton("Add");
     ThemeManager.stylePrimaryButton(addBtn);
     addBtn.addActionListener(ignored -> addProject());
     JButton renameBtn = new JButton("Rename");
     renameBtn.addActionListener(ignored -> renameSelected());
-    JButton deleteBtn = new JButton("Delete");
     deleteBtn.addActionListener(ignored -> deleteSelected());
     JButton closeBtn = new JButton("Close");
     closeBtn.addActionListener(ignored -> dispose());
-    actions.add(addBtn);
-    actions.add(renameBtn);
-    actions.add(deleteBtn);
-    actions.add(closeBtn);
-    return actions;
+    right.add(addBtn);
+    right.add(renameBtn);
+    right.add(deleteBtn);
+    right.add(closeBtn);
+    wrapper.add(left, BorderLayout.WEST);
+    wrapper.add(right, BorderLayout.EAST);
+    return wrapper;
+  }
+
+  private void onSelectionChanged() {
+    ProjectRow row = projectList.getSelectedValue();
+    if (row != null) {
+      nameField.setText(row.project().name());
+    }
+    boolean hasSelection = row != null;
+    boolean isShared = hasSelection && row.project().isShared();
+    shareBtn.setEnabled(hasSelection && syncController != null);
+    leaveBtn.setVisible(isShared);
+    deleteBtn.setVisible(!isShared);
   }
 
   private void refreshList() {
@@ -100,6 +137,7 @@ public final class ProjectsDialog extends JDialog {
     } catch (IOException ex) {
       DialogSupport.showError(this, "Failed to load projects", ex);
     }
+    onSelectionChanged();
   }
 
   private void addProject() {
@@ -142,10 +180,116 @@ public final class ProjectsDialog extends JDialog {
     }
   }
 
+  private void shareSelected() {
+    ProjectRow selected = projectList.getSelectedValue();
+    if (selected == null || syncController == null) {
+      return;
+    }
+    String email =
+        JOptionPane.showInputDialog(
+            this,
+            "Optional collaborator Google email (leave blank to copy share link/ID only):",
+            "Share '" + selected.project().name() + "'",
+            JOptionPane.PLAIN_MESSAGE);
+    if (email == null) {
+      return;
+    }
+    shareBtn.setEnabled(false);
+    syncController.shareProject(
+        selected.project().id(),
+        email.trim(),
+        this::showShareResult,
+        err -> {
+          shareBtn.setEnabled(true);
+          DialogSupport.showError(this, "Could not share project", new IllegalStateException(err));
+        });
+  }
+
+  private void showShareResult(ShareProjectResult result) {
+    onChanged.run();
+    refreshList();
+    Object[] choices = {"Copy Link", "Copy Folder ID", "OK"};
+    int chosen =
+        JOptionPane.showOptionDialog(
+            this,
+            "Project '"
+                + result.project().name()
+                + "' is shared.\n\nFolder ID: "
+                + result.folderId()
+                + "\nShare Link: "
+                + result.shareUrl(),
+            "Shared Project Ready",
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.INFORMATION_MESSAGE,
+            null,
+            choices,
+            choices[0]);
+    if (chosen == 0) {
+      DialogSupport.copyToClipboard(result.shareUrl());
+    } else if (chosen == 1) {
+      DialogSupport.copyToClipboard(result.folderId());
+    }
+  }
+
+  private void joinShared() {
+    if (syncController == null) {
+      return;
+    }
+    String linkOrId =
+        JOptionPane.showInputDialog(
+            this,
+            "Paste the shared Google Drive folder link or folder ID:",
+            "Join Shared Project",
+            JOptionPane.PLAIN_MESSAGE);
+    if (linkOrId == null || linkOrId.isBlank()) {
+      return;
+    }
+    joinBtn.setEnabled(false);
+    syncController.joinSharedProject(
+        linkOrId.trim(),
+        project -> {
+          joinBtn.setEnabled(true);
+          onChanged.run();
+          refreshList();
+          JOptionPane.showMessageDialog(this, "Joined shared project '" + project.name() + "'.");
+        },
+        err -> {
+          joinBtn.setEnabled(true);
+          DialogSupport.showError(
+              this, "Could not join shared project", new IllegalStateException(err));
+        });
+  }
+
+  private void leaveSelected() {
+    ProjectRow selected = projectList.getSelectedValue();
+    if (selected == null || !selected.project().isShared()) {
+      return;
+    }
+    int confirm =
+        JOptionPane.showConfirmDialog(
+            this,
+            "Leave shared project '"
+                + selected.project().name()
+                + "'?\nYour local copy will be removed, while the owner's Drive folder stays intact.",
+            "Leave Shared Project",
+            JOptionPane.YES_NO_OPTION);
+    if (confirm != JOptionPane.YES_OPTION) {
+      return;
+    }
+    try {
+      service.leaveSharedProject(selected.project().id());
+      nameField.setText("");
+      onChanged.run();
+      refreshList();
+    } catch (IllegalStateException | IllegalArgumentException | IOException ex) {
+      DialogSupport.showError(this, "Cannot leave shared project", ex);
+    }
+  }
+
   private record ProjectRow(Project project) {
     @Override
     public String toString() {
-      return project.name();
+      return project.isShared() ? project.name() + " [Shared]" : project.name();
     }
   }
 }

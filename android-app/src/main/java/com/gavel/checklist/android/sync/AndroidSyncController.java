@@ -16,6 +16,7 @@ import androidx.work.OneTimeWorkRequest;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import com.gavel.checklist.android.sync.SyncStatusListener.SyncBannerState;
+import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.SyncState;
 import com.gavel.checklist.core.service.ChecklistService;
 import com.gavel.checklist.core.storage.LocalRepository;
@@ -23,6 +24,7 @@ import com.gavel.checklist.core.storage.SchemaVersionException;
 import com.gavel.checklist.core.sync.AuthException;
 import com.gavel.checklist.core.sync.DriveHttpClient;
 import com.gavel.checklist.core.sync.DriveSyncEngine;
+import com.gavel.checklist.core.sync.ShareProjectResult;
 import com.gavel.checklist.core.sync.SyncException;
 import com.gavel.checklist.core.sync.SyncResult;
 import java.io.IOException;
@@ -194,12 +196,64 @@ public final class AndroidSyncController {
     try {
       SyncState existing = repository.loadSyncState();
       repository.saveSyncState(
-          new SyncState(false, existing.driveFolderId(), existing.lastSyncAt()));
+          new SyncState(
+              false, existing.driveFolderId(), existing.lastSyncAt(), existing.sharedLastSyncAt()));
     } catch (IOException ex) {
       LOGGER.log(Level.WARNING, "Failed to disable sync state cleanly", ex);
     }
     cancelScheduledWork();
     tokenProvider.disconnect(() -> publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only"));
+  }
+
+  public void shareProject(
+      String projectId,
+      String collaboratorEmail,
+      java.util.function.Consumer<ShareProjectResult> onSuccess,
+      java.util.function.Consumer<String> onError) {
+    publishStatus(SyncBannerState.SYNCING, "Sharing project...");
+    runSharedAction(
+        () -> syncEngine.shareProject(projectId, collaboratorEmail),
+        "Failed to share project",
+        onSuccess,
+        onError);
+  }
+
+  public void joinSharedProject(
+      String folderLinkOrId,
+      java.util.function.Consumer<Project> onSuccess,
+      java.util.function.Consumer<String> onError) {
+    publishStatus(SyncBannerState.SYNCING, "Joining shared project...");
+    runSharedAction(
+        () -> syncEngine.joinSharedProject(folderLinkOrId),
+        "Failed to join shared project",
+        onSuccess,
+        onError);
+  }
+
+  private <T> void runSharedAction(
+      java.util.concurrent.Callable<T> action,
+      String errorPrefix,
+      java.util.function.Consumer<T> onSuccess,
+      java.util.function.Consumer<String> onError) {
+    executor.execute(
+        () -> {
+          try {
+            T result = action.call();
+            service.generateDueRecurringTasks();
+            publishStatus(SyncBannerState.SYNCED, formatSyncedLabel(Instant.now()));
+            notifyDataUpdated();
+            if (onSuccess != null) {
+              mainHandler.post(() -> onSuccess.accept(result));
+            }
+          } catch (Exception ex) {
+            LOGGER.log(Level.WARNING, errorPrefix, ex);
+            publishStatus(SyncBannerState.OFFLINE, "Sync error — see dialog");
+            if (onError != null) {
+              String msg = ex.getMessage() == null ? errorPrefix : ex.getMessage();
+              mainHandler.post(() -> onError.accept(msg));
+            }
+          }
+        });
   }
 
   boolean runBlockingSyncForWorker() {

@@ -46,7 +46,7 @@ final class CatalogAndWaterfallService {
     Project existing = CatalogSupport.requireActiveProject(all, projectId);
     CatalogSupport.requireUniqueName(activeProjectNames(all, projectId), newName, "Project");
     Instant now = clock.instant();
-    Project updated = new Project(existing.id(), newName, now, false);
+    Project updated = new Project(existing.id(), newName, existing.sharedFolderId(), now, false);
     repository.saveProjects(CatalogSupport.replaceById(all, Project::id, projectId, updated), now);
     return updated;
   }
@@ -54,10 +54,77 @@ final class CatalogAndWaterfallService {
   void deleteProject(String projectId) throws IOException {
     List<Project> all = repository.loadProjects();
     Project existing = CatalogSupport.requireActiveProject(all, projectId);
+    if (existing.isShared()) {
+      throw new IllegalStateException("Shared projects must be left using Leave Shared Project");
+    }
     CatalogSupport.ensureProjectUnreferenced(repository, projectId);
     Instant now = clock.instant();
-    Project deleted = new Project(existing.id(), existing.name(), now, true);
+    Project deleted =
+        new Project(existing.id(), existing.name(), existing.sharedFolderId(), now, true);
     repository.saveProjects(CatalogSupport.replaceById(all, Project::id, projectId, deleted), now);
+  }
+
+  void leaveSharedProject(String projectId) throws IOException {
+    List<Project> all = repository.loadProjects();
+    Project existing = CatalogSupport.requireActiveProject(all, projectId);
+    if (!existing.isShared()) {
+      throw new IllegalStateException("Project is not shared");
+    }
+    Instant now = clock.instant();
+    repository.saveProjects(all.stream().filter(p -> !p.id().equals(projectId)).toList(), now);
+    removeProjectEntitiesLocally(projectId, now);
+    clearSharedSyncTimestamp(existing.sharedFolderId());
+  }
+
+  private void removeProjectEntitiesLocally(String projectId, Instant now) throws IOException {
+    repository.saveTasks(
+        repository.loadTasks().stream().filter(t -> !projectId.equals(t.projectId())).toList(),
+        now);
+    repository.saveRecurringTasks(
+        repository.loadRecurringTasks().stream()
+            .filter(rt -> !projectId.equals(rt.projectId()))
+            .toList(),
+        now);
+    repository.saveNotes(
+        repository.loadNotes().stream().filter(n -> !projectId.equals(n.projectId())).toList(),
+        now);
+    pruneSharedTemplatesLocally(projectId, now);
+    for (int year : repository.listCompletedLogYears()) {
+      repository.saveCompletedLog(
+          year,
+          repository.loadCompletedLog(year).stream()
+              .filter(e -> !projectId.equals(e.projectId()))
+              .toList(),
+          now);
+    }
+  }
+
+  private void pruneSharedTemplatesLocally(String projectId, Instant now) throws IOException {
+    List<com.gavel.checklist.core.model.TaskTemplate> remaining = new java.util.ArrayList<>();
+    for (var tpl : repository.loadTemplates()) {
+      var keptItems =
+          tpl.items().stream().filter(item -> !projectId.equals(item.projectId())).toList();
+      if (!keptItems.isEmpty()) {
+        remaining.add(
+            keptItems.size() == tpl.items().size()
+                ? tpl
+                : new com.gavel.checklist.core.model.TaskTemplate(
+                    tpl.id(), tpl.name(), keptItems, tpl.updatedAt(), tpl.deleted()));
+      }
+    }
+    repository.saveTemplates(remaining, now);
+  }
+
+  private void clearSharedSyncTimestamp(String sharedFolderId) throws IOException {
+    var state = repository.loadSyncState();
+    if (!state.sharedLastSyncAt().containsKey(sharedFolderId)) {
+      return;
+    }
+    var updated = new java.util.HashMap<>(state.sharedLastSyncAt());
+    updated.remove(sharedFolderId);
+    repository.saveSyncState(
+        new com.gavel.checklist.core.model.SyncState(
+            state.syncEnabled(), state.driveFolderId(), state.lastSyncAt(), updated));
   }
 
   List<Category> listCategories() throws IOException {

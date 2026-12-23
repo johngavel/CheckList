@@ -66,7 +66,12 @@ public final class HelpAboutDialog {
             + "• Long-press a task row (or tap Delete inside Edit) to delete without logging.\n"
             + "• Tap Undo in the toolbar to revert your most recent completion.\n"
             + "• Red due badge = due today or overdue; Amber badge = due within 7 days.\n"
-            + "• Connect Google Drive in Settings for optional multi-device sync.";
+            + "• Connect Google Drive in Settings for optional multi-device sync.\n\n"
+            + "How to Share a Project (2-User Sync):\n"
+            + "1. Both users connect Google Drive in Settings (personal data stays private).\n"
+            + "2. Owner opens Projects -> Share Project and shares the link/ID.\n"
+            + "3. Collaborator opens Projects -> Join Shared and pastes the link/ID.\n"
+            + "4. Edits sync automatically; Leave Shared Project removes the local copy safely.";
     new MaterialAlertDialogBuilder(context)
         .setTitle("Quick Help")
         .setMessage(guide)

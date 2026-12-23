@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -34,7 +35,24 @@ final class SyncCollections {
     void accept(T value) throws IOException;
   }
 
-  record SyncTarget(String folderId, Map<String, String> remoteFiles, String filename) {}
+  @FunctionalInterface
+  interface ConflictReconciler<T> {
+    List<T> reconcile(List<T> latestRemote) throws SyncException;
+  }
+
+  record SyncScope(
+      Map<String, String> projRemap,
+      Map<String, String> catRemap,
+      Set<String> sharedProjectIds,
+      Instant now) {}
+
+  record UploadSpec<T>(
+      String folderId,
+      Map<String, DriveHttpClient.RemoteFile> remoteFiles,
+      String filename,
+      Class<T> itemClass,
+      List<T> items,
+      ConflictReconciler<T> onConflict) {}
 
   record EntitySyncSpec<T>(
       String filename,
@@ -44,66 +62,84 @@ final class SyncCollections {
       Function<T, String> idFn,
       Function<T, Instant> updatedAtFn,
       Predicate<T> deletedFn,
+      Predicate<T> sharedFn,
       Function<T, T> remapper) {}
 
-  static List<EntitySyncSpec<?>> entitySpecs(
-      LocalRepository repository,
-      Map<String, String> projRemap,
-      Map<String, String> catRemap,
-      Instant now) {
+  static List<EntitySyncSpec<?>> entitySpecs(LocalRepository repository, SyncScope scope) {
     return List.of(
-        new EntitySyncSpec<>(
-            ChecklistConstants.TASKS_FILE,
-            Task.class,
-            repository::loadTasks,
-            items -> repository.saveTasks(items, now),
-            Task::id,
-            Task::updatedAt,
-            Task::deleted,
-            item -> SyncMerger.remapTask(item, projRemap, catRemap, now)),
-        new EntitySyncSpec<>(
-            ChecklistConstants.RECURRING_TASKS_FILE,
-            RecurringTask.class,
-            repository::loadRecurringTasks,
-            items -> repository.saveRecurringTasks(items, now),
-            RecurringTask::id,
-            RecurringTask::updatedAt,
-            RecurringTask::deleted,
-            item -> SyncMerger.remapRecurringTask(item, projRemap, catRemap, now)),
-        new EntitySyncSpec<>(
-            ChecklistConstants.TEMPLATES_FILE,
-            TaskTemplate.class,
-            repository::loadTemplates,
-            items -> repository.saveTemplates(items, now),
-            TaskTemplate::id,
-            TaskTemplate::updatedAt,
-            TaskTemplate::deleted,
-            item -> SyncMerger.remapTemplate(item, projRemap, catRemap, now)),
-        new EntitySyncSpec<>(
-            ChecklistConstants.NOTES_FILE,
-            Note.class,
-            repository::loadNotes,
-            items -> repository.saveNotes(items, now),
-            Note::id,
-            Note::updatedAt,
-            Note::deleted,
-            item -> SyncMerger.remapNote(item, projRemap, catRemap, now)));
+        taskSpec(repository, scope),
+        recurringSpec(repository, scope),
+        templateSpec(repository, scope),
+        noteSpec(repository, scope));
+  }
+
+  private static EntitySyncSpec<Task> taskSpec(LocalRepository repository, SyncScope scope) {
+    return new EntitySyncSpec<>(
+        ChecklistConstants.TASKS_FILE,
+        Task.class,
+        repository::loadTasks,
+        items -> repository.saveTasks(items, scope.now()),
+        Task::id,
+        Task::updatedAt,
+        Task::deleted,
+        item -> scope.sharedProjectIds().contains(item.projectId()),
+        item -> SyncMerger.remapTask(item, scope.projRemap(), scope.catRemap(), scope.now()));
+  }
+
+  private static EntitySyncSpec<RecurringTask> recurringSpec(
+      LocalRepository repository, SyncScope scope) {
+    return new EntitySyncSpec<>(
+        ChecklistConstants.RECURRING_TASKS_FILE,
+        RecurringTask.class,
+        repository::loadRecurringTasks,
+        items -> repository.saveRecurringTasks(items, scope.now()),
+        RecurringTask::id,
+        RecurringTask::updatedAt,
+        RecurringTask::deleted,
+        item -> scope.sharedProjectIds().contains(item.projectId()),
+        item ->
+            SyncMerger.remapRecurringTask(item, scope.projRemap(), scope.catRemap(), scope.now()));
+  }
+
+  private static EntitySyncSpec<TaskTemplate> templateSpec(
+      LocalRepository repository, SyncScope scope) {
+    return new EntitySyncSpec<>(
+        ChecklistConstants.TEMPLATES_FILE,
+        TaskTemplate.class,
+        repository::loadTemplates,
+        items -> repository.saveTemplates(items, scope.now()),
+        TaskTemplate::id,
+        TaskTemplate::updatedAt,
+        TaskTemplate::deleted,
+        item ->
+            item.items().stream().anyMatch(i -> scope.sharedProjectIds().contains(i.projectId())),
+        item -> SyncMerger.remapTemplate(item, scope.projRemap(), scope.catRemap(), scope.now()));
+  }
+
+  private static EntitySyncSpec<Note> noteSpec(LocalRepository repository, SyncScope scope) {
+    return new EntitySyncSpec<>(
+        ChecklistConstants.NOTES_FILE,
+        Note.class,
+        repository::loadNotes,
+        items -> repository.saveNotes(items, scope.now()),
+        Note::id,
+        Note::updatedAt,
+        Note::deleted,
+        item -> item.projectId() != null && scope.sharedProjectIds().contains(item.projectId()),
+        item -> SyncMerger.remapNote(item, scope.projRemap(), scope.catRemap(), scope.now()));
   }
 
   static EntitySyncSpec<CompletedLogEntry> completedLogSpec(
-      LocalRepository repository,
-      int year,
-      Map<String, String> projRemap,
-      Map<String, String> catRemap,
-      Instant now) {
+      LocalRepository repository, int year, SyncScope scope) {
     return new EntitySyncSpec<>(
         LocalRepository.completedLogFilename(year),
         CompletedLogEntry.class,
         () -> repository.loadCompletedLog(year),
-        items -> repository.saveCompletedLog(year, items, now),
+        items -> repository.saveCompletedLog(year, items, scope.now()),
         CompletedLogEntry::id,
         CompletedLogEntry::updatedAt,
         CompletedLogEntry::deleted,
-        item -> SyncMerger.remapLogEntry(item, projRemap, catRemap, now));
+        item -> scope.sharedProjectIds().contains(item.projectId()),
+        item -> SyncMerger.remapLogEntry(item, scope.projRemap(), scope.catRemap(), scope.now()));
   }
 }

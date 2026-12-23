@@ -13,7 +13,11 @@ import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Objects;
@@ -137,5 +141,24 @@ public final class DialogSupport {
     }
     copyToClipboard(url);
     JOptionPane.showMessageDialog(parent, "Copied link to clipboard:\n" + url);
+  }
+
+  /** Attaches close and resize callbacks to a top-level frame. */
+  public static void attachWindowLifecycle(
+      javax.swing.JFrame frame, Runnable onClosing, Runnable onResize) {
+    frame.addWindowListener(
+        new WindowAdapter() {
+          @Override
+          public void windowClosing(WindowEvent event) {
+            onClosing.run();
+          }
+        });
+    frame.addComponentListener(
+        new ComponentAdapter() {
+          @Override
+          public void componentResized(ComponentEvent ignored) {
+            onResize.run();
+          }
+        });
   }
 }

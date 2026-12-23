@@ -80,7 +80,7 @@ final class SyncMerger {
             .map(
                 p ->
                     remap.containsKey(p.id()) && !p.deleted()
-                        ? new Project(p.id(), p.name(), now, true)
+                        ? new Project(p.id(), p.name(), p.sharedFolderId(), now, true)
                         : p)
             .toList();
     return new DedupResult<>(

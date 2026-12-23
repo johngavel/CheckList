@@ -70,6 +70,11 @@ public final class ChecklistService {
     catalogService.deleteProject(projectId);
   }
 
+  /** Removes a shared project and its local items without deleting the owner's Drive folder. */
+  public void leaveSharedProject(String projectId) throws IOException {
+    catalogService.leaveSharedProject(projectId);
+  }
+
   /** Returns active categories sorted by sortOrder and name. */
   public List<Category> listCategories() throws IOException {
     return catalogService.listCategories();

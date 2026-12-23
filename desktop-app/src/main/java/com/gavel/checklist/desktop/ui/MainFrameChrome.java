@@ -15,7 +15,6 @@ import com.gavel.checklist.desktop.ui.dialogs.CategoriesDialog;
 import com.gavel.checklist.desktop.ui.dialogs.CompletedLogDialog;
 import com.gavel.checklist.desktop.ui.dialogs.HelpAboutDialog;
 import com.gavel.checklist.desktop.ui.dialogs.NotesDialog;
-import com.gavel.checklist.desktop.ui.dialogs.ProjectsDialog;
 import com.gavel.checklist.desktop.ui.dialogs.RecurringTasksDialog;
 import com.gavel.checklist.desktop.ui.dialogs.TemplatesDialog;
 import java.awt.BorderLayout;
@@ -73,6 +72,7 @@ final class MainFrameChrome {
       Runnable onUndo,
       Runnable onLocalEdit,
       Runnable onSyncNow,
+      Runnable onOpenProjects,
       Runnable onOpenSettings) {}
 
   record ShortcutCallbacks(
@@ -146,7 +146,7 @@ final class MainFrameChrome {
             BorderFactory.createEmptyBorder(BAR_PAD_V, BAR_PAD_H, BAR_PAD_V, BAR_PAD_H)));
 
     JPanel left = buildPrimaryLeft(widgets, callbacks);
-    JPanel wideNav = buildWideNav(owner, service, callbacks.onLocalEdit());
+    JPanel wideNav = buildWideNav(owner, service, callbacks);
     JPanel wideRight = buildWideRight(owner, dataDir, callbacks.onOpenSettings());
     JButton menuButton = buildCompactMenuButton(owner, dataDir, service, callbacks);
 
@@ -185,7 +185,8 @@ final class MainFrameChrome {
   private record NavEntry(String wideLabel, String menuLabel, Icon icon, Runnable action) {}
 
   private static List<NavEntry> buildNavEntries(
-      Frame owner, ChecklistService service, Runnable onEdit) {
+      Frame owner, ChecklistService service, ToolbarCallbacks callbacks) {
+    Runnable onEdit = callbacks.onLocalEdit();
     return List.of(
         new NavEntry(
             "Notes",
@@ -202,11 +203,7 @@ final class MainFrameChrome {
             "Recurring Tasks",
             NavIcons.repeat(),
             () -> new RecurringTasksDialog(owner, service, onEdit).setVisible(true)),
-        new NavEntry(
-            "Projects",
-            "Projects",
-            NavIcons.folder(),
-            () -> new ProjectsDialog(owner, service, onEdit).setVisible(true)),
+        new NavEntry("Projects", "Projects", NavIcons.folder(), callbacks.onOpenProjects()),
         new NavEntry(
             "Categories",
             "Categories & Waterfall",
@@ -219,10 +216,11 @@ final class MainFrameChrome {
             () -> new CompletedLogDialog(owner, service).setVisible(true)));
   }
 
-  private static JPanel buildWideNav(Frame owner, ChecklistService service, Runnable onEdit) {
+  private static JPanel buildWideNav(
+      Frame owner, ChecklistService service, ToolbarCallbacks callbacks) {
     JPanel nav = new JPanel(new FlowLayout(FlowLayout.LEFT, NAV_GAP, 0));
     nav.setOpaque(false);
-    for (NavEntry entry : buildNavEntries(owner, service, onEdit)) {
+    for (NavEntry entry : buildNavEntries(owner, service, callbacks)) {
       nav.add(subtleButton(entry.wideLabel(), entry.icon(), entry.action()));
     }
     return nav;
@@ -245,7 +243,7 @@ final class MainFrameChrome {
     menuBtn.addActionListener(
         ignored -> {
           JPopupMenu menu = new JPopupMenu();
-          for (NavEntry entry : buildNavEntries(owner, service, callbacks.onLocalEdit())) {
+          for (NavEntry entry : buildNavEntries(owner, service, callbacks)) {
             addItem(menu, entry.menuLabel(), entry.icon(), entry.action());
           }
           menu.addSeparator();

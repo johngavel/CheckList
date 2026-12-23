@@ -5,6 +5,7 @@
 
 package com.gavel.checklist.desktop.sync;
 
+import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.SyncState;
 import com.gavel.checklist.core.service.ChecklistService;
 import com.gavel.checklist.core.storage.LocalRepository;
@@ -12,6 +13,7 @@ import com.gavel.checklist.core.storage.SchemaVersionException;
 import com.gavel.checklist.core.sync.AuthException;
 import com.gavel.checklist.core.sync.DriveHttpClient;
 import com.gavel.checklist.core.sync.DriveSyncEngine;
+import com.gavel.checklist.core.sync.ShareProjectResult;
 import com.gavel.checklist.core.sync.SyncException;
 import com.gavel.checklist.core.sync.SyncResult;
 import com.gavel.checklist.desktop.ui.DateFormats;
@@ -141,12 +143,43 @@ public final class DesktopSyncController {
     new ConnectWorker(onComplete, onError).execute();
   }
 
+  /** Shares {@code projectId} via Google Drive in the background and syncs immediately. */
+  public void shareProject(
+      String projectId,
+      String collaboratorEmail,
+      java.util.function.Consumer<ShareProjectResult> onSuccess,
+      java.util.function.Consumer<String> onError) {
+    notifyStatus(SyncStatusListener.SyncBannerState.SYNCING, "Sharing project...");
+    new BackgroundTaskWorker<>(
+            () -> syncEngine.shareProject(projectId, collaboratorEmail),
+            "Failed to share project",
+            onSuccess,
+            onError)
+        .execute();
+  }
+
+  /** Joins a shared Google Drive project in the background and syncs immediately. */
+  public void joinSharedProject(
+      String folderLinkOrId,
+      java.util.function.Consumer<Project> onSuccess,
+      java.util.function.Consumer<String> onError) {
+    notifyStatus(SyncStatusListener.SyncBannerState.SYNCING, "Joining shared project...");
+    new BackgroundTaskWorker<>(
+            () -> syncEngine.joinSharedProject(folderLinkOrId),
+            "Failed to join shared project",
+            onSuccess,
+            onError)
+        .execute();
+  }
+
   /** Disconnects Drive sync locally and clears cached OAuth tokens. */
   public void disconnectDrive() throws IOException {
     debounceTimer.stop();
     tokenProvider.disconnect();
     SyncState existing = repository.loadSyncState();
-    repository.saveSyncState(new SyncState(false, existing.driveFolderId(), existing.lastSyncAt()));
+    repository.saveSyncState(
+        new SyncState(
+            false, existing.driveFolderId(), existing.lastSyncAt(), existing.sharedLastSyncAt()));
     notifyStatus(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
   }
 
@@ -273,7 +306,9 @@ public final class DesktopSyncController {
     protected Void doInBackground() throws Exception {
       tokenProvider.connectInteractive();
       SyncState current = repository.loadSyncState();
-      repository.saveSyncState(new SyncState(true, current.driveFolderId(), current.lastSyncAt()));
+      repository.saveSyncState(
+          new SyncState(
+              true, current.driveFolderId(), current.lastSyncAt(), current.sharedLastSyncAt()));
       return null;
     }
 
@@ -291,6 +326,52 @@ public final class DesktopSyncController {
         Throwable cause = ex.getCause() == null ? ex : ex.getCause();
         LOGGER.log(Level.WARNING, "Google Drive connect failed", cause);
         notifyStatus(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
+        if (onError != null) {
+          onError.accept(cause.getMessage());
+        }
+      }
+    }
+  }
+
+  private final class BackgroundTaskWorker<T> extends SwingWorker<T, Void> {
+
+    private final java.util.concurrent.Callable<T> task;
+    private final String errorPrefix;
+    private final java.util.function.Consumer<T> onSuccess;
+    private final java.util.function.Consumer<String> onError;
+
+    BackgroundTaskWorker(
+        java.util.concurrent.Callable<T> task,
+        String errorPrefix,
+        java.util.function.Consumer<T> onSuccess,
+        java.util.function.Consumer<String> onError) {
+      this.task = task;
+      this.errorPrefix = errorPrefix;
+      this.onSuccess = onSuccess;
+      this.onError = onError;
+    }
+
+    @Override
+    protected T doInBackground() throws Exception {
+      return task.call();
+    }
+
+    @Override
+    protected void done() {
+      try {
+        T result = get();
+        String timeText = DateFormats.formatLocalTime(Instant.now(), ZoneId.systemDefault());
+        notifyStatus(SyncStatusListener.SyncBannerState.SYNCED, "Synced at " + timeText);
+        listener.onDataUpdated();
+        if (onSuccess != null) {
+          onSuccess.accept(result);
+        }
+      } catch (InterruptedException ex) {
+        Thread.currentThread().interrupt();
+      } catch (ExecutionException ex) {
+        Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+        LOGGER.log(Level.WARNING, errorPrefix, cause);
+        notifyStatus(SyncStatusListener.SyncBannerState.OFFLINE, "Sync error — see dialog");
         if (onError != null) {
           onError.accept(cause.getMessage());
         }

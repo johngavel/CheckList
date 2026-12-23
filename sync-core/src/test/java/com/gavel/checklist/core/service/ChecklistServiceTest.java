@@ -163,4 +163,25 @@ class ChecklistServiceTest {
             .orElseThrow();
     assertEquals(stageC.id(), bridgedA.nextCategoryId());
   }
+
+  @Test
+  void leaveSharedProject_removesOnlySharedProjectAndItsItems() throws IOException {
+    Project priv = service.createProject("Private");
+    service.createTask("Keep task", priv.id(), SeedData.HIGH_PRIORITY_ID, null);
+    assertThrows(IllegalStateException.class, () -> service.leaveSharedProject(priv.id()));
+
+    Project shared =
+        new Project("shared-1", "Shared", "folder-xyz", Instant.now(FIXED_CLOCK), false);
+    LocalRepository repo = new LocalRepository(tempDir);
+    List<Project> updated = new java.util.ArrayList<>(repo.loadProjects());
+    updated.add(shared);
+    repo.saveProjects(updated, Instant.now(FIXED_CLOCK));
+    service.createTask("Shared task", shared.id(), SeedData.HIGH_PRIORITY_ID, null);
+    service.createNote("Shared note", shared.id(), null);
+
+    service.leaveSharedProject(shared.id());
+    assertFalse(service.listProjects().stream().anyMatch(p -> p.id().equals(shared.id())));
+    assertFalse(service.listTasks().stream().anyMatch(t -> "Shared task".equals(t.title())));
+    assertTrue(service.listTasks().stream().anyMatch(t -> "Keep task".equals(t.title())));
+  }
 }

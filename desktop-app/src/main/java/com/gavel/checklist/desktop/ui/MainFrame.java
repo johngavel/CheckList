@@ -11,6 +11,7 @@ import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.Task;
 import com.gavel.checklist.core.service.ChecklistService;
 import com.gavel.checklist.core.service.TaskFilter;
+import com.gavel.checklist.core.storage.LocalRepository;
 import com.gavel.checklist.desktop.app.DesktopSettings;
 import com.gavel.checklist.desktop.app.DesktopSettingsStore;
 import com.gavel.checklist.desktop.app.SingleInstanceLock;
@@ -20,13 +21,10 @@ import com.gavel.checklist.desktop.sync.SyncStatusListener;
 import com.gavel.checklist.desktop.theme.ThemeManager;
 import com.gavel.checklist.desktop.theme.VectorIcons;
 import com.gavel.checklist.desktop.ui.dialogs.DialogSupport;
+import com.gavel.checklist.desktop.ui.dialogs.ProjectsDialog;
 import com.gavel.checklist.desktop.ui.dialogs.SettingsDialog;
 import com.gavel.checklist.desktop.ui.dialogs.TaskDialog;
 import java.awt.BorderLayout;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -83,7 +81,7 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
   public MainFrame(
       Path dataDir,
       ChecklistService service,
-      com.gavel.checklist.core.storage.LocalRepository repository,
+      LocalRepository repository,
       DesktopSettings initialSettings,
       SingleInstanceLock instanceLock) {
     super(BuildInfo.APP_NAME + " v" + BuildInfo.getVersion());
@@ -118,20 +116,12 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
   private void configureWindow() {
     setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
     MainFrameChrome.applyWindowDefaults(this, settings);
-    addWindowListener(
-        new WindowAdapter() {
-          @Override
-          public void windowClosing(WindowEvent event) {
-            shutdownAndExit();
-          }
-        });
-    addComponentListener(
-        new ComponentAdapter() {
-          @Override
-          public void componentResized(ComponentEvent ignored) {
-            if (header != null) {
-              header.updateWidth(getWidth());
-            }
+    DialogSupport.attachWindowLifecycle(
+        this,
+        this::shutdownAndExit,
+        () -> {
+          if (header != null) {
+            header.updateWidth(getWidth());
           }
         });
   }
@@ -163,25 +153,31 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
             this::onLocalEdit,
             syncController::triggerSyncNow,
             () ->
+                new ProjectsDialog(this, service, syncController, this::onLocalEdit)
+                    .setVisible(true),
+            () ->
                 new SettingsDialog(this, dataDir, syncController, this::applyNewSettings)
                     .setVisible(true));
     MainFrameChrome.ToolbarWidgets widgets =
         new MainFrameChrome.ToolbarWidgets(undoButton, syncButton, syncStatusLabel);
     header = MainFrameChrome.buildHeader(this, dataDir, service, widgets, callbacks);
     top.add(header.panel(), BorderLayout.NORTH);
-    top.add(buildFilterBar(), BorderLayout.SOUTH);
+    top.add(
+        TaskFilterHelper.buildFilterBar(
+            new TaskFilterHelper.FilterWidgets(
+                projectFilter,
+                categoryFilter,
+                upcomingCheck,
+                completeButton,
+                editButton,
+                deleteButton),
+            new TaskFilterHelper.FilterCallbacks(
+                this::onFilterChanged,
+                this::completeSelectedTask,
+                this::editSelectedTask,
+                this::deleteSelectedTask)),
+        BorderLayout.SOUTH);
     return top;
-  }
-
-  private JPanel buildFilterBar() {
-    return TaskFilterHelper.buildFilterBar(
-        new TaskFilterHelper.FilterWidgets(
-            projectFilter, categoryFilter, upcomingCheck, completeButton, editButton, deleteButton),
-        new TaskFilterHelper.FilterCallbacks(
-            this::onFilterChanged,
-            this::completeSelectedTask,
-            this::editSelectedTask,
-            this::deleteSelectedTask));
   }
 
   private void registerShortcuts() {

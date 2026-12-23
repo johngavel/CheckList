@@ -30,7 +30,7 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 ### 2.1 Desktop Linux (`.deb`)
 - [x] Install `sudo apt install ./dist/cascade-checklist_*.deb`.
 - [x] Launch **Cascade Checklist** from the application launcher/terminal and confirm the checklist icon displays in both the launcher and Ubuntu dock (`StartupWMClass=cascade-checklist`).
-- [x] Confirm `Help / About` shows `Cascade Checklist v<appVersion>+<buildNumber>`, MIT License, **Get Android App** link, Open Source Licenses, Quick Help, and Diagnostic Log viewer.
+- [x] Confirm `Help / About` shows `Cascade Checklist v<appVersion>+<buildNumber>`, MIT License, **Get Android App** link, Open Source Licenses, Quick Help (including **How to Share a Project**), and Diagnostic Log viewer.
 - [x] Resize down to quarter-screen (`Menu ▾` collapses cleanly `< 860px`, paired Project/Category filters stay intact), close normally (`×`), and verify size & screen position restore on relaunch.
 
 ### 2.2 Desktop Windows (`.exe` / `.msi`)
@@ -67,6 +67,12 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
   - Edit on Android, immediately background/swipe away within `< 6s`, and verify WorkManager/next launch reconciles the edit cleanly to Drive.
   - Click **Disconnect** in **Settings** on Desktop and Android, confirm local tasks/notes/logs remain intact while sync reverts to `Local-only`, then reconnect.
 - [ ] **Offline Resilience & Conflict Resolution:** Disconnect network on one device, make edits on both devices (editing different fields/records and the same task at different timestamps), reconnect, sync both, and verify no data loss and **newer `updatedAt` wins** cleanly.
+- [ ] **Two-User Shared Project Spaces (Two Separate Google Accounts):**
+  - **Prerequisites:** Both Google accounts are added under **Test users** on the OAuth Consent Screen (while in Testing mode) and connected in **Settings** on separate Desktop/Android devices.
+  - **Share Project (User A):** Open **Projects**, select a project, click **Share...** / **Share Project**, enter User B's Google email (or copy the Drive folder link/ID), confirm `[Shared]` indicator appears, and verify User A's *private* projects/tasks stay isolated in `/GavelChecklistData/`.
+  - **Join Shared Project (User B):** Open **Projects → Join Shared... / Join Shared**, paste the shared folder link or ID, verify the shared project (`[Shared]`) and its tasks/categories appear on User B without exposing User A's private tasks (and custom categories map by name or auto-import cleanly).
+  - **Two-User Collaboration & Concurrent Edits:** Complete/add/edit tasks in the shared project from both accounts (including near-simultaneous edits), sync both, and confirm changes converge cleanly with completion logs preserved.
+  - **Leave Shared Project (User B):** Select the shared project on User B and click **Leave Shared** / **Leave Shared Project**; verify the shared project and its local tasks are removed from User B while User A's Drive folder and tasks remain intact.
 
 ---
 

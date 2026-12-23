@@ -8,6 +8,7 @@ package com.gavel.checklist.core.service;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.gavel.checklist.core.model.ChecklistConstants;
 import com.gavel.checklist.core.model.CompletedLogEntry;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,7 +43,7 @@ class LogExporterTest {
     assertTrue(csv.indexOf("Ship release") < csv.indexOf("Review"));
 
     String json = LogExporter.toJson(entries);
-    assertTrue(json.contains("\"schemaVersion\": 1"));
+    assertTrue(json.contains("\"schemaVersion\": " + ChecklistConstants.SCHEMA_VERSION));
     assertTrue(json.contains("Ship release"));
     assertFalse(json.contains("Undone item"));
 

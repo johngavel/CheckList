@@ -101,7 +101,8 @@ final class TaskFilterHelper {
     projectFilter.removeAllItems();
     projectFilter.addItem(new DialogSupport.ComboChoice(null, "All Projects"));
     for (Project project : projects) {
-      projectFilter.addItem(new DialogSupport.ComboChoice(project.id(), project.name()));
+      String label = project.isShared() ? project.name() + " [Shared]" : project.name();
+      projectFilter.addItem(new DialogSupport.ComboChoice(project.id(), label));
     }
     DialogSupport.selectChoice(projectFilter, selectedProjectId);
 

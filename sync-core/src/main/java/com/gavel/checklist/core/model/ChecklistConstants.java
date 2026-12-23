@@ -9,7 +9,7 @@ package com.gavel.checklist.core.model;
 public final class ChecklistConstants {
 
   /** Current JSON storage schema version. */
-  public static final int SCHEMA_VERSION = 1;
+  public static final int SCHEMA_VERSION = 2;
 
   /** Maximum character length for single-line names and titles. */
   public static final int MAX_TITLE_LENGTH = 200;
@@ -29,8 +29,14 @@ public final class ChecklistConstants {
   /** Visible root folder name in Google Drive for synced JSON data. */
   public static final String DRIVE_FOLDER_NAME = "GavelChecklistData";
 
+  /** Prefix used when creating dedicated shared Google Drive folders for a Project. */
+  public static final String SHARED_FOLDER_PREFIX = "CascadeChecklist - ";
+
   /** Google Drive OAuth scope restricting access strictly to app-created files. */
   public static final String DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+
+  /** JSON filename for a single shared project inside its shared Drive folder. */
+  public static final String SHARED_PROJECT_FILE = "project.json";
 
   /** JSON filename for projects. */
   public static final String PROJECTS_FILE = "projects.json";

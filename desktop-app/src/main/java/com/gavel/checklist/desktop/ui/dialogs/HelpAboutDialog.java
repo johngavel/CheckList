@@ -125,6 +125,11 @@ public final class HelpAboutDialog extends JDialog {
         - Undo (Ctrl+Z): Reverts the most recent completion (up to 50 steps) and removes its log entry.
         - Due Date Cues: Red = overdue or due today; Yellow = due within 7 days.
         - Notes: Can be Stand-alone, Project-only, or Project + Category (max 500 characters).
+        - How to Share a Project (2-User Sync):
+          1. Both users connect Google Drive in Settings (personal data stays private in /GavelChecklistData/).
+          2. Owner opens Projects -> Share... to share a project folder and send the link/ID.
+          3. Collaborator opens Projects -> Join Shared... and pastes the folder link/ID.
+          4. Edits sync automatically; Leave Shared removes the local copy without deleting Drive data.
         - Keyboard Shortcuts:
           * Ctrl+N: New Task
           * Ctrl+Z: Undo last completion
