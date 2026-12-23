@@ -47,6 +47,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 - [ ] *(Public Release)* Publish `desktop-app` to **Microsoft Store** (Windows `.msi`/MSIX + Privacy Policy) and **Ubuntu Snap Store** (`snap/snapcraft.yaml`)
 
 ## Ideas / Future
+- [ ] **Two-User Shared Project Spaces (v2):** Per-project sharing via dedicated Google Drive shared folders (`Project.sharedFolderId`, `schemaVersion: 2`), `drive.file`-compatible **Share / Join / Leave Shared Project** flows, category/waterfall alignment, optimistic concurrency upload checks, and in-app Help / About sharing guide (see [REQUIREMENTS.md §3.1](REQUIREMENTS.md#31-two-user-shared-project-spaces-planned--v2) & [DESIGN.md §5.5](DESIGN.md#55-two-user-shared-project-spaces-planned--v2)).
 - [ ] *(Add new ideas or changes here)*
 
 ## Hypothetical

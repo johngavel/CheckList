@@ -161,6 +161,7 @@ All entities use UUID strings for `id` and UTC ISO-8601 timestamps (`Instant` / 
 | :--- | :--- | :--- |
 | `id` | `String` (UUID) | Primary key |
 | `name` | `String` | Non-empty display name (unique, case-insensitive) |
+| `sharedFolderId` | `String` (nullable) | *(Planned v2)* Shared Google Drive folder ID; `null` = private project in `/GavelChecklistData/` |
 | `updatedAt` | `Instant` | Last modification timestamp |
 | `deleted` | `boolean` | Tombstone flag for sync |
 
@@ -386,6 +387,24 @@ public interface AuthTokenProvider {
 ```
 - **`desktop-app`:** Loopback OAuth 2.0 (`google-oauth-client-jetty`) requesting the `drive.file` scope, storing refresh tokens in `<desktop-data-dir>/tokens/` (outside the repo).
 - **`android-app`:** Google Sign-In requesting the `drive.file` scope (both Desktop and Android OAuth Client IDs live in the same Google Cloud Project so both can access `/GavelChecklistData/`).
+
+### 5.5 Two-User Shared Project Spaces (Planned / v2)
+To support sharing tasks between two separate Google accounts without standing up a backend server or migrating off `drive.file`, sharing is modeled as **per-Project shared Drive folders** (`schemaVersion: 2`, backward-compatible with `sharedFolderId = null`):
+
+1. **Data Partitioning (`DriveSyncEngine`):**
+   - **Personal space (`/GavelChecklistData/`):** Syncs all private projects (`sharedFolderId == null`) and only the tasks, recurring tasks, templates, notes, and yearly completed logs whose `projectId` belongs to a private project (plus stand-alone `projectId == null` notes).
+   - **Shared spaces (one Drive folder per `sharedFolderId`):** Each shared project syncs its own `project.json`, `categories.json` (categories referenced by that project's entities), `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`, and `completed-<YYYY>.json` scoped to that `projectId`.
+   - **`SyncState` (`sync-state.json`):** Stores `Map<String, Instant> sharedLastSyncAt` keyed by `sharedFolderId` alongside personal `driveFolderId` and `lastSyncAt`.
+2. **Drive Permissions & `drive.file` Join Flow (`DriveHttpClient`):**
+   - **Owner (`Share Project`):** Creates a dedicated Drive folder (`CascadeChecklist - <ProjectName>`), moves or writes the project's partitioned JSON files there, grants collaborator access via Drive Permissions (`POST /drive/v3/files/{folderId}/permissions` or Drive share link), and displays the shareable folder link/ID.
+   - **Collaborator (`Join Shared Project`):** Opens Google Picker / folder selection (or pastes the share link/ID where authorized) so `drive.file` grants per-folder access for User B's OAuth token without requiring Google's restricted full-`drive` scope.
+   - **`Leave Shared Project`:** Removes the shared `Project` and its local tasks/logs from User B's local repository without deleting or trashing User A's Drive folder.
+3. **Category & Waterfall Reconciliation (`SyncMerger`):**
+   - When merging a shared project's `categories.json`, resolve each category ID in order: (a) deterministic `SeedData` UUID match (`High Priority`, `Medium Priority`, `Low Priority`), (b) case-insensitive category `name` match via `SyncMerger` `categoryId` remapping, or (c) auto-import the missing category (preserving its `sortOrder` and `nextCategoryId` waterfall links) into the local repository.
+4. **Optimistic Concurrency on Upload (`DriveHttpClient`):**
+   - Replace blind `PATCH` overwrites with optimistic concurrency checks: record the remote file's `headRevisionId` / `md5Checksum` on download and verify before `PATCH` (or re-download, re-run `SyncMerger`, and retry on mismatch) so near-simultaneous edits by two users never overwrite each other.
+5. **UI Parity (`desktop-app` & `android-app`):**
+   - Extend the **Projects** dialog with **Share Project**, **Join Shared Project**, and **Leave Shared Project** actions, and render a **Shared** badge beside shared projects in the Projects dialog and main filter dropdowns.
 
 ---
 

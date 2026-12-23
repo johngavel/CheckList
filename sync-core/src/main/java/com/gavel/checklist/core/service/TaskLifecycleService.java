@@ -51,8 +51,7 @@ final class TaskLifecycleService {
                     || activeFilter.categoryId().equals(t.categoryId()))
         .filter(
             t ->
-                !activeFilter.upcomingOnly()
-                    || (t.dueDate() != null && !t.dueDate().isAfter(cutoff)))
+                !activeFilter.upcomingOnly() || t.dueDate() == null || !t.dueDate().isAfter(cutoff))
         .sorted((a, b) -> CatalogSupport.compareTasks(a, b, categories, projects))
         .toList();
   }

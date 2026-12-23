@@ -25,6 +25,8 @@ import java.util.List;
 /** Dialog managing reusable Task Templates, items, and Apply Template with Project override. */
 public final class TemplatesDialog {
 
+  private record TemplateDraft(TaskTemplate existing, String name, List<TemplateItem> items) {}
+
   private TemplatesDialog() {}
 
   public static void show(Context context, ChecklistService service, Runnable onDataChanged) {
@@ -48,7 +50,11 @@ public final class TemplatesDialog {
             .setNeutralButton(
                 "+ New Template",
                 (ignored, w) ->
-                    showTemplateEditor(context, service, null, new ArrayList<>(), onDataChanged));
+                    showTemplateEditor(
+                        context,
+                        service,
+                        new TemplateDraft(null, "", new ArrayList<>()),
+                        onDataChanged));
     if (rows.length == 0) {
       builder.setMessage("No templates yet. Tap + New Template to create a reusable checklist.");
     } else {
@@ -72,7 +78,10 @@ public final class TemplatesDialog {
                 showApplyDialog(context, service, tpl, onDataChanged);
               } else if (which == 1) {
                 showTemplateEditor(
-                    context, service, tpl, new ArrayList<>(tpl.items()), onDataChanged);
+                    context,
+                    service,
+                    new TemplateDraft(tpl, tpl.name(), new ArrayList<>(tpl.items())),
+                    onDataChanged);
               } else {
                 DialogUiSupport.confirmDelete(
                     context,
@@ -136,17 +145,56 @@ public final class TemplatesDialog {
   }
 
   private static void showTemplateEditor(
-      Context context,
-      ChecklistService service,
-      TaskTemplate existing,
-      List<TemplateItem> draftItems,
-      Runnable onDataChanged) {
+      Context context, ChecklistService service, TemplateDraft draft, Runnable onDataChanged) {
     LinearLayout form = DialogUiSupport.makeFormContainer(context);
-    EditText nameField =
-        DialogUiSupport.singleLineInput(
-            context, "Template name", existing == null ? "" : existing.name());
+    EditText nameField = DialogUiSupport.singleLineInput(context, "Template name", draft.name());
     DialogUiSupport.addLabeledField(context, form, "Template Name", nameField);
 
+    MaterialAlertDialogBuilder builder =
+        new MaterialAlertDialogBuilder(context)
+            .setTitle(draft.existing() == null ? "New Template" : "Edit Template")
+            .setMessage(buildItemsSummary(draft.items()))
+            .setView(form)
+            .setNegativeButton(
+                "+ Add Item",
+                (ignored, w) ->
+                    showAddItemDialog(
+                        context,
+                        service,
+                        new TemplateDraft(
+                            draft.existing(), nameField.getText().toString(), draft.items()),
+                        onDataChanged))
+            .setPositiveButton("Save", null);
+
+    if (!draft.items().isEmpty()) {
+      builder.setNeutralButton(
+          "Remove Last",
+          (ignored, w) -> {
+            draft.items().remove(draft.items().size() - 1);
+            showTemplateEditor(
+                context,
+                service,
+                new TemplateDraft(draft.existing(), nameField.getText().toString(), draft.items()),
+                onDataChanged);
+          });
+    }
+    var dialog = builder.create();
+    dialog.show();
+    dialog
+        .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+        .setOnClickListener(
+            ignored -> {
+              if (saveTemplate(
+                  context, service, draft, nameField.getText().toString(), onDataChanged)) {
+                dialog.dismiss();
+              }
+            });
+  }
+
+  private static String buildItemsSummary(List<TemplateItem> draftItems) {
+    if (draftItems.isEmpty()) {
+      return "No items yet. Tap + Add Item first.";
+    }
     StringBuilder summary = new StringBuilder();
     for (int i = 0; i < draftItems.size(); i++) {
       TemplateItem item = draftItems.get(i);
@@ -160,71 +208,32 @@ public final class TemplatesDialog {
           .append(offset)
           .append(")\n");
     }
-    String msg =
-        summary.length() == 0 ? "No items yet. Tap + Add Item first." : summary.toString().trim();
+    return summary.toString().trim();
+  }
 
-    MaterialAlertDialogBuilder builder =
-        new MaterialAlertDialogBuilder(context)
-            .setTitle(existing == null ? "New Template" : "Edit Template")
-            .setMessage(msg)
-            .setView(form)
-            .setNegativeButton(
-                "+ Add Item",
-                (ignored, w) ->
-                    showAddItemDialog(
-                        context,
-                        service,
-                        existing == null
-                            ? new TaskTemplate(
-                                java.util.UUID.randomUUID().toString(),
-                                nameField.getText().toString().isBlank()
-                                    ? "Draft"
-                                    : nameField.getText().toString(),
-                                draftItems.isEmpty() ? List.of() : draftItems,
-                                java.time.Instant.now(),
-                                false)
-                            : existing,
-                        nameField.getText().toString(),
-                        draftItems,
-                        onDataChanged))
-            .setPositiveButton("Save", null);
-
-    if (!draftItems.isEmpty()) {
-      builder.setNeutralButton(
-          "Remove Last",
-          (ignored, w) -> {
-            draftItems.remove(draftItems.size() - 1);
-            showTemplateEditor(context, service, existing, draftItems, onDataChanged);
-          });
+  private static boolean saveTemplate(
+      Context context,
+      ChecklistService service,
+      TemplateDraft draft,
+      String name,
+      Runnable onDataChanged) {
+    try {
+      if (draft.existing() == null) {
+        service.createTemplate(name, draft.items());
+      } else {
+        service.updateTemplate(draft.existing().id(), name, draft.items());
+      }
+      onDataChanged.run();
+      show(context, service, onDataChanged);
+      return true;
+    } catch (IllegalArgumentException | IOException ex) {
+      DialogUiSupport.showError(context, "Could not save template", ex);
+      return false;
     }
-    var dialog = builder.create();
-    dialog.show();
-    dialog
-        .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
-        .setOnClickListener(
-            ignored -> {
-              try {
-                if (existing == null) {
-                  service.createTemplate(nameField.getText().toString(), draftItems);
-                } else {
-                  service.updateTemplate(existing.id(), nameField.getText().toString(), draftItems);
-                }
-                dialog.dismiss();
-                onDataChanged.run();
-                show(context, service, onDataChanged);
-              } catch (IllegalArgumentException | IOException ex) {
-                DialogUiSupport.showError(context, "Could not save template", ex);
-              }
-            });
   }
 
   private static void showAddItemDialog(
-      Context context,
-      ChecklistService service,
-      TaskTemplate draftExisting,
-      String currentName,
-      List<TemplateItem> draftItems,
-      Runnable onDataChanged) {
+      Context context, ChecklistService service, TemplateDraft draft, Runnable onDataChanged) {
     List<Project> projects;
     List<Category> categories;
     try {
@@ -247,54 +256,49 @@ public final class TemplatesDialog {
     DialogUiSupport.addLabeledField(context, form, "Category", catSpinner);
     DialogUiSupport.addLabeledField(context, form, "Due Offset Days", offsetField);
 
-    TaskTemplate reopenExisting =
-        draftExisting != null && existingInRepo(service, draftExisting.id())
-            ? new TaskTemplate(
-                draftExisting.id(),
-                currentName.isBlank() ? draftExisting.name() : currentName,
-                draftExisting.items(),
-                draftExisting.updatedAt(),
-                false)
-            : null;
-
-    new MaterialAlertDialogBuilder(context)
-        .setTitle("Add Template Item")
-        .setView(DialogUiSupport.wrapInScroll(context, form))
-        .setNegativeButton(
-            "Cancel",
-            (ignored, w) ->
-                showTemplateEditor(context, service, reopenExisting, draftItems, onDataChanged))
-        .setPositiveButton(
-            "Add",
-            (ignored, w) -> {
-              try {
-                String offStr = offsetField.getText().toString().trim();
-                Integer offset = offStr.isEmpty() ? null : Integer.parseInt(offStr);
-                draftItems.add(
-                    new TemplateItem(
-                        titleField.getText().toString(),
-                        DialogUiSupport.selectedChoiceId(projSpinner),
-                        DialogUiSupport.selectedChoiceId(catSpinner),
-                        offset));
-                showTemplateEditor(context, service, reopenExisting, draftItems, onDataChanged);
-              } catch (IllegalArgumentException ex) {
-                DialogUiSupport.showError(context, "Invalid template item", ex);
+    var dialog =
+        new MaterialAlertDialogBuilder(context)
+            .setTitle("Add Template Item")
+            .setView(DialogUiSupport.wrapInScroll(context, form))
+            .setNegativeButton(
+                "Cancel",
+                (ignored, w) -> showTemplateEditor(context, service, draft, onDataChanged))
+            .setPositiveButton("Add", null)
+            .create();
+    dialog.show();
+    dialog
+        .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+        .setOnClickListener(
+            ignored -> {
+              if (tryAddDraftItem(
+                  context, titleField, projSpinner, catSpinner, offsetField, draft.items())) {
+                dialog.dismiss();
+                showTemplateEditor(context, service, draft, onDataChanged);
               }
-            })
-        .show();
+            });
   }
 
-  private static boolean existingInRepo(ChecklistService service, String id) {
+  private static boolean tryAddDraftItem(
+      Context context,
+      EditText titleField,
+      Spinner projSpinner,
+      Spinner catSpinner,
+      EditText offsetField,
+      List<TemplateItem> draftItems) {
     try {
-      for (TaskTemplate t : service.listTemplates()) {
-        if (t.id().equals(id)) {
-          return true;
-        }
-      }
-    } catch (IOException ignored) {
+      String offStr = offsetField.getText().toString().trim();
+      Integer offset = offStr.isEmpty() ? null : Integer.parseInt(offStr);
+      draftItems.add(
+          new TemplateItem(
+              titleField.getText().toString(),
+              DialogUiSupport.selectedChoiceId(projSpinner),
+              DialogUiSupport.selectedChoiceId(catSpinner),
+              offset));
+      return true;
+    } catch (IllegalArgumentException ex) {
+      DialogUiSupport.showError(context, "Invalid template item", ex);
       return false;
     }
-    return false;
   }
 
   private static List<UiFormatters.ComboChoice> projectChoices(List<Project> projects) {

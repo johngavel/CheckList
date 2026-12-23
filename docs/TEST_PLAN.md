@@ -49,7 +49,8 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 - [ ] **Undo Completion:** Click **Undo** after finishing the final stage; confirm task returns to the open list in its prior Category and its completion log entry disappears from **Completed Log**.
 - [ ] **Delete vs Complete:** Delete an open task and confirm it vanishes from the open list without adding a row to **Completed Log**.
 - [ ] **Recurring Tasks:** Create a schedule (`Daily`, `WEEKDAYS`, or `CUSTOM_DAYS`) with `startDate <= today`, trigger refresh/midnight catch-up, and verify open tasks appear with no due date without duplicates.
-- [ ] **Templates & Apply Override:** Create a template with 2+ items and due-date offsets, apply it with an **Override Project**, and verify all spawned tasks receive the overridden Project.
+- [ ] **Templates & Apply Override:** Create a brand-new template, tap **+ Add Item** to add 2+ items with due-date offsets, save the template, apply it with an **Override Project**, and verify all spawned tasks receive the overridden Project.
+- [ ] **Upcoming (7d) Filter:** Create tasks due today, `+20d`, and with **no due date**; toggle **Upcoming (7d)** on Desktop and Android and confirm undated tasks remain visible while `+20d` tasks are hidden.
 - [ ] **Notes Scoping & Limit:** Create stand-alone, project-only, and project+category notes; verify live `X / 500` counter, filtering (including `None / Stand-alone`), and sorting.
 - [ ] **Completed Log Export:** Filter **Completed Log** by Year and Project, then export both **CSV** and **JSON** on Desktop and Android (via Storage Access Framework).
 

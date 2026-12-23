@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ---
 
 ## [Unreleased]
+- **Fixed (`android-app`):** Fixed `TemplatesDialog` crash when tapping **+ Add Item** while creating a new template (`TaskTemplate` was eagerly constructed with an empty item list before items were added); preserved the in-progress template name across item edits and kept **Add Template Item** open on validation errors.
+- **Changed (`sync-core`):** Updated the `Upcoming (7d)` task filter (`TaskLifecycleService.listTasksFiltered`) so tasks with no due date remain visible on both Desktop and Android, hiding only tasks due more than 7 days ahead.
+- **Tests & Docs:** Added Robolectric regression coverage (`MainActivityTest.templatesDialog_newTemplateAddItemAndSave_succeedsWithoutCrash`) and updated `REQUIREMENTS.md`, `DESIGN.md`, `TRACEABILITY_MATRIX.md`, `TEST_PLAN.md`, and `TODO.md` (including the planned v2 **Two-User Shared Project Spaces** design and sharing help specification).
 - Physical Android device installation/verification, live cross-device Drive sync checks, post-test cleanup, and `v1.0.0` promotion.
 
 ---

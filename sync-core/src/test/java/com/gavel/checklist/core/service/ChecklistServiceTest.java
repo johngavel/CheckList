@@ -100,7 +100,8 @@ class ChecklistServiceTest {
         all.stream().map(Task::title).toList());
 
     List<Task> upcoming = service.listTasksFiltered(new TaskFilter(null, null, true));
-    assertEquals(List.of("Due soon"), upcoming.stream().map(Task::title).toList());
+    assertEquals(
+        List.of("Due soon", "No due", "Zebra"), upcoming.stream().map(Task::title).toList());
   }
 
   @Test
