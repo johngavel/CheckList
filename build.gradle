@@ -122,3 +122,31 @@ tasks.named('dependencyUpdates').configure {
     return v.contains('alpha') || v.contains('beta') || v.contains('-rc') || v.contains('-m')
   }
 }
+
+tasks.register('generateJavadoc', Javadoc) {
+  group = 'documentation'
+  description = 'Generates complete unified Javadoc HTML for :sync-core, :desktop-app, and :android-app.'
+  dependsOn(
+      ':sync-core:javadoc',
+      ':desktop-app:javadoc',
+      ':android-app:javadoc',
+      ':desktop-app:compileJava',
+      ':android-app:compileDebugJavaWithJavac'
+  )
+  source = files(
+      project(':sync-core').fileTree('src/main/java') { include '**/*.java' },
+      project(':desktop-app').fileTree('src/main/java') { include '**/*.java' },
+      project(':android-app').fileTree('src/main/java') { include '**/*.java' }
+  )
+  classpath = files()
+  destinationDir = layout.buildDirectory.dir('docs/javadoc').get().asFile
+  options.encoding = 'UTF-8'
+  options.charSet = 'UTF-8'
+  options.docEncoding = 'UTF-8'
+  options.memberLevel = JavadocMemberLevel.PACKAGE
+  options.windowTitle = 'Cascade Checklist Complete API'
+  options.docTitle = "Cascade Checklist ${rootProject.ext.appFullVersion} Complete API"
+  options.addBooleanOption('Xdoclint:all,-missing', true)
+  options.addBooleanOption('Werror', true)
+  options.quiet()
+}

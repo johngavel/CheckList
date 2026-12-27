@@ -91,6 +91,34 @@ dependencies {
 
 def distDir = rootProject.layout.projectDirectory.dir('dist')
 
+tasks.register('javadoc', Javadoc) {
+  group = 'documentation'
+  description = 'Generates Javadoc API documentation for :android-app.'
+  dependsOn 'compileDebugJavaWithJavac'
+  source = fileTree('src/main/java') { include '**/*.java' }
+  classpath = files(
+      tasks.named('compileDebugJavaWithJavac', JavaCompile).map { it.classpath },
+      androidComponents.sdkComponents.bootClasspath
+  )
+  destinationDir = layout.buildDirectory.dir('docs/javadoc').get().asFile
+  options.encoding = 'UTF-8'
+  options.charSet = 'UTF-8'
+  options.docEncoding = 'UTF-8'
+  options.memberLevel = JavadocMemberLevel.PACKAGE
+  options.windowTitle = 'Cascade Checklist Android API'
+  options.docTitle = "Cascade Checklist Android ${rootProject.ext.appFullVersion} API"
+  options.addBooleanOption('Xdoclint:all,-missing', true)
+  options.addBooleanOption('Werror', true)
+  options.quiet()
+}
+
+rootProject.tasks.named('generateJavadoc', Javadoc).configure {
+  classpath += files(
+      tasks.named('compileDebugJavaWithJavac', JavaCompile).map { it.classpath },
+      androidComponents.sdkComponents.bootClasspath
+  )
+}
+
 tasks.register('packageApk', Copy) {
   if (hasReleaseSigning) {
     dependsOn 'assembleRelease'

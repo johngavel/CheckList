@@ -488,6 +488,7 @@ To support sharing tasks between two separate Google accounts without standing u
   - **PMD** (`pmdMain`, `pmdTest` across `:sync-core` and `:desktop-app` — cyclomatic complexity `≤ 10`, nesting depth `≤ 3`)
   - **SpotBugs** (`:sync-core`, `:desktop-app` Java static bug analysis)
   - **Android Lint** (`:android-app:lint`)
+  - **Complete Javadoc Generation** (`generateJavadoc` → `build/docs/javadoc/index.html`, plus per-module `:sync-core:javadoc`, `:desktop-app:javadoc`, and `:android-app:javadoc` with `-Xdoclint:all,-missing` and `-Werror`)
   - **Non-Java copyright header check** (`.md`, `.sh`, `.yml`, `.xml`)
   - **`codespell`** (spellcheck across code and `docs/`, configured via `.codespellrc`)
   - **JUnit 6 (`sync-core`, `desktop-app`) & JUnit 4 / Robolectric (`android-app`)** unit, integration, and system tests across `sync-core`, `desktop-app`, and `android-app`:
@@ -501,7 +502,7 @@ To support sharing tasks between two separate Google accounts without standing u
   - **Android:** Signed release APK via **AGP** (`dist/checklist-android.apk`) using a persistent local keystore (`~/.config/checklist-signing/release.jks`), installable on an Android device or emulator via `adb install -r checklist-android.apk`.
 
 ### 7.3 GitHub Actions CI/CD
-- **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, header check, `codespell`, `./gradlew check`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.
+- **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, header check, `codespell`, `./gradlew check`, `generateJavadoc`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.
 - **Manual Acceptance (`docs/TEST_PLAN.md`):** Checklist for live Google Drive OAuth login, cross-device `/GavelChecklistData/` sync, and `jpackage` `.deb`/`.exe` installation before cutting releases.
 - **Release Workflow (`.github/workflows/release.yml`):** Triggered on milestone version tags (`v*`, e.g. `v1.0.0`); runs on `ubuntu-latest` and `windows-latest`, injects `DESKTOP_OAUTH_CLIENT_JSON` into Desktop builds, and builds/attaches the **Ubuntu `.deb`**, **Windows `.exe` & `.msi`** (`jpackage --type msi` for silent `/qn` Microsoft Store ingestion), `checklist-desktop.jar`, and **Android `.apk`** (stamped with tag version + `GITHUB_RUN_NUMBER`) to the GitHub Release.
 - **Google Play Store (`.aab`, `docs/PLAY_STORE_RELEASE.md`):** Public launch builds `./gradlew :android-app:bundleRelease` (signed with upload key `release.jks`), adds Play App Signing SHA-1 to Google Cloud OAuth, and hosts `docs/PRIVACY_POLICY.md`.

@@ -47,14 +47,15 @@ codespell
 
 check_headers
 
-echo "==> Running Gradle formatting, static analysis, lint, and tests..."
+echo "==> Running Gradle formatting, static analysis, lint, tests, and Javadoc..."
 ./gradlew --no-daemon \
   spotlessCheck \
   checkstyleMain checkstyleTest \
   pmdMain pmdTest \
   spotbugsMain spotbugsTest \
   :android-app:lint \
-  check
+  check \
+  generateJavadoc
 
 echo "==> Packaging distributable artifacts into dist/..."
 ./gradlew --no-daemon :desktop-app:shadowJar :desktop-app:jpackageDeb :android-app:packageApk
@@ -64,3 +65,4 @@ java -jar dist/checklist-desktop.jar --smoke-test
 
 echo "==> Local CI/CD succeeded! Artifacts in dist/:"
 ls -lh dist/
+echo "==> Complete Javadoc: build/docs/javadoc/index.html"

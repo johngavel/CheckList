@@ -179,3 +179,19 @@ registerWindowsInstaller('jpackageWindowsMsi', 'msi')
 tasks.register('jpackageWindows') {
   dependsOn 'jpackageWindowsExe', 'jpackageWindowsMsi'
 }
+
+tasks.named('javadoc', Javadoc).configure {
+  options.encoding = 'UTF-8'
+  options.charSet = 'UTF-8'
+  options.docEncoding = 'UTF-8'
+  options.memberLevel = JavadocMemberLevel.PACKAGE
+  options.windowTitle = 'Cascade Checklist Desktop API'
+  options.docTitle = "Cascade Checklist Desktop ${rootProject.ext.appFullVersion} API"
+  options.addBooleanOption('Xdoclint:all,-missing', true)
+  options.addBooleanOption('Werror', true)
+  options.quiet()
+}
+
+rootProject.tasks.named('generateJavadoc', Javadoc).configure {
+  classpath += files(tasks.named('compileJava', JavaCompile).map { it.classpath })
+}

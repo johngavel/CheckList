@@ -55,7 +55,7 @@ public final class CategoriesDialog extends JDialog {
   private final JComboBox<DialogSupport.ComboChoice> nextCombo = new JComboBox<>();
   private final JTextArea chainsArea = new JTextArea(PREVIEW_ROWS, NAME_COLS);
 
-  /** Creates and displays the Categories & Waterfall dialog. */
+  /** Creates and displays the Categories &amp; Waterfall dialog. */
   public CategoriesDialog(Frame owner, ChecklistService service, Runnable onChanged) {
     super(owner, "Categories & Waterfall", true);
     this.service = service;

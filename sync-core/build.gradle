@@ -40,3 +40,15 @@ sourceSets {
 tasks.named('processResources').configure {
   dependsOn(generateBuildInfo)
 }
+
+tasks.named('javadoc', Javadoc).configure {
+  options.encoding = 'UTF-8'
+  options.charSet = 'UTF-8'
+  options.docEncoding = 'UTF-8'
+  options.memberLevel = JavadocMemberLevel.PACKAGE
+  options.windowTitle = 'Cascade Checklist Core API'
+  options.docTitle = "Cascade Checklist Core ${rootProject.ext.appFullVersion} API"
+  options.addBooleanOption('Xdoclint:all,-missing', true)
+  options.addBooleanOption('Werror', true)
+  options.quiet()
+}

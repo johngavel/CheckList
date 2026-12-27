@@ -51,7 +51,7 @@ jobs:
           done < <(git ls-files -z '*.md' '*.sh' '*.yml' '*.yaml' '*.xml' '*.properties' '.codespellrc')
           test "$missing" -eq 0
 
-      - name: Run Spotless, Checkstyle, PMD, SpotBugs, Android Lint, and tests
+      - name: Run Spotless, Checkstyle, PMD, SpotBugs, Android Lint, tests, and Javadoc
         run: |
           ./gradlew --no-daemon \
             spotlessCheck \
@@ -60,6 +60,7 @@ jobs:
             spotbugsMain spotbugsTest \
             :android-app:lint \
             check \
+            generateJavadoc \
             :desktop-app:shadowJar
 
       - name: Run Desktop fat-JAR smoke test

@@ -22,7 +22,7 @@ Quick reference for building, testing, signing, and releasing **Cascade Checklis
 ## 2. Key Project Files
 | File / Path | Purpose |
 | :--- | :--- |
-| `ci.sh` | Local CI/CD script (checks + builds `dist/` artifacts) |
+| `ci.sh` | Local CI/CD script (checks, Javadoc + builds `dist/` artifacts) |
 | `update-deps.sh` | Local CI/CD script to update Android SDK and check Gradle/library updates |
 | `build.gradle`, `settings.gradle` | Multi-module Gradle build (`:sync-core`, `:desktop-app`, `:android-app`) |
 | `gradle.properties` | Single source for `appVersion` & `versionCode` |
@@ -36,6 +36,7 @@ Quick reference for building, testing, signing, and releasing **Cascade Checklis
 | `CHANGELOG.md` | Release notes for tagged versions |
 | `LICENSE` | MIT License |
 | `dist/` | *(Gitignored)* Packaged local outputs (`checklist-desktop.jar`, `.deb`, `checklist-android.apk`) |
+| `build/docs/javadoc/` | *(Gitignored)* Complete unified HTML Javadoc (`:sync-core`, `:desktop-app`, `:android-app`, generated on every `./ci.sh` build) |
 | `docs/REQUIREMENTS.md` | Functional & non-functional requirements |
 | `docs/DESIGN.md` | Architecture, data model, sync protocol, UI & CI/CD design |
 | `docs/CODING_STANDARDS.md` | Java, Android, formatting, testing, and security standards |
@@ -67,8 +68,11 @@ git push origin main
 
 ## 4. Local Build, Format & Test Commands
 ```bash
-# Run full local CI/CD (checks + build dist/ artifacts)
+# Run full local CI/CD (checks, Javadoc + build dist/ artifacts)
 ./ci.sh
+
+# Generate complete Javadoc HTML only (build/docs/javadoc/index.html)
+./gradlew generateJavadoc
 
 # Update Android SDK & check Gradle/Java/Android dependency updates
 ./update-deps.sh
