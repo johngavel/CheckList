@@ -58,6 +58,9 @@ public final class JsonStore {
     }
     try {
       String json = Files.readString(path, StandardCharsets.UTF_8);
+      if (json.isBlank() && Files.exists(backupPath(path))) {
+        throw new IOException("Blank primary JSON file: " + path.getFileName());
+      }
       return parseListJson(json, itemClass);
     } catch (SchemaVersionException ex) {
       throw ex;
@@ -209,6 +212,9 @@ public final class JsonStore {
 
   private <T> T parseObjectFile(Path path, Class<T> type, T defaultValue) throws IOException {
     String json = Files.readString(path, StandardCharsets.UTF_8);
+    if (json.isBlank() && Files.exists(backupPath(path))) {
+      throw new IOException("Blank primary JSON file: " + path.getFileName());
+    }
     try {
       T parsed = gson.fromJson(json, type);
       return parsed == null ? defaultValue : parsed;
@@ -266,9 +272,6 @@ public final class JsonStore {
     if (parent != null) {
       Files.createDirectories(parent);
     }
-    if (Files.exists(target)) {
-      Files.copy(target, backupPath(target), StandardCopyOption.REPLACE_EXISTING);
-    }
     Path absTarget = target.toAbsolutePath();
     Path tempParent =
         Objects.requireNonNull(
@@ -276,6 +279,7 @@ public final class JsonStore {
     Path temp = Files.createTempFile(tempParent, absTarget.getFileName() + ".", TMP_SUFFIX);
     try {
       Files.writeString(temp, content, StandardCharsets.UTF_8);
+      backupTargetIfSafe(target);
       try {
         Files.move(
             temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -285,5 +289,16 @@ public final class JsonStore {
     } finally {
       Files.deleteIfExists(temp);
     }
+  }
+
+  private static void backupTargetIfSafe(Path target) throws IOException {
+    if (!Files.exists(target)) {
+      return;
+    }
+    Path backup = backupPath(target);
+    if (Files.size(target) == 0L && Files.exists(backup)) {
+      return;
+    }
+    Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING);
   }
 }

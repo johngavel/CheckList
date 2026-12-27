@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 /** Synchronizes shared Project descriptors, categories, and join/share metadata. */
 final class SharedProjectSync {
@@ -308,17 +309,13 @@ final class SharedProjectSync {
   }
 
   private static boolean isCollisionDisambiguation(String localName, String remoteName, String id) {
-    if (localName.equals(remoteName)) {
-      return false;
-    }
-    if ((remoteName + " (Shared)").equals(localName)) {
-      return true;
-    }
-    if (localName.startsWith(remoteName + " (Shared ") && localName.endsWith(")")) {
-      return true;
-    }
     String shortPrefix = id.substring(0, Math.min(SHORT_ID_PREFIX_LEN, id.length()));
-    return (remoteName + " (" + shortPrefix + ")").equals(localName);
+    return !localName.equals(remoteName)
+        && (withBoundedSuffix(remoteName, " (Shared)").equals(localName)
+            || withBoundedSuffix(remoteName, " (" + shortPrefix + ")").equals(localName)
+            || IntStream.rangeClosed(2, MAX_RENAME_SUFFIX)
+                .anyMatch(
+                    i -> withBoundedSuffix(remoteName, " (Shared " + i + ")").equals(localName)));
   }
 
   static List<Project> disambiguateActiveProjectNames(List<Project> projects) {
@@ -356,17 +353,24 @@ final class SharedProjectSync {
     if (!taken.contains(baseName.toLowerCase(Locale.ROOT))) {
       return baseName;
     }
-    String candidate = baseName + " (Shared)";
+    String candidate = withBoundedSuffix(baseName, " (Shared)");
     if (!taken.contains(candidate.toLowerCase(Locale.ROOT))) {
       return candidate;
     }
     for (int i = 2; i <= MAX_RENAME_SUFFIX; i++) {
-      String numbered = baseName + " (Shared " + i + ")";
+      String numbered = withBoundedSuffix(baseName, " (Shared " + i + ")");
       if (!taken.contains(numbered.toLowerCase(Locale.ROOT))) {
         return numbered;
       }
     }
-    return baseName + " (" + targetId.substring(0, SHORT_ID_PREFIX_LEN) + ")";
+    String shortPrefix = targetId.substring(0, Math.min(SHORT_ID_PREFIX_LEN, targetId.length()));
+    return withBoundedSuffix(baseName, " (" + shortPrefix + ")");
+  }
+
+  private static String withBoundedSuffix(String baseName, String suffix) {
+    int maxBase = ChecklistConstants.MAX_TITLE_LENGTH - suffix.length();
+    String trimmed = baseName.length() > maxBase ? baseName.substring(0, maxBase).trim() : baseName;
+    return trimmed + suffix;
   }
 
   private static List<Project> replaceProject(List<Project> all, Project updated) {
@@ -374,15 +378,12 @@ final class SharedProjectSync {
   }
 
   private static List<Project> upsertProject(List<Project> all, Project item) {
-    boolean found = false;
     List<Project> next = new ArrayList<>(all.size() + 1);
+    boolean found = false;
     for (Project p : all) {
-      if (p.id().equals(item.id())) {
-        next.add(item);
-        found = true;
-      } else {
-        next.add(p);
-      }
+      boolean match = p.id().equals(item.id());
+      next.add(match ? item : p);
+      found |= match;
     }
     if (!found) {
       next.add(item);

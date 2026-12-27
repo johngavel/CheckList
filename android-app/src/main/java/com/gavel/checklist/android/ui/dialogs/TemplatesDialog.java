@@ -139,7 +139,7 @@ public final class TemplatesDialog {
                             service.deleteTemplate(tpl.id());
                             onDataChanged.run();
                             show(context, service, onDataChanged);
-                          } catch (IOException ex) {
+                          } catch (IllegalArgumentException | IOException ex) {
                             DialogUiSupport.showError(
                                 context,
                                 "Failed to delete template",
@@ -231,18 +231,7 @@ public final class TemplatesDialog {
     addDraftItemRows(context, form, service, draft, nameField, dialog, onDataChanged);
     dialog.setView(DialogUiSupport.wrapInScroll(context, form));
     if (!DialogUiSupport.trackAndShow(
-        context,
-        dialog,
-        () -> {
-          Bundle b = DialogUiSupport.kindBundle("templates");
-          if (draft.existing() != null) {
-            b.putString("tplId", draft.existing().id());
-          }
-          b.putString("tplName", nameField.getText().toString());
-          b.putString(
-              "tplItemsJson", new JsonStore().toListJson(draft.items(), TemplateItem.class));
-          return b;
-        })) {
+        context, dialog, () -> buildTemplateDraftBundle(draft, nameField.getText().toString()))) {
       return;
     }
     dialog
@@ -433,7 +422,7 @@ public final class TemplatesDialog {
             context,
             builder,
             () -> showTemplateEditor(context, service, draft, onDataChanged),
-            () -> DialogUiSupport.kindBundle("templates"));
+            () -> buildTemplateDraftBundle(draft, draft.name()));
     if (dialog == null) {
       return;
     }
@@ -453,6 +442,16 @@ public final class TemplatesDialog {
                 showTemplateEditor(context, service, draft, onDataChanged);
               }
             });
+  }
+
+  private static Bundle buildTemplateDraftBundle(TemplateDraft draft, String currentName) {
+    Bundle b = DialogUiSupport.kindBundle("templates");
+    if (draft.existing() != null) {
+      b.putString("tplId", draft.existing().id());
+    }
+    b.putString("tplName", currentName == null ? "" : currentName);
+    b.putString("tplItemsJson", new JsonStore().toListJson(draft.items(), TemplateItem.class));
+    return b;
   }
 
   private static boolean trySaveDraftItem(

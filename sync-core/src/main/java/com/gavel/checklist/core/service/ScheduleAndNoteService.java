@@ -48,6 +48,12 @@ final class ScheduleAndNoteService {
     Instant now = clock.instant();
     LocalDate initialRun =
         RecurrenceEngine.initialNextRunDate(input.startDate(), input.frequency());
+    RecurrenceEngine.validateCatchUpWindow(
+        input.startDate(),
+        initialRun,
+        input.frequency(),
+        input.customIntervalDays(),
+        LocalDate.now(clock));
     RecurringTask created =
         new RecurringTask(
             CatalogSupport.newId(),
@@ -90,7 +96,15 @@ final class ScheduleAndNoteService {
 
   private LocalDate computeUpdatedNextRun(RecurringTask existing, RecurringTaskInput input) {
     if (!input.startDate().equals(existing.startDate())) {
-      return RecurrenceEngine.initialNextRunDate(input.startDate(), input.frequency());
+      LocalDate initialRun =
+          RecurrenceEngine.initialNextRunDate(input.startDate(), input.frequency());
+      RecurrenceEngine.validateCatchUpWindow(
+          input.startDate(),
+          initialRun,
+          input.frequency(),
+          input.customIntervalDays(),
+          LocalDate.now(clock));
+      return initialRun;
     }
     if (input.frequency() == existing.frequency()
         && Objects.equals(input.customIntervalDays(), existing.customIntervalDays())) {
@@ -272,10 +286,10 @@ final class ScheduleAndNoteService {
   }
 
   private void validateNoteLinks(String projectId, String categoryId) throws IOException {
-    if (projectId != null) {
+    if (projectId != null && !projectId.isBlank()) {
       CatalogSupport.requireActiveProject(repository.loadProjects(), projectId);
     }
-    if (categoryId != null) {
+    if (categoryId != null && !categoryId.isBlank()) {
       CatalogSupport.requireActiveCategory(repository.loadCategories(), categoryId);
     }
   }

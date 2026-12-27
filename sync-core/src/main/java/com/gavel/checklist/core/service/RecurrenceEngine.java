@@ -184,6 +184,26 @@ public final class RecurrenceEngine {
     return currentRunDate.plusDays(customIntervalDays);
   }
 
+  /** Validates that catching up from {@code nextRunDate} through {@code today} stays bounded. */
+  public static void validateCatchUpWindow(
+      LocalDate startDate,
+      LocalDate nextRunDate,
+      RecurrenceFrequency frequency,
+      Integer customIntervalDays,
+      LocalDate today) {
+    LocalDate cursor = nextRunDate;
+    int count = 0;
+    while (!cursor.isAfter(today)) {
+      if (++count > MAX_CATCH_UP_OCCURRENCES) {
+        throw new IllegalArgumentException(
+            "Start date is too far in the past (exceeds "
+                + MAX_CATCH_UP_OCCURRENCES
+                + " catch-up occurrences)");
+      }
+      cursor = nextRunDate(startDate, cursor, frequency, customIntervalDays);
+    }
+  }
+
   /** Generates all due recurring tasks up through {@code today}. */
   public static GenerationResult generateDueTasks(
       List<RecurringTask> recurringTasks, List<Task> existingTasks, LocalDate today, Instant now) {

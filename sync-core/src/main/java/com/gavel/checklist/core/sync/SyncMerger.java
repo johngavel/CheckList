@@ -74,6 +74,7 @@ final class SyncMerger {
       }
     }
     addDeletedProjectRemaps(merged, winnersByName, remap);
+    flattenRemap(remap);
     List<Project> updated =
         merged.stream()
             .map(
@@ -112,6 +113,7 @@ final class SyncMerger {
         winnersByName,
         new NameSchema<>(Category::deleted, Category::name, Category::id),
         remap);
+    flattenRemap(remap);
     List<Category> normalized = normalizeCategoryLinks(merged, remap, now);
     return new DedupResult<>(
         LocalRepository.prune(normalized, Category::deleted, Category::updatedAt, now),
@@ -328,6 +330,17 @@ final class SyncMerger {
   private static int compareWinner(Instant t1, String id1, Instant t2, String id2) {
     int timeCmp = t1.compareTo(t2);
     return timeCmp != 0 ? timeCmp : id2.compareTo(id1);
+  }
+
+  private static void flattenRemap(Map<String, String> remap) {
+    for (Map.Entry<String, String> entry : remap.entrySet()) {
+      String target = entry.getValue();
+      int hops = 0;
+      while (remap.containsKey(target) && hops++ < remap.size()) {
+        target = remap.get(target);
+      }
+      entry.setValue(target);
+    }
   }
 
   private static String remapId(String id, Map<String, String> remap) {

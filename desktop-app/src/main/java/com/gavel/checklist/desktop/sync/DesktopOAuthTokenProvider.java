@@ -8,15 +8,18 @@ package com.gavel.checklist.desktop.sync;
 import com.gavel.checklist.core.model.ChecklistConstants;
 import com.gavel.checklist.core.sync.AuthException;
 import com.gavel.checklist.core.sync.AuthTokenProvider;
+import com.gavel.checklist.core.sync.SyncException;
 import com.gavel.checklist.desktop.app.AppPaths;
 import com.google.api.client.auth.oauth2.AuthorizationCodeFlow;
 import com.google.api.client.auth.oauth2.AuthorizationCodeRequestUrl;
 import com.google.api.client.auth.oauth2.BearerToken;
 import com.google.api.client.auth.oauth2.ClientParametersAuthentication;
 import com.google.api.client.auth.oauth2.Credential;
+import com.google.api.client.auth.oauth2.TokenResponseException;
 import com.google.api.client.extensions.java6.auth.oauth2.AuthorizationCodeInstalledApp;
 import com.google.api.client.extensions.jetty.auth.oauth2.LocalServerReceiver;
 import com.google.api.client.http.GenericUrl;
+import com.google.api.client.http.HttpResponseException;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.client.util.store.FileDataStoreFactory;
@@ -40,6 +43,9 @@ import java.util.stream.Stream;
 /** Loopback OAuth 2.0 {@link AuthTokenProvider} using Google Drive {@code drive.file} scope. */
 public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
 
+  private static final int HTTP_BAD_REQUEST = 400;
+  private static final int HTTP_UNAUTHORIZED = 401;
+  private static final int HTTP_FORBIDDEN = 403;
   private static final String AUTH_URL =
       "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent";
   private static final String TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -77,28 +83,46 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
   }
 
   @Override
-  public String getAccessToken() throws AuthException {
+  public String getAccessToken() throws AuthException, SyncException {
     ClientCredentials creds = requireCredentials();
     synchronized (tokenIoLock) {
       try {
-        AuthorizationCodeFlow flow = buildFlow(creds);
-        Credential credential = flow.loadCredential(USER_KEY);
-        if (credential == null) {
-          throw new AuthException("Google Drive is not signed in");
-        }
-        boolean forceRefresh =
-            invalidatedToken != null && invalidatedToken.equals(credential.getAccessToken());
-        refreshIfNeeded(credential, forceRefresh);
-        invalidatedToken = null;
-        String token = credential.getAccessToken();
-        if (token == null || token.isBlank()) {
-          throw new AuthException("Empty Google Drive access token");
-        }
-        return token;
+        return loadAndRefreshToken(creds);
       } catch (IOException ex) {
-        throw new AuthException("Google Drive authentication failed", ex);
+        if (isAuthRejection(ex)) {
+          throw new AuthException("Google Drive authentication failed", ex);
+        }
+        throw new SyncException("Unable to reach Google OAuth token server", ex);
       }
     }
+  }
+
+  private String loadAndRefreshToken(ClientCredentials creds) throws IOException, AuthException {
+    AuthorizationCodeFlow flow = buildFlow(creds);
+    Credential credential = flow.loadCredential(USER_KEY);
+    if (credential == null) {
+      throw new AuthException("Google Drive is not signed in");
+    }
+    boolean forceRefresh =
+        invalidatedToken != null && invalidatedToken.equals(credential.getAccessToken());
+    refreshIfNeeded(credential, forceRefresh);
+    invalidatedToken = null;
+    String token = credential.getAccessToken();
+    if (token == null || token.isBlank()) {
+      throw new AuthException("Empty Google Drive access token");
+    }
+    return token;
+  }
+
+  static boolean isAuthRejection(IOException ex) {
+    if (ex instanceof TokenResponseException) {
+      return true;
+    }
+    if (ex instanceof HttpResponseException httpEx) {
+      int code = httpEx.getStatusCode();
+      return code == HTTP_BAD_REQUEST || code == HTTP_UNAUTHORIZED || code == HTTP_FORBIDDEN;
+    }
+    return false;
   }
 
   @Override

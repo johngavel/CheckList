@@ -17,6 +17,7 @@ import com.gavel.checklist.core.storage.SchemaVersionException;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -61,14 +62,23 @@ final class SharedCategorySync {
     Map<String, String> uploadRemap = invertRemap(remap);
     List<Category> uploadCandidates = filterDuplicateRemoteNames(snapshot, remoteCats, uploadRemap);
     List<Category> mergedRemote =
-        SyncMerger.mergeById(
-            uploadCandidates, remoteCats, Category::id, Category::updatedAt, Category::deleted);
+        canonicalOrder(
+            SyncMerger.mergeById(
+                uploadCandidates,
+                remoteCats,
+                Category::id,
+                Category::updatedAt,
+                Category::deleted));
     if (!remoteFiles.containsKey(ChecklistConstants.CATEGORIES_FILE)
         || !mergedRemote.equals(remoteCats)) {
       io.uploadJsonWithRetry(
           buildUploadSpec(folderId, remoteFiles, uploadCandidates, mergedRemote));
     }
     return new CategoryRemaps(Map.copyOf(remap), uploadRemap);
+  }
+
+  private static List<Category> canonicalOrder(List<Category> categories) {
+    return categories.stream().sorted(Comparator.comparing(Category::id)).toList();
   }
 
   private static SyncCollections.UploadSpec<Category> buildUploadSpec(
@@ -83,12 +93,13 @@ final class SharedCategorySync {
         Category.class,
         mergedRemote,
         latestRemote ->
-            SyncMerger.mergeById(
-                uploadCandidates,
-                latestRemote,
-                Category::id,
-                Category::updatedAt,
-                Category::deleted));
+            canonicalOrder(
+                SyncMerger.mergeById(
+                    uploadCandidates,
+                    latestRemote,
+                    Category::id,
+                    Category::updatedAt,
+                    Category::deleted)));
   }
 
   private static Map<String, String> invertRemap(Map<String, String> downloadRemap) {

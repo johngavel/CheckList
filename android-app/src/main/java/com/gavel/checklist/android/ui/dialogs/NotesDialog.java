@@ -62,6 +62,8 @@ public final class NotesDialog {
           service,
           existing,
           draft.getString("noteContent", ""),
+          draft.getString("noteProjId", ""),
+          draft.getString("noteCatId", ""),
           () -> show(context, service, onDataChanged),
           onDataChanged);
       return;
@@ -198,18 +200,17 @@ public final class NotesDialog {
       Note note,
       Runnable reopenList,
       Runnable onDataChanged) {
-    String[] actions = {"Edit Note", "Delete Note"};
     DialogUiSupport.showManaged(
         context,
         new MaterialAlertDialogBuilder(context)
             .setTitle("Note Action")
             .setMessage(note.content())
-            .setItems(
-                actions,
-                (ignored, which) -> {
-                  if (which == 0) {
-                    showEditor(context, service, note, reopenList, onDataChanged);
-                  } else {
+            .setPositiveButton(
+                "Edit",
+                (ignored, w) -> showEditor(context, service, note, reopenList, onDataChanged))
+            .setNeutralButton(
+                "Delete",
+                (ignored, w) ->
                     DialogUiSupport.confirmDelete(
                         context,
                         "Delete Note",
@@ -219,14 +220,12 @@ public final class NotesDialog {
                             service.deleteNote(note.id());
                             onDataChanged.run();
                             reopenList.run();
-                          } catch (IOException ex) {
+                          } catch (IllegalArgumentException | IOException ex) {
                             DialogUiSupport.showError(
                                 context, "Failed to delete note", ex, reopenList);
                           }
                         },
-                        reopenList);
-                  }
-                })
+                        reopenList))
             .setNegativeButton("Back", (ignored, w) -> reopenList.run()),
         reopenList,
         () -> DialogUiSupport.kindBundle("notes"));
@@ -243,6 +242,8 @@ public final class NotesDialog {
         service,
         existing,
         existing == null ? "" : existing.content(),
+        existing == null ? "" : nullToEmpty(existing.projectId()),
+        existing == null ? "" : nullToEmpty(existing.categoryId()),
         reopenList,
         onDataChanged);
   }
@@ -252,6 +253,8 @@ public final class NotesDialog {
       ChecklistService service,
       Note existing,
       String initialContent,
+      String initialProjectId,
+      String initialCategoryId,
       Runnable reopenList,
       Runnable onDataChanged) {
     List<Project> projects;
@@ -296,14 +299,10 @@ public final class NotesDialog {
 
     Spinner projectSpinner =
         DialogUiSupport.buildSpinner(
-            context,
-            optionalProjects(projects),
-            existing == null ? "" : nullToEmpty(existing.projectId()));
+            context, optionalProjects(projects), nullToEmpty(initialProjectId));
     Spinner categorySpinner =
         DialogUiSupport.buildSpinner(
-            context,
-            optionalCategories(categories),
-            existing == null ? "" : nullToEmpty(existing.categoryId()));
+            context, optionalCategories(categories), nullToEmpty(initialCategoryId));
     categorySpinner.setEnabled(
         !nullToEmpty(DialogUiSupport.selectedChoiceId(projectSpinner)).isEmpty());
     projectSpinner.setOnItemSelectedListener(
@@ -339,6 +338,10 @@ public final class NotesDialog {
             () -> {
               Bundle b = DialogUiSupport.kindBundle("notes");
               b.putString("noteContent", contentField.getText().toString());
+              b.putString(
+                  "noteProjId", nullToEmpty(DialogUiSupport.selectedChoiceId(projectSpinner)));
+              b.putString(
+                  "noteCatId", nullToEmpty(DialogUiSupport.selectedChoiceId(categorySpinner)));
               if (existing != null) {
                 b.putString("noteId", existing.id());
               }

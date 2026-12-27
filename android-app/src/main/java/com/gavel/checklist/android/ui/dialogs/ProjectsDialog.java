@@ -314,6 +314,9 @@ public final class ProjectsDialog {
     }
     Button shareBtn = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
     Button cancelBtn = dialog.getButton(DialogInterface.BUTTON_NEGATIVE);
+    if (syncController.isShareOrJoinInFlight()) {
+      setBusyState(dialog, shareBtn, cancelBtn, "Sharing...", true);
+    }
     shareBtn.setOnClickListener(
         ignored -> {
           if (!syncController.isSyncEnabled()) {
@@ -385,6 +388,9 @@ public final class ProjectsDialog {
     }
     Button joinBtn = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
     Button cancelBtn = dialog.getButton(DialogInterface.BUTTON_NEGATIVE);
+    if (syncController.isShareOrJoinInFlight()) {
+      setBusyState(dialog, joinBtn, cancelBtn, "Joining...", true);
+    }
     joinBtn.setOnClickListener(
         ignored -> {
           if (!syncController.isSyncEnabled()) {

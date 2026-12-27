@@ -67,10 +67,10 @@ public final class AndroidSyncController {
   private SyncStatusListener listener;
   private volatile boolean foregrounded;
   private volatile boolean pendingDebouncedSync;
-  private boolean syncInFlight;
+  private boolean foregroundSyncInFlight;
   private boolean workerSyncInFlight;
+  private int sharedActionsInFlight;
   private boolean followUpSyncPending;
-  private volatile boolean shareOrJoinInFlight;
   private volatile AsyncShareJoinOutcome pendingShareJoinOutcome;
   private volatile SyncBannerState currentState = SyncBannerState.LOCAL_ONLY;
   private volatile String currentMessage = "Local-only";
@@ -188,11 +188,11 @@ public final class AndroidSyncController {
       return;
     }
     synchronized (syncStateLock) {
-      if (syncInFlight || workerSyncInFlight) {
+      if (foregroundSyncInFlight || workerSyncInFlight || sharedActionsInFlight > 0) {
         followUpSyncPending = true;
         return;
       }
-      syncInFlight = true;
+      foregroundSyncInFlight = true;
       followUpSyncPending = false;
     }
     publishStatus(SyncBannerState.SYNCING, "Syncing...");
@@ -251,8 +251,10 @@ public final class AndroidSyncController {
 
   private void finishSyncSlot() {
     synchronized (syncStateLock) {
-      syncInFlight = false;
-      followUpSyncPending = false;
+      foregroundSyncInFlight = false;
+      if (sharedActionsInFlight == 0) {
+        followUpSyncPending = false;
+      }
     }
   }
 
@@ -267,12 +269,14 @@ public final class AndroidSyncController {
 
   public boolean isSyncInFlight() {
     synchronized (syncStateLock) {
-      return syncInFlight || workerSyncInFlight;
+      return foregroundSyncInFlight || workerSyncInFlight || sharedActionsInFlight > 0;
     }
   }
 
   public boolean isShareOrJoinInFlight() {
-    return shareOrJoinInFlight;
+    synchronized (syncStateLock) {
+      return sharedActionsInFlight > 0;
+    }
   }
 
   public AsyncShareJoinOutcome consumePendingShareJoinOutcome() {
@@ -395,9 +399,8 @@ public final class AndroidSyncController {
       Consumer<T> onSuccess,
       Consumer<String> onError) {
     synchronized (syncStateLock) {
-      syncInFlight = true;
+      sharedActionsInFlight++;
     }
-    shareOrJoinInFlight = true;
     executor.execute(
         () -> {
           try {
@@ -416,12 +419,18 @@ public final class AndroidSyncController {
           } catch (Exception ex) {
             handleSharedFailure(ex, errorPrefix, onError);
           } finally {
-            shareOrJoinInFlight = false;
             boolean runFollowUp;
             synchronized (syncStateLock) {
-              runFollowUp = followUpSyncPending && isSyncEnabled();
-              syncInFlight = false;
-              followUpSyncPending = false;
+              sharedActionsInFlight = Math.max(0, sharedActionsInFlight - 1);
+              runFollowUp =
+                  !foregroundSyncInFlight
+                      && !workerSyncInFlight
+                      && sharedActionsInFlight == 0
+                      && followUpSyncPending
+                      && isSyncEnabled();
+              if (runFollowUp) {
+                followUpSyncPending = false;
+              }
             }
             if (runFollowUp) {
               mainHandler.post(this::triggerSyncNow);
@@ -452,7 +461,7 @@ public final class AndroidSyncController {
       return true;
     }
     synchronized (syncStateLock) {
-      if (syncInFlight) {
+      if (foregroundSyncInFlight || sharedActionsInFlight > 0) {
         followUpSyncPending = true;
         return true;
       }
@@ -486,7 +495,11 @@ public final class AndroidSyncController {
       boolean runFollowUp;
       synchronized (syncStateLock) {
         workerSyncInFlight = false;
-        runFollowUp = !syncInFlight && followUpSyncPending && isSyncEnabled();
+        runFollowUp =
+            !foregroundSyncInFlight
+                && sharedActionsInFlight == 0
+                && followUpSyncPending
+                && isSyncEnabled();
         if (runFollowUp) {
           followUpSyncPending = false;
         }

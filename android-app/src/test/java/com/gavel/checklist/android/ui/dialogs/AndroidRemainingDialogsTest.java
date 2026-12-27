@@ -124,7 +124,9 @@ public class AndroidRemainingDialogsTest {
     // HelpAboutDialog: Licenses lists JUnit 4, Robolectric, and ArchUnit.
     HelpAboutDialog.show(activity, app.dataDir());
     AlertDialog aboutDlg = (AlertDialog) ShadowDialog.getLatestDialog();
-    aboutDlg.getListView().performItemClick(null, 3, 3);
+    Button licensesBtn = findButton(aboutDlg.getWindow().getDecorView(), "Open Source Licenses");
+    assertNotNull(licensesBtn);
+    licensesBtn.performClick();
     Shadows.shadowOf(Looper.getMainLooper()).idle();
     AlertDialog licDlg = (AlertDialog) ShadowDialog.getLatestDialog();
     assertTrue(containsText(licDlg.getWindow().getDecorView(), "Robolectric"));

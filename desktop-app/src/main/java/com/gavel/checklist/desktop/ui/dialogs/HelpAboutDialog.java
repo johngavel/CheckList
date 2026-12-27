@@ -115,11 +115,14 @@ public final class HelpAboutDialog extends JDialog {
   }
 
   private void openLogFile() {
+    Path activeLog = DiagnosticLogManager.resolveActiveLogFile(dataDir);
     Path logDir = AppPaths.logsDir(dataDir);
-    Path target =
-        java.nio.file.Files.exists(AppPaths.mainLogFile(dataDir))
-            ? AppPaths.mainLogFile(dataDir)
-            : logDir;
+    Path target = java.nio.file.Files.exists(activeLog) ? activeLog : logDir;
+    if (!java.nio.file.Files.exists(target)) {
+      JOptionPane.showMessageDialog(
+          this, "No diagnostic log file exists yet.\nLocation: " + target);
+      return;
+    }
     try {
       if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
         Desktop.getDesktop().open(target.toFile());

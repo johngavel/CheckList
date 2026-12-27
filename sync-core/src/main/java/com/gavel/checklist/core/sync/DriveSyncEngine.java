@@ -170,7 +170,6 @@ public final class DriveSyncEngine {
 
     Map<String, Instant> sharedTimes = new HashMap<>(syncState.sharedLastSyncAt());
     SharedBatchOutcome sharedOutcome = syncAllSharedProjects(projectSync.items(), sharedTimes, now);
-    filesSynced += sharedOutcome.filesSynced();
     PersonalSyncSupport.RecurrenceSyncOutcome recOutcome =
         personalSync.runRecurrenceAndUpload(
             folderId, remoteFiles, sharedProjectIds, personalOutcome.incompatibleFiles(), now);

@@ -395,8 +395,9 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     try {
       service.completeTask(task.id());
       onLocalEdit();
-    } catch (IOException ex) {
+    } catch (IllegalArgumentException | IOException ex) {
       DialogUiSupport.showError(this, "Failed to complete task", ex);
+      refreshAll();
     }
   }
 
@@ -409,8 +410,9 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
           try {
             service.deleteTask(task.id());
             onLocalEdit();
-          } catch (IOException ex) {
+          } catch (IllegalArgumentException | IOException ex) {
             DialogUiSupport.showError(this, "Failed to delete task", ex);
+            refreshAll();
           }
         });
   }
@@ -516,6 +518,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     if (outcome == null) {
       return;
     }
+    DialogUiSupport.dismissAll(this);
     if (outcome.errorMessage() != null) {
       DialogUiSupport.showError(
           this,

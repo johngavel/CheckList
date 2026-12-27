@@ -45,11 +45,16 @@ public final class DiagnosticLogManager {
     return handler;
   }
 
-  /** Reads up to the last 200 lines of the active rotating log file for Help / About. */
-  public static String readRecentLogTail(Path dataDir) throws IOException {
+  /** Resolves the active rotating log file ({@code checklist.log.0} or {@code checklist.log}). */
+  public static Path resolveActiveLogFile(Path dataDir) {
     Path base = AppPaths.mainLogFile(dataDir);
     Path rotatedZero = AppPaths.logsDir(dataDir).resolve(base.getFileName() + ".0");
-    Path target = Files.exists(rotatedZero) ? rotatedZero : base;
+    return Files.exists(rotatedZero) ? rotatedZero : base;
+  }
+
+  /** Reads up to the last 200 lines of the active rotating log file for Help / About. */
+  public static String readRecentLogTail(Path dataDir) throws IOException {
+    Path target = resolveActiveLogFile(dataDir);
     if (!Files.exists(target)) {
       return "No diagnostic log entries recorded yet.";
     }

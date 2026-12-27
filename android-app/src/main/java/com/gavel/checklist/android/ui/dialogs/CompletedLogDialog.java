@@ -109,16 +109,19 @@ public final class CompletedLogDialog {
           if (queryKey.equals(lastQueryKey[0])) {
             return;
           }
-          lastQueryKey[0] = queryKey;
           int year = Integer.parseInt(yearStr);
           try {
             List<CompletedLogEntry> all = service.listCompletedLogs(year);
             refreshProjectSpinner(
                 context, projSpinner, activeProjects, all, projectId, refreshingProjects);
+            String effectiveProjectId = DialogUiSupport.selectedChoiceId(projSpinner);
+            lastQueryKey[0] = yearStr + ":" + effectiveProjectId;
             currentFiltered.clear();
             List<String> lines = new ArrayList<>();
             for (CompletedLogEntry e : all) {
-              if (projectId == null || projectId.isBlank() || projectId.equals(e.projectId())) {
+              if (effectiveProjectId == null
+                  || effectiveProjectId.isBlank()
+                  || effectiveProjectId.equals(e.projectId())) {
                 currentFiltered.add(e);
                 String ts = TS_FMT.format(e.completedAt().atZone(ZoneId.systemDefault()));
                 lines.add(

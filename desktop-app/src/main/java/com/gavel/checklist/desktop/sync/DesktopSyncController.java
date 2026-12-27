@@ -32,9 +32,7 @@ import java.util.logging.Logger;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
 
-/**
- * Coordinates background Drive sync workers, edit debouncing, periodic checks, and midnight ticks.
- */
+/** Coordinates background Drive sync workers, debouncing, periodic checks, and midnight ticks. */
 public final class DesktopSyncController {
 
   private static final Logger LOGGER = Logger.getLogger(DesktopSyncController.class.getName());
@@ -53,6 +51,7 @@ public final class DesktopSyncController {
   private final DesktopSyncWorkers.WorkerHost workerHost = new ControllerWorkerHost();
   private final AtomicLong syncEpoch = new AtomicLong();
   private volatile Timer midnightTimer;
+  private volatile SwingWorker<?, ?> activeSyncWorker;
   private volatile boolean syncInFlight;
   private volatile boolean followUpSyncPending;
   private volatile boolean shuttingDown;
@@ -175,6 +174,7 @@ public final class DesktopSyncController {
     followUpSyncPending = false;
     notifyStatus(SyncStatusListener.SyncBannerState.SYNCING, "Syncing...");
     SwingWorker<SyncResult, Void> worker = DesktopSyncWorkers.syncWorker(workerHost, startedEpoch);
+    activeSyncWorker = worker;
     activeWorkers.add(worker);
     worker.execute();
   }
@@ -213,7 +213,6 @@ public final class DesktopSyncController {
     return null;
   }
 
-  /** Cancels any pending interactive OAuth sign-in flow. */
   public void cancelPendingConnect() {
     gateway.cancelInteractive();
   }
@@ -348,9 +347,12 @@ public final class DesktopSyncController {
     }
 
     @Override
-    public void onWorkerDone(SwingWorker<?, ?> worker) {
+    public void onWorkerDone(SwingWorker<?, ?> worker, boolean isSyncWorker) {
       activeWorkers.remove(worker);
-      syncInFlight = false;
+      if (isSyncWorker && worker == activeSyncWorker) {
+        activeSyncWorker = null;
+        syncInFlight = false;
+      }
     }
 
     @Override

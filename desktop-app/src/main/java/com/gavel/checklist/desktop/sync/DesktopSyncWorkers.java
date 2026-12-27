@@ -32,7 +32,7 @@ final class DesktopSyncWorkers {
 
     boolean isEpochActive(long workerEpoch, boolean requireEnabled);
 
-    void onWorkerDone(SwingWorker<?, ?> worker);
+    void onWorkerDone(SwingWorker<?, ?> worker, boolean isSyncWorker);
 
     void finishSyncSuccess(SyncResult result);
 
@@ -76,11 +76,14 @@ final class DesktopSyncWorkers {
 
   private static void completeSyncWorker(
       WorkerHost host, SwingWorker<SyncResult, Void> worker, long startedEpoch) {
-    host.onWorkerDone(worker);
-    if (host.isShuttingDown() || worker.isCancelled() || !host.isEpochActive(startedEpoch, true)) {
+    host.onWorkerDone(worker, true);
+    if (host.isShuttingDown() || worker.isCancelled()) {
       return;
     }
     try {
+      if (!host.isEpochActive(startedEpoch, true)) {
+        return;
+      }
       host.finishSyncSuccess(worker.get());
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
@@ -102,7 +105,7 @@ final class DesktopSyncWorkers {
       BackgroundTask<T> task,
       TaskCallbacks<T> callbacks,
       long startedEpoch) {
-    host.onWorkerDone(worker);
+    host.onWorkerDone(worker, false);
     if (host.isShuttingDown() || worker.isCancelled() || !host.isEpochActive(startedEpoch, false)) {
       return;
     }

@@ -124,7 +124,7 @@ public final class RecurringTasksDialog {
                             service.deleteRecurringTask(task.id());
                             onDataChanged.run();
                             show(context, service, onDataChanged);
-                          } catch (IOException ex) {
+                          } catch (IllegalArgumentException | IOException ex) {
                             DialogUiSupport.showError(
                                 context,
                                 "Failed to delete schedule",

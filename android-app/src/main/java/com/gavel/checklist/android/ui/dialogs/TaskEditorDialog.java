@@ -195,8 +195,9 @@ public final class TaskEditorDialog {
       service.deleteTask(taskId);
       onSaved.run();
       return true;
-    } catch (IOException ex) {
+    } catch (IllegalArgumentException | IOException ex) {
       DialogUiSupport.showError(context, "Failed to delete task", ex);
+      onSaved.run();
       return false;
     }
   }

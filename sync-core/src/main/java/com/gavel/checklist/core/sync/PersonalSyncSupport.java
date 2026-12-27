@@ -246,7 +246,8 @@ final class PersonalSyncSupport {
     }
   }
 
-  private record PrivateSyncOutcome<T>(List<T> mergedPrivate, List<T> localShared) {}
+  private record PrivateSyncOutcome<T>(
+      List<T> mergedPrivate, List<T> uploadPrivate, List<T> localShared) {}
 
   private record PrivateTarget(
       String folderId, Map<String, DriveHttpClient.RemoteFile> remoteFiles, Instant now) {}
@@ -265,15 +266,24 @@ final class PersonalSyncSupport {
         localPrivate.add(remapped);
       }
     }
-    List<T> filteredRemote = filterMovedRemotePrivate(remotePrivate, sharedById, spec);
+    List<T> movedTombstones = new ArrayList<>();
+    List<T> filteredRemote =
+        filterMovedRemotePrivate(remotePrivate, sharedById, spec, movedTombstones);
     List<T> mergedPrivate = mergePrivateSlice(localPrivate, filteredRemote, spec, now);
+    List<T> uploadPrivate =
+        movedTombstones.isEmpty()
+            ? mergedPrivate
+            : mergePrivateSlice(mergedPrivate, movedTombstones, spec, now);
     List<T> remainingShared = List.copyOf(sharedById.values());
     saveCombinedDirect(spec, mergedPrivate, remainingShared);
-    return new PrivateSyncOutcome<>(mergedPrivate, remainingShared);
+    return new PrivateSyncOutcome<>(mergedPrivate, uploadPrivate, remainingShared);
   }
 
   private <T> List<T> filterMovedRemotePrivate(
-      List<T> remotePrivate, Map<String, T> sharedById, SyncCollections.EntitySyncSpec<T> spec) {
+      List<T> remotePrivate,
+      Map<String, T> sharedById,
+      SyncCollections.EntitySyncSpec<T> spec,
+      List<T> movedTombstones) {
     List<T> filtered = new ArrayList<>(remotePrivate.size());
     for (T item : remotePrivate) {
       String id = spec.idFn().apply(item);
@@ -282,9 +292,12 @@ final class PersonalSyncSupport {
         filtered.add(item);
         continue;
       }
-      if (spec.updatedAtFn().apply(item).isAfter(spec.updatedAtFn().apply(sharedCopy))) {
+      Instant sharedAt = spec.updatedAtFn().apply(sharedCopy);
+      if (spec.updatedAtFn().apply(item).isAfter(sharedAt)) {
         sharedById.remove(id);
         filtered.add(item);
+      } else if (!spec.deletedFn().test(item)) {
+        movedTombstones.add(spec.tombstoneFn().apply(item, sharedAt));
       }
     }
     return filtered;
@@ -299,7 +312,7 @@ final class PersonalSyncSupport {
         target.remoteFiles(),
         spec.filename(),
         spec.itemClass(),
-        outcomeRef.get().mergedPrivate(),
+        outcomeRef.get().uploadPrivate(),
         latestRemote -> {
           List<T> filtered =
               latestRemote.stream()
@@ -310,7 +323,7 @@ final class PersonalSyncSupport {
             PrivateSyncOutcome<T> next =
                 io.runLocked(() -> mergeAndSavePrivate(spec, filtered, target.now()));
             outcomeRef.set(next);
-            return next.mergedPrivate();
+            return next.uploadPrivate();
           } catch (SchemaVersionException ex) {
             throw new SyncException("Incompatible local schema version", ex);
           }

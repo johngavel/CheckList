@@ -8,6 +8,10 @@ package com.gavel.checklist.android.ui.dialogs;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import androidx.appcompat.app.AlertDialog;
 import com.gavel.checklist.android.app.DiagnosticLogManager;
 import com.gavel.checklist.core.BuildInfo;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -42,25 +46,44 @@ public final class HelpAboutDialog {
       "Diagnostic Log"
     };
 
-    DialogUiSupport.showManaged(
-        context,
-        new MaterialAlertDialogBuilder(context)
-            .setTitle("About " + BuildInfo.APP_NAME)
-            .setMessage(summary)
-            .setItems(
-                options,
-                (ignored, which) -> {
-                  switch (which) {
-                    case 0 -> showQuickHelp(context, dataDir);
-                    case 1 -> DialogUiSupport.openUrl(context, RELEASES_URL);
-                    case 2 -> DialogUiSupport.openUrl(context, GITHUB_URL);
-                    case 3 -> showLicenses(context, dataDir);
-                    default -> showDiagnosticLog(context, dataDir);
-                  }
-                })
-            .setPositiveButton("Close", null),
-        null,
-        () -> DialogUiSupport.kindBundle("help_about"));
+    LinearLayout container = DialogUiSupport.makeFormContainer(context);
+    TextView summaryView = new TextView(context);
+    summaryView.setText(summary);
+    summaryView.setPadding(0, 0, 0, DialogUiSupport.dp(context, 12));
+    container.addView(summaryView);
+
+    AlertDialog[] dialogRef = new AlertDialog[1];
+    Runnable[] actions = {
+      () -> showQuickHelp(context, dataDir),
+      () -> DialogUiSupport.openUrl(context, RELEASES_URL),
+      () -> DialogUiSupport.openUrl(context, GITHUB_URL),
+      () -> showLicenses(context, dataDir),
+      () -> showDiagnosticLog(context, dataDir)
+    };
+    for (int i = 0; i < options.length; i++) {
+      final int index = i;
+      Button btn = new Button(context);
+      btn.setText(options[i]);
+      btn.setAllCaps(false);
+      btn.setOnClickListener(
+          ignored -> {
+            if (dialogRef[0] != null && dialogRef[0].isShowing()) {
+              dialogRef[0].dismiss();
+            }
+            actions[index].run();
+          });
+      container.addView(btn);
+    }
+
+    dialogRef[0] =
+        DialogUiSupport.showManaged(
+            context,
+            new MaterialAlertDialogBuilder(context)
+                .setTitle("About " + BuildInfo.APP_NAME)
+                .setView(DialogUiSupport.wrapInScroll(context, container))
+                .setPositiveButton("Close", null),
+            null,
+            () -> DialogUiSupport.kindBundle("help_about"));
   }
 
   private static void showQuickHelp(Context context, Path dataDir) {

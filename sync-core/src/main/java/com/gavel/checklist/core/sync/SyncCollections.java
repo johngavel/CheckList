@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -63,7 +64,8 @@ final class SyncCollections {
       Function<T, Instant> updatedAtFn,
       Predicate<T> deletedFn,
       Predicate<T> sharedFn,
-      Function<T, T> remapper) {}
+      Function<T, T> remapper,
+      BiFunction<T, Instant, T> tombstoneFn) {}
 
   static List<EntitySyncSpec<?>> entitySpecs(LocalRepository repository, SyncScope scope) {
     return List.of(
@@ -83,7 +85,9 @@ final class SyncCollections {
         Task::updatedAt,
         Task::deleted,
         item -> scope.sharedProjectIds().contains(item.projectId()),
-        item -> SyncMerger.remapTask(item, scope.projRemap(), scope.catRemap(), scope.now()));
+        item -> SyncMerger.remapTask(item, scope.projRemap(), scope.catRemap(), scope.now()),
+        (t, ts) ->
+            new Task(t.id(), t.title(), t.projectId(), t.categoryId(), t.dueDate(), ts, true));
   }
 
   private static EntitySyncSpec<RecurringTask> recurringSpec(
@@ -98,7 +102,19 @@ final class SyncCollections {
         RecurringTask::deleted,
         item -> scope.sharedProjectIds().contains(item.projectId()),
         item ->
-            SyncMerger.remapRecurringTask(item, scope.projRemap(), scope.catRemap(), scope.now()));
+            SyncMerger.remapRecurringTask(item, scope.projRemap(), scope.catRemap(), scope.now()),
+        (rt, ts) ->
+            new RecurringTask(
+                rt.id(),
+                rt.title(),
+                rt.projectId(),
+                rt.categoryId(),
+                rt.startDate(),
+                rt.frequency(),
+                rt.customIntervalDays(),
+                rt.nextRunDate(),
+                ts,
+                true));
   }
 
   private static EntitySyncSpec<TaskTemplate> templateSpec(
@@ -112,7 +128,8 @@ final class SyncCollections {
         TaskTemplate::updatedAt,
         TaskTemplate::deleted,
         item -> SyncCollections.isSingleSharedTemplate(item, scope.sharedProjectIds()),
-        item -> SyncMerger.remapTemplate(item, scope.projRemap(), scope.catRemap(), scope.now()));
+        item -> SyncMerger.remapTemplate(item, scope.projRemap(), scope.catRemap(), scope.now()),
+        (tpl, ts) -> new TaskTemplate(tpl.id(), tpl.name(), tpl.items(), ts, true));
   }
 
   private static EntitySyncSpec<Note> noteSpec(LocalRepository repository, SyncScope scope) {
@@ -125,7 +142,8 @@ final class SyncCollections {
         Note::updatedAt,
         Note::deleted,
         item -> item.projectId() != null && scope.sharedProjectIds().contains(item.projectId()),
-        item -> SyncMerger.remapNote(item, scope.projRemap(), scope.catRemap(), scope.now()));
+        item -> SyncMerger.remapNote(item, scope.projRemap(), scope.catRemap(), scope.now()),
+        (n, ts) -> new Note(n.id(), n.content(), n.projectId(), n.categoryId(), ts, true));
   }
 
   static EntitySyncSpec<CompletedLogEntry> completedLogSpec(
@@ -139,7 +157,19 @@ final class SyncCollections {
         CompletedLogEntry::updatedAt,
         CompletedLogEntry::deleted,
         item -> scope.sharedProjectIds().contains(item.projectId()),
-        item -> SyncMerger.remapLogEntry(item, scope.projRemap(), scope.catRemap(), scope.now()));
+        item -> SyncMerger.remapLogEntry(item, scope.projRemap(), scope.catRemap(), scope.now()),
+        (e, ts) ->
+            new CompletedLogEntry(
+                e.id(),
+                e.taskId(),
+                e.taskTitle(),
+                e.projectId(),
+                e.projectName(),
+                e.categoryId(),
+                e.categoryName(),
+                e.completedAt(),
+                ts,
+                true));
   }
 
   static boolean isSingleSharedTemplate(TaskTemplate tpl, Set<String> sharedIds) {

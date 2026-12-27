@@ -7,6 +7,7 @@ package com.gavel.checklist.core.sync;
 
 import com.gavel.checklist.core.storage.GsonFactory;
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
@@ -112,6 +113,7 @@ public final class DriveHttpClient {
               .addPathSegments("drive/v3/files")
               .addQueryParameter("q", query)
               .addQueryParameter("spaces", "drive")
+              .addQueryParameter("orderBy", "createdTime asc")
               .addQueryParameter(
                   "fields", "nextPageToken,files(id,name,headRevisionId,md5Checksum)")
               .addQueryParameter("pageSize", Integer.toString(PAGE_SIZE));
@@ -269,17 +271,24 @@ public final class DriveHttpClient {
       if (!response.isSuccessful()) {
         throw new SyncException("Failed to verify Drive folder: HTTP " + response.code());
       }
-      String raw = DriveTransportSupport.readBody(response);
-      RemoteFile ref = gson.fromJson(raw, RemoteFile.class);
-      return ref != null && ref.id() != null && !Boolean.TRUE.equals(ref.trashed());
+      return parseAliveFolder(DriveTransportSupport.readBody(response));
     } catch (IOException ex) {
       throw new SyncException("Network error verifying Drive folder", ex);
     }
   }
 
+  private boolean parseAliveFolder(String raw) throws SyncException {
+    try {
+      RemoteFile ref = gson.fromJson(raw, RemoteFile.class);
+      return ref != null && ref.id() != null && !Boolean.TRUE.equals(ref.trashed());
+    } catch (JsonParseException ex) {
+      throw new SyncException("Malformed Drive folder response", ex);
+    }
+  }
+
   private String findFolderByName(String folderName) throws AuthException, SyncException {
     String query =
-        "name = '"
+        "'root' in parents and name = '"
             + DriveTransportSupport.escapeQuery(folderName)
             + "' and mimeType = '"
             + FOLDER_MIME_TYPE
@@ -292,6 +301,7 @@ public final class DriveHttpClient {
               .addPathSegments("drive/v3/files")
               .addQueryParameter("q", query)
               .addQueryParameter("spaces", "drive")
+              .addQueryParameter("orderBy", "createdTime asc")
               .addQueryParameter("fields", "nextPageToken,files(id,name)")
               .addQueryParameter("pageSize", Integer.toString(PAGE_SIZE));
       if (pageToken != null) {
@@ -299,8 +309,12 @@ public final class DriveHttpClient {
       }
       DriveFileList list =
           executeJson(new Request.Builder().url(url.build()).get(), DriveFileList.class);
-      if (list.files() != null && !list.files().isEmpty() && list.files().get(0).id() != null) {
-        return list.files().get(0).id();
+      if (list.files() != null) {
+        for (RemoteFile ref : list.files()) {
+          if (ref != null && ref.id() != null) {
+            return ref.id();
+          }
+        }
       }
       pageToken = list.nextPageToken();
     } while (pageToken != null && !pageToken.isBlank());
