@@ -13,6 +13,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.1.6] — 2026-12-27
+
+### Fixed
+- **Pass-4 Comprehensive Audit (`BUGS.md` — `BUG-CORE-31..39`, `BUG-DESK-24..27`, `BUG-AND-29..35`):**
+  - **`:sync-core`:** Transitively flattened 3-way duplicate project/category remap chains in `SyncMerger`, validated recurring `startDate` against `MAX_CATCH_UP_OCCURRENCES` before persistence, bounded collision disambiguation suffixes to `MAX_TITLE_LENGTH` (200 chars), enabled `.bak` recovery on 0-byte truncated files while staging `.tmp` before `.bak` overwrite, removed double-counted `sharedOutcome.filesSynced()`, added `'root' in parents` + `orderBy=createdTime asc` + `JsonParseException` handling in `DriveHttpClient`, emitted remote-only personal tombstones on Private → Shared moves, canonicalized shared `categories.json` ordering, and normalized blank note links in `validateNoteLinks`.
+  - **`:desktop-app` & Packaging:** Distinguished transient OAuth refresh `IOException` (`SyncException` → `OFFLINE`) from auth rejections (`AuthException`) in `DesktopOAuthTokenProvider`, tracked `activeSyncWorker` separately from Share/Join workers and guaranteed stale-epoch `continueFollowUpIfPending()`, added `network-bind` plug to `snap/snapcraft.yaml` for loopback OAuth under strict confinement, and resolved active `checklist.log.0` in `HelpAboutDialog.openLogFile()`.
+  - **`:android-app`:** Fixed real-device `AlertController` `.setMessage()` + `.setItems()` conflicts in `NotesDialog.showNoteActions` (Edit/Delete buttons) and `HelpAboutDialog.show` (scrollable action buttons), caught `IllegalArgumentException` on orphaned task completion and stale-entity deletes, separated `foregroundSyncInFlight`/`workerSyncInFlight`/`sharedActionsInFlight` in `AndroidSyncController`, preserved busy state and dismissed stacked prompts on Share/Join rotation, fixed `CompletedLogDialog` year-switch project filtering and error caching, and preserved `NotesDialog` scope spinners and `TemplatesDialog.showItemEditor` parent drafts across rotation.
+- **Tests & Docs:** Refactored `BUGS.md` to match the standard project template (`Conventions`, `Summary`, `Open Issues`, `Resolved Issues`) and expanded automated verification to **`137` passing tests** (`70` `:sync-core`, `34` `:desktop-app`, `33` `:android-app`).
+
+---
+
 ## [0.1.5] — 2026-12-23
 
 ### Added
