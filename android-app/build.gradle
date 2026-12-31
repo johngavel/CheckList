@@ -5,6 +5,14 @@
 
 plugins {
   id 'com.android.application'
+  id 'jacoco'
+  id 'checkstyle'
+  id 'pmd'
+  id 'com.github.spotbugs'
+}
+
+jacoco {
+  toolVersion = '0.8.14'
 }
 
 def keystorePropsFile = rootProject.file('keystore.properties')
@@ -14,13 +22,24 @@ if (keystorePropsFile.exists()) {
 }
 
 def ciKeystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
-def hasReleaseSigning =
-    (keystorePropsFile.exists() && file(keystoreProps.getProperty('storeFile', '')).exists()) ||
-        (ciKeystorePath != null && !ciKeystorePath.trim().isEmpty() && file(ciKeystorePath).exists())
+def localStorePath = keystoreProps.getProperty('storeFile', '').trim()
+def hasLocalSigning =
+    keystorePropsFile.isFile() && !localStorePath.isEmpty() && file(localStorePath).isFile()
+def hasCiSigning =
+    ciKeystorePath != null && !ciKeystorePath.trim().isEmpty() && file(ciKeystorePath.trim()).isFile()
+def hasReleaseSigning = hasLocalSigning || hasCiSigning
+
+def generatedNoticesDir = layout.buildDirectory.dir('generated/assets/licenses')
 
 android {
   namespace = 'com.gavel.checklist'
   compileSdk = 36
+
+  sourceSets {
+    main {
+      assets.srcDir(generatedNoticesDir.get().asFile)
+    }
+  }
 
   defaultConfig {
     applicationId = 'com.gavel.checklist'
@@ -38,22 +57,25 @@ android {
   signingConfigs {
     if (hasReleaseSigning) {
       release {
-        if (keystorePropsFile.exists()) {
-          storeFile file(keystoreProps.getProperty('storeFile'))
+        if (hasLocalSigning) {
+          storeFile file(localStorePath)
           storePassword keystoreProps.getProperty('storePassword')
           keyAlias keystoreProps.getProperty('keyAlias')
           keyPassword keystoreProps.getProperty('keyPassword')
         } else {
-          storeFile file(ciKeystorePath)
+          storeFile file(ciKeystorePath.trim())
           storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
           keyAlias System.getenv('ANDROID_KEY_ALIAS')
-          keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+          keyPassword(System.getenv('ANDROID_KEY_PASSWORD') ?: System.getenv('ANDROID_KEYSTORE_PASSWORD'))
         }
       }
     }
   }
 
   buildTypes {
+    debug {
+      enableUnitTestCoverage = true
+    }
     release {
       minifyEnabled = false
       if (hasReleaseSigning) {
@@ -65,6 +87,12 @@ android {
   testOptions {
     unitTests {
       includeAndroidResources = true
+      all {
+        jacoco {
+          includeNoLocationClasses = true
+          excludes = ['jdk.internal.*']
+        }
+      }
     }
   }
 
@@ -87,6 +115,128 @@ dependencies {
 
   testImplementation 'junit:junit:4.13.2'
   testImplementation "org.robolectric:robolectric:${rootProject.ext.robolectricVersion}"
+}
+
+checkstyle {
+  toolVersion = '14.5.0'
+  configDirectory = rootProject.file('config/checkstyle')
+  configFile = rootProject.file('config/checkstyle/checkstyle.xml')
+  maxWarnings = 0
+}
+
+pmd {
+  toolVersion = '7.8.0'
+  ruleSetFiles = files(rootProject.file('config/pmd/ruleset.xml'))
+  ruleSets = []
+  consoleOutput = true
+}
+
+spotbugs {
+  effort = com.github.spotbugs.snom.Effort.valueOf('MAX')
+  reportLevel = com.github.spotbugs.snom.Confidence.valueOf('MEDIUM')
+  excludeFilter = rootProject.file('config/spotbugs/exclude.xml')
+}
+
+tasks.register('checkstyleMain', Checkstyle) {
+  source 'src/main/java'
+  include '**/*.java'
+  classpath = files()
+}
+
+tasks.register('checkstyleTest', Checkstyle) {
+  source 'src/test/java'
+  include '**/*.java'
+  classpath = files()
+}
+
+tasks.register('pmdMain', Pmd) {
+  source 'src/main/java'
+  include '**/*.java'
+  ruleSetFiles = files(rootProject.file('config/pmd/ruleset.xml'))
+  ruleSets = []
+}
+
+tasks.register('pmdTest', Pmd) {
+  source 'src/test/java'
+  include '**/*.java'
+  ruleSetFiles = files(rootProject.file('config/pmd/ruleset.xml'))
+  ruleSets = []
+}
+
+tasks.register('spotbugsMain', com.github.spotbugs.snom.SpotBugsTask) {
+  dependsOn 'compileDebugJavaWithJavac'
+  classes = fileTree(layout.buildDirectory.dir('intermediates/javac/debug/compileDebugJavaWithJavac/classes')) {
+    include 'com/gavel/checklist/**'
+    exclude '**/R.class', '**/R$*.class', '**/BuildConfig.class'
+  }
+  sourceDirs = files('src/main/java')
+  auxClassPaths = files(
+      tasks.named('compileDebugJavaWithJavac', JavaCompile).map { it.classpath },
+      androidComponents.sdkComponents.bootClasspath
+  )
+  reports {
+    html.required = true
+    xml.required = false
+  }
+}
+
+tasks.register('spotbugsTest', com.github.spotbugs.snom.SpotBugsTask) {
+  dependsOn 'compileDebugUnitTestJavaWithJavac'
+  classes = fileTree(layout.buildDirectory.dir('intermediates/javac/debugUnitTest/compileDebugUnitTestJavaWithJavac/classes')) {
+    include 'com/gavel/checklist/**'
+  }
+  sourceDirs = files('src/test/java')
+  auxClassPaths = files(
+      tasks.named('compileDebugUnitTestJavaWithJavac', JavaCompile).map { it.classpath },
+      androidComponents.sdkComponents.bootClasspath
+  )
+  reports {
+    html.required = true
+    xml.required = false
+  }
+}
+
+tasks.register('jacocoTestReport', JacocoReport) {
+  dependsOn 'testDebugUnitTest'
+  reports {
+    xml.required = true
+    html.required = true
+  }
+  classDirectories.setFrom(
+      fileTree(layout.buildDirectory.dir('intermediates/javac/debug/compileDebugJavaWithJavac/classes')) {
+        include 'com/gavel/checklist/**'
+        exclude '**/R.class', '**/R$*.class', '**/BuildConfig.class'
+      }
+  )
+  sourceDirectories.setFrom(files('src/main/java'))
+  executionData.setFrom(
+      fileTree(layout.buildDirectory) {
+        include 'outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec', 'jacoco/testDebugUnitTest.exec'
+      }
+  )
+}
+
+tasks.register('generateThirdPartyNotices') {
+  def apacheTextFile = rootProject.file('config/licenses/APACHE-2.0.txt')
+  def outFile = generatedNoticesDir.map { it.file('third_party_notices.txt') }
+  def runtimeClasspath = configurations.named('releaseRuntimeClasspath')
+  inputs.file(apacheTextFile)
+  inputs.files(runtimeClasspath)
+  outputs.file(outFile)
+  doLast {
+    def entries = rootProject.ext.resolveBundledRuntimeNotices(project, 'releaseRuntimeClasspath')
+    def target = outFile.get().asFile
+    target.parentFile.mkdirs()
+    target.setText(rootProject.ext.renderBundledNoticesText('Cascade Checklist (Android)', entries), 'UTF-8')
+  }
+}
+
+tasks.named('preBuild').configure {
+  dependsOn('generateThirdPartyNotices')
+}
+
+tasks.named('check').configure {
+  dependsOn 'checkstyleMain', 'checkstyleTest', 'pmdMain', 'pmdTest', 'spotbugsMain', 'spotbugsTest', ':verifyThirdPartyNotices'
 }
 
 def distDir = rootProject.layout.projectDirectory.dir('dist')
@@ -119,14 +269,27 @@ rootProject.tasks.named('generateJavadoc', Javadoc).configure {
   )
 }
 
-tasks.register('packageApk', Copy) {
+def requireReleaseSigning = project.findProperty('requireReleaseSigning')?.toString()?.toBoolean() ?: false
+
+tasks.register('packageApk') {
+  def apkFile = null
   if (hasReleaseSigning) {
     dependsOn 'assembleRelease'
-    from layout.buildDirectory.file('outputs/apk/release/android-app-release.apk')
-  } else {
+    apkFile = layout.buildDirectory.file('outputs/apk/release/android-app-release.apk')
+  } else if (!requireReleaseSigning) {
     dependsOn 'assembleDebug'
-    from layout.buildDirectory.file('outputs/apk/debug/android-app-debug.apk')
+    apkFile = layout.buildDirectory.file('outputs/apk/debug/android-app-debug.apk')
   }
-  into distDir
-  rename { 'checklist-android.apk' }
+  doLast {
+    if (requireReleaseSigning && !hasReleaseSigning) {
+      throw new GradleException('Release signing is required (-PrequireReleaseSigning=true) but signing keystore is not configured.')
+    }
+    def src = apkFile.get().asFile.toPath()
+    def destDir = distDir.asFile.toPath()
+    java.nio.file.Files.createDirectories(destDir)
+    java.nio.file.Files.copy(
+        src,
+        destDir.resolve('checklist-android.apk'),
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+  }
 }

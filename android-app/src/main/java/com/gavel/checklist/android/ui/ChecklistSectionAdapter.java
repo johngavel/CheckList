@@ -73,88 +73,100 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
       Map<String, Project> projectsById,
       Set<String> collapsedCategoryIds,
       LocalDate renderDate) {
+    RenderContext ctx = new RenderContext(projectsById, collapsedCategoryIds, renderDate);
+    List<RowItem> next = buildRowItems(tasks, categories, ctx);
+    List<RowItem> previous = new ArrayList<>(items);
+    DiffUtil.DiffResult diff = DiffUtil.calculateDiff(new RowDiffCallback(previous, next));
+    items.clear();
+    items.addAll(next);
+    diff.dispatchUpdatesTo(this);
+  }
+
+  private static List<RowItem> buildRowItems(
+      List<Task> tasks, List<Category> categories, RenderContext ctx) {
     List<RowItem> next = new ArrayList<>();
     Map<String, List<Task>> grouped = UiFormatters.groupTasksByCategory(tasks, categories);
     Set<String> seenCategoryIds = new HashSet<>();
     for (Category category : categories) {
       seenCategoryIds.add(category.id());
-      appendCategoryGroup(
-          next,
-          category,
-          grouped.getOrDefault(category.id(), List.of()),
-          projectsById,
-          collapsedCategoryIds,
-          renderDate);
+      appendCategoryGroup(next, category, grouped.getOrDefault(category.id(), List.of()), ctx);
     }
+    List<Task> orphanTasks = collectOrphanTasks(grouped, seenCategoryIds);
+    if (!orphanTasks.isEmpty()) {
+      Category orphanCat =
+          new Category(
+              "__uncategorized__", "Uncategorized", Integer.MAX_VALUE, null, Instant.EPOCH, false);
+      appendCategoryGroup(next, orphanCat, orphanTasks, ctx);
+    }
+    return next;
+  }
+
+  private static List<Task> collectOrphanTasks(
+      Map<String, List<Task>> grouped, Set<String> seenCategoryIds) {
     List<Task> orphanTasks = new ArrayList<>();
     for (Map.Entry<String, List<Task>> entry : grouped.entrySet()) {
       if (!seenCategoryIds.contains(entry.getKey())) {
         orphanTasks.addAll(entry.getValue());
       }
     }
-    if (!orphanTasks.isEmpty()) {
-      Category orphanCat =
-          new Category(
-              "__uncategorized__", "Uncategorized", Integer.MAX_VALUE, null, Instant.EPOCH, false);
-      appendCategoryGroup(
-          next, orphanCat, orphanTasks, projectsById, collapsedCategoryIds, renderDate);
-    }
-    List<RowItem> previous = new ArrayList<>(items);
-    DiffUtil.DiffResult diff =
-        DiffUtil.calculateDiff(
-            new DiffUtil.Callback() {
-              @Override
-              public int getOldListSize() {
-                return previous.size();
-              }
-
-              @Override
-              public int getNewListSize() {
-                return next.size();
-              }
-
-              @Override
-              public boolean areItemsTheSame(int oldPos, int newPos) {
-                RowItem o = previous.get(oldPos);
-                RowItem n = next.get(newPos);
-                if (o instanceof HeaderItem oh && n instanceof HeaderItem nh) {
-                  return oh.category().id().equals(nh.category().id());
-                }
-                if (o instanceof TaskItem oldTask && n instanceof TaskItem newTask) {
-                  return oldTask.task().id().equals(newTask.task().id());
-                }
-                return false;
-              }
-
-              @Override
-              public boolean areContentsTheSame(int oldPos, int newPos) {
-                return previous.get(oldPos).equals(next.get(newPos));
-              }
-            });
-    items.clear();
-    items.addAll(next);
-    diff.dispatchUpdatesTo(this);
+    return orphanTasks;
   }
 
   private static void appendCategoryGroup(
-      List<RowItem> out,
-      Category category,
-      List<Task> catTasks,
-      Map<String, Project> projectsById,
-      Set<String> collapsedCategoryIds,
-      LocalDate renderDate) {
+      List<RowItem> out, Category category, List<Task> catTasks, RenderContext ctx) {
     if (catTasks.isEmpty()) {
       return;
     }
-    boolean collapsed = collapsedCategoryIds.contains(category.id());
+    boolean collapsed = ctx.collapsedCategoryIds().contains(category.id());
     out.add(new HeaderItem(category, catTasks.size(), collapsed));
     if (!collapsed) {
       for (int i = 0; i < catTasks.size(); i++) {
         Task task = catTasks.get(i);
-        Project proj = projectsById.get(task.projectId());
+        Project proj = ctx.projectsById().get(task.projectId());
         String projectName = proj == null ? "Unknown" : proj.name();
-        out.add(new TaskItem(task, projectName, renderDate, i == catTasks.size() - 1));
+        out.add(new TaskItem(task, projectName, ctx.renderDate(), i == catTasks.size() - 1));
       }
+    }
+  }
+
+  private record RenderContext(
+      Map<String, Project> projectsById, Set<String> collapsedCategoryIds, LocalDate renderDate) {}
+
+  private static final class RowDiffCallback extends DiffUtil.Callback {
+    private final List<RowItem> previous;
+    private final List<RowItem> next;
+
+    RowDiffCallback(List<RowItem> previous, List<RowItem> next) {
+      this.previous = previous;
+      this.next = next;
+    }
+
+    @Override
+    public int getOldListSize() {
+      return previous.size();
+    }
+
+    @Override
+    public int getNewListSize() {
+      return next.size();
+    }
+
+    @Override
+    public boolean areItemsTheSame(int oldPos, int newPos) {
+      RowItem o = previous.get(oldPos);
+      RowItem n = next.get(newPos);
+      if (o instanceof HeaderItem oh && n instanceof HeaderItem nh) {
+        return oh.category().id().equals(nh.category().id());
+      }
+      if (o instanceof TaskItem oldTask && n instanceof TaskItem newTask) {
+        return oldTask.task().id().equals(newTask.task().id());
+      }
+      return false;
+    }
+
+    @Override
+    public boolean areContentsTheSame(int oldPos, int newPos) {
+      return previous.get(oldPos).equals(next.get(newPos));
     }
   }
 

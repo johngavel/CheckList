@@ -60,149 +60,208 @@ public final class CompletedLogDialog {
     }
 
     LinearLayout root = DialogUiSupport.makeFormContainer(context);
-    List<UiFormatters.ComboChoice> yearChoices = new ArrayList<>();
-    for (int y : years) {
-      yearChoices.add(new UiFormatters.ComboChoice(String.valueOf(y), String.valueOf(y)));
-    }
-    Spinner yearSpinner = DialogUiSupport.buildSpinner(context, yearChoices, null);
+    Spinner yearSpinner = DialogUiSupport.buildSpinner(context, yearChoices(years), null);
     Spinner projSpinner =
         DialogUiSupport.buildSpinner(context, buildProjectChoices(activeProjects, List.of()), "");
     TextView emptyHint = new TextView(context);
     emptyHint.setText(R.string.log_empty_filter);
+    ListView listView = buildLogListView(context);
+    addLogViews(root, yearSpinner, projSpinner, emptyHint, listView);
+
+    AlertDialog dialog = showCompletedLogDialog(context, root);
+    if (dialog == null) {
+      return;
+    }
+    LogDialogState state =
+        new LogDialogState(
+            context,
+            service,
+            activeProjects,
+            yearSpinner,
+            projSpinner,
+            emptyHint,
+            listView,
+            dialog.getButton(DialogInterface.BUTTON_NEUTRAL),
+            dialog.getButton(DialogInterface.BUTTON_NEGATIVE));
+    wireLogListeners(dialog, state, exportCallback);
+  }
+
+  private static void addLogViews(
+      LinearLayout root,
+      Spinner yearSpinner,
+      Spinner projSpinner,
+      TextView emptyHint,
+      ListView listView) {
+    Context context = root.getContext();
+    DialogUiSupport.addLabeledField(context, root, "Year", yearSpinner);
+    DialogUiSupport.addLabeledField(context, root, "Project", projSpinner);
+    root.addView(emptyHint);
+    root.addView(listView);
+  }
+
+  private static AlertDialog showCompletedLogDialog(Context context, LinearLayout root) {
+    return DialogUiSupport.showManaged(
+        context,
+        new MaterialAlertDialogBuilder(context)
+            .setTitle("Completed Log")
+            .setView(root)
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Export CSV", null)
+            .setNegativeButton("Export JSON", null),
+        null,
+        () -> DialogUiSupport.kindBundle("completed_log"));
+  }
+
+  private static List<UiFormatters.ComboChoice> yearChoices(List<Integer> years) {
+    List<UiFormatters.ComboChoice> choices = new ArrayList<>();
+    for (int y : years) {
+      choices.add(new UiFormatters.ComboChoice(String.valueOf(y), String.valueOf(y)));
+    }
+    return choices;
+  }
+
+  private static ListView buildLogListView(Context context) {
     ListView listView = new ListView(context);
     listView.setNestedScrollingEnabled(true);
     listView.setLayoutParams(
         new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+    return listView;
+  }
 
-    DialogUiSupport.addLabeledField(context, root, "Year", yearSpinner);
-    DialogUiSupport.addLabeledField(context, root, "Project", projSpinner);
-    root.addView(emptyHint);
-    root.addView(listView);
-
-    AlertDialog dialog =
-        DialogUiSupport.showManaged(
-            context,
-            new MaterialAlertDialogBuilder(context)
-                .setTitle("Completed Log")
-                .setView(root)
-                .setPositiveButton("Close", null)
-                .setNeutralButton("Export CSV", null)
-                .setNegativeButton("Export JSON", null),
-            null,
-            () -> DialogUiSupport.kindBundle("completed_log"));
-    if (dialog == null) {
-      return;
-    }
-
-    Button csvBtn = dialog.getButton(DialogInterface.BUTTON_NEUTRAL);
-    Button jsonBtn = dialog.getButton(DialogInterface.BUTTON_NEGATIVE);
-    List<CompletedLogEntry> currentFiltered = new ArrayList<>();
-    String[] lastQueryKey = {null};
-    boolean[] refreshingProjects = {false};
-
-    Runnable reload =
-        () -> {
-          String yearStr = DialogUiSupport.selectedChoiceId(yearSpinner);
-          String projectId = DialogUiSupport.selectedChoiceId(projSpinner);
-          String queryKey = yearStr + ":" + projectId;
-          if (queryKey.equals(lastQueryKey[0])) {
-            return;
-          }
-          int year = Integer.parseInt(yearStr);
-          try {
-            List<CompletedLogEntry> all = service.listCompletedLogs(year);
-            refreshProjectSpinner(
-                context, projSpinner, activeProjects, all, projectId, refreshingProjects);
-            String effectiveProjectId = DialogUiSupport.selectedChoiceId(projSpinner);
-            lastQueryKey[0] = yearStr + ":" + effectiveProjectId;
-            currentFiltered.clear();
-            List<String> lines = new ArrayList<>();
-            for (CompletedLogEntry e : all) {
-              if (effectiveProjectId == null
-                  || effectiveProjectId.isBlank()
-                  || effectiveProjectId.equals(e.projectId())) {
-                currentFiltered.add(e);
-                String ts = TS_FMT.format(e.completedAt().atZone(ZoneId.systemDefault()));
-                lines.add(
-                    e.taskTitle() + "\n" + ts + " | " + e.categoryName() + " | " + e.projectName());
-              }
-            }
-            emptyHint.setVisibility(lines.isEmpty() ? View.VISIBLE : View.GONE);
-            listView.setAdapter(
-                new ArrayAdapter<>(context, android.R.layout.simple_list_item_1, lines));
-            boolean hasEntries = !currentFiltered.isEmpty();
-            csvBtn.setEnabled(hasEntries);
-            jsonBtn.setEnabled(hasEntries);
-          } catch (IOException ex) {
-            DialogUiSupport.showError(context, "Failed to read yearly log", ex);
-          }
-        };
-
+  private static void wireLogListeners(
+      AlertDialog dialog, LogDialogState state, ExportCallback exportCallback) {
     AdapterView.OnItemSelectedListener onSelect =
         new AdapterView.OnItemSelectedListener() {
           @Override
           public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
-            if (!refreshingProjects[0]) {
-              reload.run();
+            if (!state.refreshingProjects) {
+              reloadLogs(state);
             }
           }
 
           @Override
           public void onNothingSelected(AdapterView<?> parent) {}
         };
-    yearSpinner.setOnItemSelectedListener(onSelect);
-    projSpinner.setOnItemSelectedListener(onSelect);
-    reload.run();
+    state.yearSpinner.setOnItemSelectedListener(onSelect);
+    state.projSpinner.setOnItemSelectedListener(onSelect);
+    reloadLogs(state);
+    state.csvBtn.setOnClickListener(ignored -> exportLogs(dialog, state, exportCallback, true));
+    state.jsonBtn.setOnClickListener(ignored -> exportLogs(dialog, state, exportCallback, false));
+  }
 
-    csvBtn.setOnClickListener(
-        ignored -> {
-          if (currentFiltered.isEmpty()) {
-            return;
-          }
-          dialog.dismiss();
-          String year = DialogUiSupport.selectedChoiceId(yearSpinner);
-          exportCallback.onExportRequested(
-              "completed-" + year + ".csv", "text/csv", LogExporter.toCsv(currentFiltered));
-        });
-    jsonBtn.setOnClickListener(
-        ignored -> {
-          if (currentFiltered.isEmpty()) {
-            return;
-          }
-          dialog.dismiss();
-          String year = DialogUiSupport.selectedChoiceId(yearSpinner);
-          exportCallback.onExportRequested(
-              "completed-" + year + ".json",
-              "application/json",
-              LogExporter.toJson(currentFiltered));
-        });
+  private static void reloadLogs(LogDialogState state) {
+    String yearStr = DialogUiSupport.selectedChoiceId(state.yearSpinner);
+    String projectId = DialogUiSupport.selectedChoiceId(state.projSpinner);
+    String queryKey = yearStr + ":" + projectId;
+    if (queryKey.equals(state.lastQueryKey)) {
+      return;
+    }
+    try {
+      List<CompletedLogEntry> all = state.service.listCompletedLogs(Integer.parseInt(yearStr));
+      refreshProjectSpinner(state, all, projectId);
+      String effectiveProjectId = DialogUiSupport.selectedChoiceId(state.projSpinner);
+      state.lastQueryKey = yearStr + ":" + effectiveProjectId;
+      applyFilteredEntries(state, all, effectiveProjectId);
+    } catch (IOException ex) {
+      DialogUiSupport.showError(state.context, "Failed to read yearly log", ex);
+    }
+  }
+
+  private static void applyFilteredEntries(
+      LogDialogState state, List<CompletedLogEntry> all, String projectId) {
+    state.currentFiltered.clear();
+    List<String> lines = new ArrayList<>();
+    for (CompletedLogEntry e : all) {
+      if (projectId == null || projectId.isBlank() || projectId.equals(e.projectId())) {
+        state.currentFiltered.add(e);
+        String ts = TS_FMT.format(e.completedAt().atZone(ZoneId.systemDefault()));
+        lines.add(e.taskTitle() + "\n" + ts + " | " + e.categoryName() + " | " + e.projectName());
+      }
+    }
+    state.emptyHint.setVisibility(lines.isEmpty() ? View.VISIBLE : View.GONE);
+    state.listView.setAdapter(
+        new ArrayAdapter<>(state.context, android.R.layout.simple_list_item_1, lines));
+    boolean hasEntries = !state.currentFiltered.isEmpty();
+    state.csvBtn.setEnabled(hasEntries);
+    state.jsonBtn.setEnabled(hasEntries);
+  }
+
+  private static void exportLogs(
+      AlertDialog dialog, LogDialogState state, ExportCallback callback, boolean csv) {
+    if (state.currentFiltered.isEmpty()) {
+      return;
+    }
+    dialog.dismiss();
+    String year = DialogUiSupport.selectedChoiceId(state.yearSpinner);
+    String ext = csv ? "csv" : "json";
+    String mime = csv ? "text/csv" : "application/json";
+    String payload =
+        csv ? LogExporter.toCsv(state.currentFiltered) : LogExporter.toJson(state.currentFiltered);
+    callback.onExportRequested("completed-" + year + "." + ext, mime, payload);
   }
 
   private static void refreshProjectSpinner(
-      Context context,
-      Spinner projSpinner,
-      List<Project> activeProjects,
-      List<CompletedLogEntry> entries,
-      String selectedId,
-      boolean[] refreshingProjects) {
-    List<UiFormatters.ComboChoice> updated = buildProjectChoices(activeProjects, entries);
-    refreshingProjects[0] = true;
+      LogDialogState state, List<CompletedLogEntry> entries, String selectedId) {
+    List<UiFormatters.ComboChoice> updated = buildProjectChoices(state.activeProjects, entries);
+    state.refreshingProjects = true;
     try {
       ArrayAdapter<UiFormatters.ComboChoice> adapter =
-          new ArrayAdapter<>(context, android.R.layout.simple_spinner_item, updated);
+          new ArrayAdapter<>(state.context, android.R.layout.simple_spinner_item, updated);
       adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-      projSpinner.setAdapter(adapter);
-      if (selectedId != null) {
-        for (int i = 0; i < updated.size(); i++) {
-          if (selectedId.equals(updated.get(i).id())) {
-            projSpinner.setSelection(i, false);
-            break;
-          }
-        }
-      }
+      state.projSpinner.setAdapter(adapter);
+      selectMatchingChoice(state.projSpinner, updated, selectedId);
     } finally {
-      refreshingProjects[0] = false;
+      state.refreshingProjects = false;
+    }
+  }
+
+  private static void selectMatchingChoice(
+      Spinner spinner, List<UiFormatters.ComboChoice> choices, String selectedId) {
+    if (selectedId == null) {
+      return;
+    }
+    for (int i = 0; i < choices.size(); i++) {
+      if (selectedId.equals(choices.get(i).id())) {
+        spinner.setSelection(i, false);
+        break;
+      }
+    }
+  }
+
+  private static final class LogDialogState {
+    final Context context;
+    final ChecklistService service;
+    final List<Project> activeProjects;
+    final Spinner yearSpinner;
+    final Spinner projSpinner;
+    final TextView emptyHint;
+    final ListView listView;
+    final Button csvBtn;
+    final Button jsonBtn;
+    final List<CompletedLogEntry> currentFiltered = new ArrayList<>();
+    String lastQueryKey;
+    boolean refreshingProjects;
+
+    LogDialogState(
+        Context context,
+        ChecklistService service,
+        List<Project> activeProjects,
+        Spinner yearSpinner,
+        Spinner projSpinner,
+        TextView emptyHint,
+        ListView listView,
+        Button csvBtn,
+        Button jsonBtn) {
+      this.context = context;
+      this.service = service;
+      this.activeProjects = activeProjects;
+      this.yearSpinner = yearSpinner;
+      this.projSpinner = projSpinner;
+      this.emptyHint = emptyHint;
+      this.listView = listView;
+      this.csvBtn = csvBtn;
+      this.jsonBtn = jsonBtn;
     }
   }
 

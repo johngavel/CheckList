@@ -15,6 +15,8 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Frame;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -66,8 +68,8 @@ public final class HelpAboutDialog extends JDialog {
     root.add(header, BorderLayout.NORTH);
 
     JTabbedPane tabs = new JTabbedPane();
-    tabs.addTab("Quick Help", readOnlyArea(quickHelpText()));
-    tabs.addTab("Open Source Licenses", readOnlyArea(openSourceLicensesText()));
+    tabs.addTab("Quick Help", readOnlyArea(quickHelpText(), false));
+    tabs.addTab("Open Source Licenses", readOnlyArea(openSourceLicensesText(), true));
     tabs.addTab("Diagnostic Log", buildLogTab());
     root.add(tabs, BorderLayout.CENTER);
 
@@ -134,11 +136,14 @@ public final class HelpAboutDialog extends JDialog {
     }
   }
 
-  private static JScrollPane readOnlyArea(String content) {
+  private static JScrollPane readOnlyArea(String content, boolean monospace) {
     JTextArea area = new JTextArea(content);
     area.setEditable(false);
-    area.setLineWrap(true);
-    area.setWrapStyleWord(true);
+    area.setLineWrap(!monospace);
+    area.setWrapStyleWord(!monospace);
+    if (monospace) {
+      area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, area.getFont().getSize()));
+    }
     return new JScrollPane(area);
   }
 
@@ -167,15 +172,18 @@ public final class HelpAboutDialog extends JDialog {
         """;
   }
 
-  private static String openSourceLicensesText() {
-    return """
-        Cascade Checklist uses the following open-source libraries:
-
-        - Gson (Apache License 2.0) — https://github.com/google/gson
-        - OkHttp (Apache License 2.0) — https://square.github.io/okhttp/
-        - FlatLaf (Apache License 2.0) — https://www.formdev.com/flatlaf/
-        - Google OAuth Client for Java (Apache License 2.0) — https://github.com/googleapis/google-oauth-java-client
-        - ArchUnit & JUnit 6 (Eclipse Public License 2.0 / Apache 2.0, test only)
-        """;
+  /** Loads the bundled third-party open-source license notices for display. */
+  public static String openSourceLicensesText() {
+    try (InputStream in =
+        HelpAboutDialog.class.getResourceAsStream(
+            "/com/gavel/checklist/desktop/third_party_notices.txt")) {
+      if (in != null) {
+        return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+      }
+    } catch (IOException ignored) {
+      // Fall through to fallback summary when resource is unavailable.
+    }
+    return "Cascade Checklist is licensed under the MIT License.\n"
+        + "See THIRD_PARTY_NOTICES.md for bundled runtime library attributions.";
   }
 }

@@ -62,9 +62,41 @@ public final class TaskEditorDialog {
       DialogUiSupport.showError(context, "Failed to load projects or categories", ex);
       return;
     }
+    TaskFormViews views = buildFormViews(context, existing, draft, projects, categories);
+    MaterialAlertDialogBuilder builder =
+        new MaterialAlertDialogBuilder(context)
+            .setTitle(existing == null ? "New Task" : "Edit Task")
+            .setView(DialogUiSupport.wrapInScroll(context, views.form))
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save", null);
+    if (existing != null) {
+      builder.setNeutralButton("Delete", null);
+    }
+    var dialog =
+        DialogUiSupport.showManaged(context, builder, null, () -> buildTaskDraft(existing, views));
+    if (dialog == null) {
+      return;
+    }
+    wireDeleteButton(dialog, context, service, existing, onSaved);
+    wireSaveButton(dialog, saveAction(context, service, existing, views, onSaved));
+  }
 
-    String initTitle =
-        draft != null ? draft.getString("title", "") : (existing == null ? "" : existing.title());
+  private static java.util.function.BooleanSupplier saveAction(
+      Context context,
+      ChecklistService service,
+      Task existing,
+      TaskFormViews views,
+      Runnable onSaved) {
+    return () -> saveTask(context, service, existing, views, onSaved);
+  }
+
+  private static TaskFormViews buildFormViews(
+      Context context,
+      Task existing,
+      Bundle draft,
+      List<Project> projects,
+      List<Category> categories) {
+    String initTitle = draftString(draft, "title", existing == null ? "" : existing.title());
     String initProjId =
         draft != null
             ? draft.getString("projectId")
@@ -73,12 +105,11 @@ public final class TaskEditorDialog {
         draft != null
             ? draft.getString("categoryId")
             : (existing == null ? null : existing.categoryId());
-    String initDue =
-        draft != null
-            ? draft.getString("dueDate", "")
-            : (existing != null && existing.dueDate() != null
-                ? UiFormatters.formatUsDate(existing.dueDate())
-                : "");
+    String fallbackDue =
+        existing != null && existing.dueDate() != null
+            ? UiFormatters.formatUsDate(existing.dueDate())
+            : "";
+    String initDue = draftString(draft, "dueDate", fallbackDue);
 
     LinearLayout form = DialogUiSupport.makeFormContainer(context);
     EditText titleField = DialogUiSupport.singleLineInput(context, "Task title", initTitle);
@@ -90,7 +121,6 @@ public final class TaskEditorDialog {
     if (!initDue.isEmpty()) {
       dueField.setText(initDue);
     }
-
     DialogUiSupport.addLabeledField(context, form, "Title", titleField);
     DialogUiSupport.addLabeledField(context, form, "Project", projectSpinner);
     DialogUiSupport.addLabeledField(context, form, "Category", categorySpinner);
@@ -99,67 +129,59 @@ public final class TaskEditorDialog {
         form,
         "Due Date (optional)",
         DialogUiSupport.buildDateRow(context, dueField, true));
+    return new TaskFormViews(form, titleField, projectSpinner, categorySpinner, dueField);
+  }
 
-    MaterialAlertDialogBuilder builder =
-        new MaterialAlertDialogBuilder(context)
-            .setTitle(existing == null ? "New Task" : "Edit Task")
-            .setView(DialogUiSupport.wrapInScroll(context, form))
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save", null);
+  private static String draftString(Bundle draft, String key, String fallback) {
+    return draft != null ? draft.getString(key, "") : fallback;
+  }
 
+  private static Bundle buildTaskDraft(Task existing, TaskFormViews views) {
+    Bundle b = DialogUiSupport.kindBundle("task_editor");
     if (existing != null) {
-      builder.setNeutralButton("Delete", null);
+      b.putString("taskId", existing.id());
     }
+    b.putString("title", views.titleField.getText().toString());
+    b.putString("projectId", DialogUiSupport.selectedChoiceId(views.projectSpinner));
+    b.putString("categoryId", DialogUiSupport.selectedChoiceId(views.categorySpinner));
+    b.putString("dueDate", views.dueField.getText().toString());
+    return b;
+  }
 
-    Task capturedExisting = existing;
-    var dialog =
-        DialogUiSupport.showManaged(
-            context,
-            builder,
-            null,
-            () -> {
-              Bundle b = DialogUiSupport.kindBundle("task_editor");
-              if (capturedExisting != null) {
-                b.putString("taskId", capturedExisting.id());
-              }
-              b.putString("title", titleField.getText().toString());
-              b.putString("projectId", DialogUiSupport.selectedChoiceId(projectSpinner));
-              b.putString("categoryId", DialogUiSupport.selectedChoiceId(categorySpinner));
-              b.putString("dueDate", dueField.getText().toString());
-              return b;
-            });
-    if (dialog == null) {
+  private static void wireDeleteButton(
+      androidx.appcompat.app.AlertDialog dialog,
+      Context context,
+      ChecklistService service,
+      Task existing,
+      Runnable onSaved) {
+    if (existing == null) {
       return;
     }
-    if (existing != null) {
-      var deleteBtn = dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL);
-      if (deleteBtn != null) {
-        deleteBtn.setOnClickListener(
-            ignored ->
-                DialogUiSupport.confirmDelete(
-                    context,
-                    "Delete Task",
-                    "Delete task '" + capturedExisting.title() + "' without logging completion?",
-                    () -> {
-                      if (deleteTask(context, service, capturedExisting.id(), onSaved)) {
-                        dialog.dismiss();
-                      }
-                    }));
-      }
+    var deleteBtn = dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL);
+    if (deleteBtn == null) {
+      return;
     }
+    deleteBtn.setOnClickListener(
+        ignored ->
+            DialogUiSupport.confirmDelete(
+                context,
+                "Delete Task",
+                "Delete task '" + existing.title() + "' without logging completion?",
+                () -> {
+                  if (deleteTask(context, service, existing.id(), onSaved)) {
+                    dialog.dismiss();
+                  }
+                }));
+  }
+
+  private static void wireSaveButton(
+      androidx.appcompat.app.AlertDialog dialog,
+      java.util.function.BooleanSupplier saveAndValidate) {
     dialog
         .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
         .setOnClickListener(
             ignored -> {
-              if (saveTask(
-                  context,
-                  service,
-                  capturedExisting,
-                  titleField.getText().toString(),
-                  DialogUiSupport.selectedChoiceId(projectSpinner),
-                  DialogUiSupport.selectedChoiceId(categorySpinner),
-                  dueField.getText().toString(),
-                  onSaved)) {
+              if (saveAndValidate.getAsBoolean()) {
                 dialog.dismiss();
               }
             });
@@ -169,13 +191,13 @@ public final class TaskEditorDialog {
       Context context,
       ChecklistService service,
       Task existing,
-      String title,
-      String projectId,
-      String categoryId,
-      String dueText,
+      TaskFormViews views,
       Runnable onSaved) {
     try {
-      LocalDate dueDate = UiFormatters.parseUsDate(dueText);
+      String title = views.titleField.getText().toString();
+      String projectId = DialogUiSupport.selectedChoiceId(views.projectSpinner);
+      String categoryId = DialogUiSupport.selectedChoiceId(views.categorySpinner);
+      LocalDate dueDate = UiFormatters.parseUsDate(views.dueField.getText().toString());
       if (existing == null) {
         service.createTask(title, projectId, categoryId, dueDate);
       } else {
@@ -188,6 +210,13 @@ public final class TaskEditorDialog {
       return false;
     }
   }
+
+  private record TaskFormViews(
+      LinearLayout form,
+      EditText titleField,
+      Spinner projectSpinner,
+      Spinner categorySpinner,
+      EditText dueField) {}
 
   private static boolean deleteTask(
       Context context, ChecklistService service, String taskId, Runnable onSaved) {

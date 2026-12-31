@@ -3,6 +3,7 @@
 <resources>
   <color name="accent">#4682B4</color>
   <color name="accent_dark">#36648B</color>
+  <color name="accent_text">#4682B4</color>
   <color name="canvas_bg">#EBF0F5</color>
   <color name="card_bg">#FFFFFF</color>
   <color name="card_border">#DCE1E8</color>

@@ -64,25 +64,9 @@ public class ChecklistSectionAdapterTest {
 
     FrameLayout parent = new FrameLayout(ctx);
     var headerHolder = adapter.onCreateViewHolder(parent, adapter.getItemViewType(0));
-    adapter.onBindViewHolder(headerHolder, 0);
-    assertEquals(
-        View.VISIBLE,
-        headerHolder.itemView.findViewById(R.id.container_column_header).getVisibility());
-    headerHolder.itemView.performClick();
-    assertTrue(toggled.get());
-
     var firstHolder = adapter.onCreateViewHolder(parent, adapter.getItemViewType(1));
-    adapter.onBindViewHolder(firstHolder, 1);
-    assertEquals(
-        "Today", ((TextView) firstHolder.itemView.findViewById(R.id.text_task_due)).getText());
-    assertEquals(
-        View.VISIBLE, firstHolder.itemView.findViewById(R.id.view_row_divider).getVisibility());
-    firstHolder.itemView.findViewById(R.id.button_complete_task).performClick();
-    firstHolder.itemView.performClick();
-    firstHolder.itemView.performLongClick();
-    assertTrue(completed.get());
-    assertTrue(edited.get());
-    assertTrue(deleted.get());
+    assertRowAndCallbacks(
+        adapter, List.of(headerHolder, firstHolder), List.of(completed, edited, deleted, toggled));
 
     var lastHolder = adapter.onCreateViewHolder(parent, adapter.getItemViewType(2));
     adapter.onBindViewHolder(lastHolder, 2);
@@ -95,8 +79,47 @@ public class ChecklistSectionAdapterTest {
     assertEquals(
         "12/23/2026", ((TextView) firstHolder.itemView.findViewById(R.id.text_task_due)).getText());
 
-    adapter.submitData(
-        List.of(first, second), List.of(cat), Map.of(proj.id(), proj), Set.of("c1"), day2);
+    assertCollapsedAndOrphans(adapter, headerHolder, List.of(cat, proj, first, day1, day2));
+  }
+
+  private static void assertRowAndCallbacks(
+      ChecklistSectionAdapter adapter,
+      List<androidx.recyclerview.widget.RecyclerView.ViewHolder> holders,
+      List<AtomicBoolean> flags) {
+    var headerHolder = holders.get(0);
+    var firstHolder = holders.get(1);
+    AtomicBoolean completed = flags.get(0);
+    AtomicBoolean edited = flags.get(1);
+    AtomicBoolean deleted = flags.get(2);
+    AtomicBoolean toggled = flags.get(3);
+    adapter.onBindViewHolder(headerHolder, 0);
+    assertEquals(
+        View.VISIBLE,
+        headerHolder.itemView.findViewById(R.id.container_column_header).getVisibility());
+    headerHolder.itemView.performClick();
+    assertTrue(toggled.get());
+
+    adapter.onBindViewHolder(firstHolder, 1);
+    assertEquals(
+        "Today", ((TextView) firstHolder.itemView.findViewById(R.id.text_task_due)).getText());
+    assertEquals(
+        View.VISIBLE, firstHolder.itemView.findViewById(R.id.view_row_divider).getVisibility());
+    firstHolder.itemView.findViewById(R.id.button_complete_task).performClick();
+    firstHolder.itemView.performClick();
+    firstHolder.itemView.performLongClick();
+    assertTrue(completed.get() && edited.get() && deleted.get());
+  }
+
+  private static void assertCollapsedAndOrphans(
+      ChecklistSectionAdapter adapter,
+      androidx.recyclerview.widget.RecyclerView.ViewHolder headerHolder,
+      List<Object> fixture) {
+    Category cat = (Category) fixture.get(0);
+    Project proj = (Project) fixture.get(1);
+    Task first = (Task) fixture.get(2);
+    LocalDate day1 = (LocalDate) fixture.get(3);
+    LocalDate day2 = (LocalDate) fixture.get(4);
+    adapter.submitData(List.of(first), List.of(cat), Map.of(proj.id(), proj), Set.of("c1"), day2);
     assertEquals(1, adapter.getItemCount());
     adapter.onBindViewHolder(headerHolder, 0);
     assertEquals(

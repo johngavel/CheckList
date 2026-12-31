@@ -139,25 +139,13 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 | `BUG-AND-33` | Verified | Medium | Android UI | Rotating during in-flight Share/Join restores non-busy prompt and stacks outcome dialog on top | `v0.1.5` | `v0.1.6` |
 | `BUG-AND-34` | Verified | Medium | Android UI | `CompletedLogDialog` filters with stale `projectId` on year switch and caches failed `IOException` queries | `v0.1.5` | `v0.1.6` |
 | `BUG-AND-35` | Verified | Medium | Android UI | Rotation draft recovery drops Project/Category in `NotesDialog` and loses unsaved template in `TemplatesDialog.showItemEditor` | `v0.1.5` | `v0.1.6` |
-| `BUG-AND-36` | Open | Medium | Build / CI | Bundle full third-party open-source licenses (Apache 2.0 text + runtime dependency notices) into Android/Desktop builds and add in-app Open-Source Licenses viewer | `v0.1.6` | — |
+| `BUG-AND-36` | Verified | Medium | Build / CI | Bundle full third-party open-source licenses (Apache 2.0 text + runtime dependency notices) into Android/Desktop builds and add in-app Open-Source Licenses viewer | `v0.1.6` | `Unreleased` |
 
 ---
 
 ## Open Issues
 
-### BUG-AND-36 — Bundle full third-party open-source licenses and add in-app license viewer
-
-- **Status:** Open
-- **Severity:** Medium
-- **Area:** Build / CI
-- **Found In:** `v0.1.6`
-- **Reported:** 2026-12-30
-- **Steps to Reproduce:**
-  1. Open **Help / About** on Android or Desktop.
-  2. Inspect bundled APK / Desktop distribution for full Apache License 2.0 text and runtime dependency attributions (`androidx.appcompat`, `material`, `work-runtime`, `play-services-auth`, `gson`, `flatlaf`, `google-oauth-client-jetty`, and transitive runtime dependencies).
-- **Expected:** Generate `third_party_notices.txt` at build time from resolved runtime classpaths (including every bundled runtime dependency, version, license, copyright/`NOTICE`, and full license texts such as Apache License 2.0 §4a/§4d), include `THIRD_PARTY_NOTICES.md` in the repository, and expose an **"Open-Source Licenses"** viewer in `HelpAboutDialog` on both Android and Desktop.
-- **Actual:** No full third-party license text or runtime dependency notice file is bundled in the APK/Desktop artifacts or viewable in `HelpAboutDialog`.
-- **Root Cause / Notes:** Required for Apache License 2.0 binary distribution compliance and Google Play Store / Snap / desktop installer releases.
+*(No open issues. Add new issues below using the template.)*
 
 <!--
 ### BUG-001 — Short descriptive title
@@ -1460,3 +1448,14 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 - **Location:** `NotesDialog.java`, `TemplatesDialog.java`
 - **Root Cause / Notes:** `NotesDialog` editor drafts omitted `projectId`/`categoryId`, and `TemplatesDialog.showItemEditor` did not persist the parent `TemplateDraft`.
 - **Resolution:** Persisted `noteProjId`/`noteCatId` in `NotesDialog` drafts and reused `buildTemplateDraftBundle(...)` in `TemplatesDialog.showItemEditor`; covered by `AndroidPass4Test`.
+
+### BUG-AND-36 — Bundle full third-party open-source licenses and add in-app license viewer
+
+- **Status:** Verified
+- **Severity:** Medium
+- **Area:** Build / CI
+- **Found In:** `v0.1.6`
+- **Fixed In:** `Unreleased`
+- **Location:** `build.gradle`, `android-app/build.gradle`, `desktop-app/build.gradle`, `THIRD_PARTY_NOTICES.md`, `config/licenses/APACHE-2.0.txt`, Android & Desktop `HelpAboutDialog`
+- **Root Cause / Notes:** Distributed binaries lacked bundled full Apache 2.0 / MIT / Android SDK license texts and POM-verified runtime dependency attributions, and `HelpAboutDialog` used a static summary.
+- **Resolution:** Added POM-verified `generateThirdPartyNotices`, `syncThirdPartyNotices`, and `verifyThirdPartyNotices` tasks bundling `third_party_notices.txt` into Android assets and Desktop resources (excluding test-only libraries), updated Android and Desktop `HelpAboutDialog` to display the bundled notices, and added automated assertions in `AndroidRemainingDialogsTest` and `DesktopUiSupportTest`.

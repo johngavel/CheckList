@@ -2,5 +2,5 @@
 # SPDX-License-Identifier: MIT
 
 [codespell]
-skip = .git,.gradle,build,dist,gradle/wrapper,*.jar,*.apk,*.aab,*.jks,*.png,*.ico
+skip = .git,.gradle,build,dist,gradle/wrapper,*.jar,*.apk,*.aab,*.jks,*.png,*.ico,*.pdf
 ignore-words-list = errorprone

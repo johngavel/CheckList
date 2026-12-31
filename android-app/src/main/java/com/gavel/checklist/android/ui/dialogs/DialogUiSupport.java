@@ -86,7 +86,7 @@ public final class DialogUiSupport {
     synchronized (TRACKED_DIALOGS) {
       List<TrackedDialog> entries =
           TRACKED_DIALOGS.computeIfAbsent(key, ignored -> new ArrayList<>());
-      entries.removeIf(e -> e.dialogRef().get() == null || !e.dialogRef().get().isShowing());
+      entries.removeIf(DialogUiSupport::isDeadOrHidden);
       entries.add(new TrackedDialog(new WeakReference<>(dialog), draftSupplier));
     }
     dialog.setOnDismissListener(
@@ -94,12 +94,22 @@ public final class DialogUiSupport {
           synchronized (TRACKED_DIALOGS) {
             List<TrackedDialog> entries = TRACKED_DIALOGS.get(key);
             if (entries != null) {
-              entries.removeIf(e -> e.dialogRef().get() == null || e.dialogRef().get() == dialog);
+              entries.removeIf(e -> isMatchingOrDead(e, dialog));
             }
           }
         });
     dialog.show();
     return true;
+  }
+
+  private static boolean isDeadOrHidden(TrackedDialog entry) {
+    Dialog ref = entry.dialogRef().get();
+    return ref == null || !ref.isShowing();
+  }
+
+  private static boolean isMatchingOrDead(TrackedDialog entry, Dialog target) {
+    Dialog ref = entry.dialogRef().get();
+    return ref == null || ref == target;
   }
 
   public static Bundle captureTopDraft(Context context) {

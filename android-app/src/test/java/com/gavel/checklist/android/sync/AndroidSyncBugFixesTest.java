@@ -54,8 +54,7 @@ public class AndroidSyncBugFixesTest {
   private static final int HTTP_UNAUTHORIZED = 401;
 
   @Test
-  public void oauthTokenProvider_classifiesIoAsSyncException_authAsAuthException_andClearsToken()
-      throws Exception {
+  public void oauthTokenProvider_classifiesNoAccountIoAndAuthExceptions() {
     Context ctx = RuntimeEnvironment.getApplication();
     AndroidPreferences prefs = new AndroidPreferences(ctx);
 
@@ -87,7 +86,12 @@ public class AndroidSyncBugFixesTest {
             },
             tok -> {});
     assertThrows(AuthException.class, authFail::getAccessToken);
+  }
 
+  @Test
+  public void oauthTokenProvider_clearsStaleTokenOnHttpUnauthorized() {
+    Context ctx = RuntimeEnvironment.getApplication();
+    AndroidPreferences prefs = new AndroidPreferences(ctx);
     AtomicReference<String> cleared = new AtomicReference<>();
     AndroidOAuthTokenProvider fortyOne =
         new AndroidOAuthTokenProvider(
@@ -120,32 +124,8 @@ public class AndroidSyncBugFixesTest {
   @Test
   public void syncController_workerRetriesTransientIo_andDisableBannerSurvivesInFlightError()
       throws Exception {
-    Context ctx = RuntimeEnvironment.getApplication();
-    Path tempDir = Files.createTempDirectory("checklist-and-sync-");
-    LocalRepository repo = new LocalRepository(tempDir);
-    ChecklistService svc = new ChecklistService(repo);
-    svc.initialize();
-    repo.saveSyncState(new SyncState(true, null, null));
-
-    AndroidPreferences prefs = new AndroidPreferences(ctx);
-    AndroidOAuthTokenProvider ioFailingProvider =
-        new AndroidOAuthTokenProvider(
-            ctx,
-            prefs,
-            () -> new AccountSnapshot(null, "bob@example.com"),
-            (acc, scope) -> {
-              throw new IOException("offline");
-            },
-            tok -> {});
-    DriveHttpClient client =
-        new DriveHttpClient(
-            new OkHttpClient(),
-            ioFailingProvider,
-            Objects.requireNonNull(HttpUrl.parse("https://drive.test/")));
-    DriveSyncEngine engine = new DriveSyncEngine(repo, client);
     AndroidSyncController controller =
-        new AndroidSyncController(ctx, repo, svc, ioFailingProvider, engine);
-
+        createIoFailingController(RuntimeEnvironment.getApplication());
     assertFalse(controller.runBlockingSyncForWorker());
     Shadows.shadowOf(Looper.getMainLooper()).idle();
 
@@ -168,6 +148,32 @@ public class AndroidSyncBugFixesTest {
     controller.disableDriveSync();
     Shadows.shadowOf(Looper.getMainLooper()).idle();
     assertEquals(SyncBannerState.LOCAL_ONLY, states.get(states.size() - 1));
+  }
+
+  private static AndroidSyncController createIoFailingController(Context ctx) throws Exception {
+    Path tempDir = Files.createTempDirectory("checklist-and-sync-");
+    LocalRepository repo = new LocalRepository(tempDir);
+    ChecklistService svc = new ChecklistService(repo);
+    svc.initialize();
+    repo.saveSyncState(new SyncState(true, null, null));
+
+    AndroidPreferences prefs = new AndroidPreferences(ctx);
+    AndroidOAuthTokenProvider ioFailingProvider =
+        new AndroidOAuthTokenProvider(
+            ctx,
+            prefs,
+            () -> new AccountSnapshot(null, "bob@example.com"),
+            (acc, scope) -> {
+              throw new IOException("offline");
+            },
+            tok -> {});
+    DriveHttpClient client =
+        new DriveHttpClient(
+            new OkHttpClient(),
+            ioFailingProvider,
+            Objects.requireNonNull(HttpUrl.parse("https://drive.test/")));
+    DriveSyncEngine engine = new DriveSyncEngine(repo, client);
+    return new AndroidSyncController(ctx, repo, svc, ioFailingProvider, engine);
   }
 
   @Test

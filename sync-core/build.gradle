@@ -5,6 +5,11 @@
 
 plugins {
   id 'java-library'
+  id 'jacoco'
+}
+
+jacoco {
+  toolVersion = '0.8.14'
 }
 
 dependencies {
@@ -39,6 +44,14 @@ sourceSets {
 
 tasks.named('processResources').configure {
   dependsOn(generateBuildInfo)
+}
+
+tasks.named('jacocoTestReport', JacocoReport).configure {
+  dependsOn tasks.named('test')
+  reports {
+    xml.required = true
+    html.required = true
+  }
 }
 
 tasks.named('javadoc', Javadoc).configure {

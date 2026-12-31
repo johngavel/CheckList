@@ -47,7 +47,7 @@ codespell
 
 check_headers
 
-echo "==> Running Gradle formatting, static analysis, lint, tests, and Javadoc..."
+echo "==> Running Gradle formatting, static analysis, lint, tests, coverage, and Javadoc..."
 ./gradlew --no-daemon \
   spotlessCheck \
   checkstyleMain checkstyleTest \
@@ -55,6 +55,8 @@ echo "==> Running Gradle formatting, static analysis, lint, tests, and Javadoc..
   spotbugsMain spotbugsTest \
   :android-app:lint \
   check \
+  verifyThirdPartyNotices \
+  generateCoverageBadge \
   generateJavadoc
 
 echo "==> Packaging distributable artifacts into dist/..."

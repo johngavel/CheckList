@@ -8,6 +8,8 @@ package com.gavel.checklist.android.ui.dialogs;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Typeface;
+import android.util.TypedValue;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -15,7 +17,10 @@ import androidx.appcompat.app.AlertDialog;
 import com.gavel.checklist.android.app.DiagnosticLogManager;
 import com.gavel.checklist.core.BuildInfo;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
 /**
@@ -26,18 +31,14 @@ public final class HelpAboutDialog {
   private static final String GITHUB_URL = "https://github.com/johngavel/CheckList";
   private static final String RELEASES_URL =
       "https://github.com/johngavel/CheckList/releases/latest";
+  private static final int SUMMARY_PAD_DP = 12;
+  private static final int LICENSE_PAD_DP = 16;
+  private static final int LICENSE_TEXT_SP = 12;
+  private static final int IO_BUFFER_SIZE = 4096;
 
   private HelpAboutDialog() {}
 
   public static void show(Context context, Path dataDir) {
-    String summary =
-        BuildInfo.APP_NAME
-            + " v"
-            + BuildInfo.getVersion()
-            + "\nCopyright (c) 2026 John J. Gavel — MIT License\n\n"
-            + "Multi-stage waterfall task tracker with recurring schedules, templates, "
-            + "notes, yearly log export, and optional Google Drive sync (/GavelChecklistData/).";
-
     String[] options = {
       "Quick Help",
       "Get Desktop App (Linux .deb/Snap & Windows .exe/.msi)",
@@ -45,14 +46,6 @@ public final class HelpAboutDialog {
       "Open Source Licenses",
       "Diagnostic Log"
     };
-
-    LinearLayout container = DialogUiSupport.makeFormContainer(context);
-    TextView summaryView = new TextView(context);
-    summaryView.setText(summary);
-    summaryView.setPadding(0, 0, 0, DialogUiSupport.dp(context, 12));
-    container.addView(summaryView);
-
-    AlertDialog[] dialogRef = new AlertDialog[1];
     Runnable[] actions = {
       () -> showQuickHelp(context, dataDir),
       () -> DialogUiSupport.openUrl(context, RELEASES_URL),
@@ -60,21 +53,16 @@ public final class HelpAboutDialog {
       () -> showLicenses(context, dataDir),
       () -> showDiagnosticLog(context, dataDir)
     };
-    for (int i = 0; i < options.length; i++) {
-      final int index = i;
-      Button btn = new Button(context);
-      btn.setText(options[i]);
-      btn.setAllCaps(false);
-      btn.setOnClickListener(
-          ignored -> {
-            if (dialogRef[0] != null && dialogRef[0].isShowing()) {
-              dialogRef[0].dismiss();
-            }
-            actions[index].run();
-          });
-      container.addView(btn);
-    }
+    LinearLayout container = DialogUiSupport.makeFormContainer(context);
+    TextView summaryView = new TextView(context);
+    summaryView.setText(aboutSummary());
+    summaryView.setPadding(0, 0, 0, DialogUiSupport.dp(context, SUMMARY_PAD_DP));
+    container.addView(summaryView);
 
+    AlertDialog[] dialogRef = new AlertDialog[1];
+    for (int i = 0; i < options.length; i++) {
+      container.addView(buildOptionButton(context, options[i], actions[i], dialogRef));
+    }
     dialogRef[0] =
         DialogUiSupport.showManaged(
             context,
@@ -84,6 +72,30 @@ public final class HelpAboutDialog {
                 .setPositiveButton("Close", null),
             null,
             () -> DialogUiSupport.kindBundle("help_about"));
+  }
+
+  private static String aboutSummary() {
+    return BuildInfo.APP_NAME
+        + " v"
+        + BuildInfo.getVersion()
+        + "\nCopyright (c) 2026 John J. Gavel — MIT License\n\n"
+        + "Multi-stage waterfall task tracker with recurring schedules, templates, "
+        + "notes, yearly log export, and optional Google Drive sync (/GavelChecklistData/).";
+  }
+
+  private static Button buildOptionButton(
+      Context context, String label, Runnable action, AlertDialog[] dialogRef) {
+    Button btn = new Button(context);
+    btn.setText(label);
+    btn.setAllCaps(false);
+    btn.setOnClickListener(
+        ignored -> {
+          if (dialogRef[0] != null && dialogRef[0].isShowing()) {
+            dialogRef[0].dismiss();
+          }
+          action.run();
+        });
+    return btn;
   }
 
   private static void showQuickHelp(Context context, Path dataDir) {
@@ -111,23 +123,38 @@ public final class HelpAboutDialog {
   }
 
   private static void showLicenses(Context context, Path dataDir) {
-    String text =
-        "Cascade Checklist is licensed under the MIT License.\n\n"
-            + "Third-party libraries:\n"
-            + "• Gson (Apache 2.0)\n"
-            + "• OkHttp (Apache 2.0)\n"
-            + "• AndroidX AppCompat & WorkManager (Apache 2.0)\n"
-            + "• Material Components for Android (Apache 2.0)\n"
-            + "• Google Play Services Auth (Android SDK Terms)\n"
-            + "• JUnit 4, Robolectric & ArchUnit (EPL / MIT / Apache 2.0, test only)";
+    String text = readBundledNotices(context);
+    TextView tv = new TextView(context);
+    int pad = DialogUiSupport.dp(context, LICENSE_PAD_DP);
+    tv.setPadding(pad, pad, pad, pad);
+    tv.setText(text);
+    tv.setTypeface(Typeface.MONOSPACE);
+    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, LICENSE_TEXT_SP);
+    tv.setTextIsSelectable(true);
     DialogUiSupport.showManaged(
         context,
         new MaterialAlertDialogBuilder(context)
             .setTitle("Open Source Licenses")
-            .setMessage(text)
+            .setView(DialogUiSupport.wrapInScroll(context, tv))
+            .setNeutralButton(
+                "Copy", (ignored, w) -> DialogUiSupport.copyText(context, "Licenses", text))
             .setPositiveButton("Back", (ignored, w) -> show(context, dataDir)),
         () -> show(context, dataDir),
         () -> DialogUiSupport.kindBundle("help_about"));
+  }
+
+  private static String readBundledNotices(Context context) {
+    try (InputStream in = context.getAssets().open("third_party_notices.txt");
+        ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+      byte[] buf = new byte[IO_BUFFER_SIZE];
+      int read;
+      while ((read = in.read(buf)) != -1) {
+        out.write(buf, 0, read);
+      }
+      return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    } catch (IOException ex) {
+      return "Unable to load third-party license notices: " + ex.getMessage();
+    }
   }
 
   private static void showDiagnosticLog(Context context, Path dataDir) {

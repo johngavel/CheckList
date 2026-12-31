@@ -6,6 +6,11 @@
 plugins {
   id 'application'
   id 'com.gradleup.shadow'
+  id 'jacoco'
+}
+
+jacoco {
+  toolVersion = '0.8.14'
 }
 
 def defaultJvmArgs = ['-Xms32m', '-Xmx128m']
@@ -79,14 +84,40 @@ def generateDesktopOAuthConfig = tasks.register('generateDesktopOAuthConfig') {
   }
 }
 
+def generatedNoticesDir = layout.buildDirectory.dir('generated/resources/licenses')
+
+tasks.register('generateThirdPartyNotices') {
+  def apacheTextFile = rootProject.file('config/licenses/APACHE-2.0.txt')
+  def outFile = generatedNoticesDir.map { it.file('com/gavel/checklist/desktop/third_party_notices.txt') }
+  def runtimeClasspath = configurations.named('runtimeClasspath')
+  inputs.file(apacheTextFile)
+  inputs.files(runtimeClasspath)
+  outputs.file(outFile)
+  doLast {
+    def entries = rootProject.ext.resolveBundledRuntimeNotices(project, 'runtimeClasspath')
+    def target = outFile.get().asFile
+    target.parentFile.mkdirs()
+    target.setText(rootProject.ext.renderBundledNoticesText('Cascade Checklist (Desktop)', entries), 'UTF-8')
+  }
+}
+
 sourceSets {
   main {
     resources.srcDir(generatedOAuthDir)
+    resources.srcDir(generatedNoticesDir)
   }
 }
 
 tasks.named('processResources').configure {
-  dependsOn(generateDesktopOAuthConfig)
+  dependsOn(generateDesktopOAuthConfig, generateThirdPartyNotices)
+}
+
+tasks.named('jacocoTestReport', JacocoReport).configure {
+  dependsOn tasks.named('test')
+  reports {
+    xml.required = true
+    html.required = true
+  }
 }
 
 tasks.named('shadowJar').configure {

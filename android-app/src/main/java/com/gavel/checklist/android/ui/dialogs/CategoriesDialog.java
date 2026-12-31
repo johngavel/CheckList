@@ -7,17 +7,12 @@ package com.gavel.checklist.android.ui.dialogs;
 
 import android.content.Context;
 import android.os.Bundle;
-import android.text.InputType;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.Spinner;
 import com.gavel.checklist.android.ui.UiFormatters;
 import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.service.ChecklistService;
 import com.gavel.checklist.core.service.WaterfallValidator;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -25,6 +20,13 @@ import java.util.Map;
  * Dialog managing global Categories, Sort Order, Waterfall Insert/Reorder/Detach, and Chains view.
  */
 public final class CategoriesDialog {
+
+  private static final int ACTION_EDIT = 0;
+  private static final int ACTION_INSERT_BEFORE = 1;
+  private static final int ACTION_INSERT_AFTER = 2;
+  private static final int ACTION_MOVE_EARLIER = 3;
+  private static final int ACTION_MOVE_LATER = 4;
+  private static final int ACTION_DETACH = 5;
 
   private CategoriesDialog() {}
 
@@ -57,7 +59,10 @@ public final class CategoriesDialog {
             .setPositiveButton("Close", null)
             .setNeutralButton(
                 "+ New",
-                (ignored, w) -> showCreateOrEdit(context, service, null, categories, onDataChanged))
+                (ignored, w) ->
+                    CategoriesDialogSupport.showCreateOrEdit(
+                        new CategoriesDialogSupport.EditParams(
+                            context, service, null, categories, null, onDataChanged)))
             .setNegativeButton(
                 "Progression",
                 (ignored, w) -> showWaterfallChains(context, service, categories, onDataChanged)),
@@ -78,13 +83,14 @@ public final class CategoriesDialog {
         Category anchor =
             categories.stream().filter(c -> c.id().equals(anchorId)).findFirst().orElse(null);
         if (anchor != null) {
-          promptInsertWithInitial(
-              context,
-              service,
-              anchor,
-              draft.getBoolean("insertBefore", false),
-              draft.getString("insertName", ""),
-              onDataChanged);
+          CategoriesDialogSupport.promptInsert(
+              new CategoriesDialogSupport.InsertParams(
+                  context,
+                  service,
+                  anchor,
+                  draft.getBoolean("insertBefore", false),
+                  draft.getString("insertName", ""),
+                  onDataChanged));
           return;
         }
       }
@@ -94,7 +100,9 @@ public final class CategoriesDialog {
             catId == null
                 ? null
                 : categories.stream().filter(c -> c.id().equals(catId)).findFirst().orElse(null);
-        showCreateOrEditWithDraft(context, service, existing, categories, draft, onDataChanged);
+        CategoriesDialogSupport.showCreateOrEdit(
+            new CategoriesDialogSupport.EditParams(
+                context, service, existing, categories, draft, onDataChanged));
         return;
       }
     } catch (IOException ignored) {
@@ -155,224 +163,81 @@ public final class CategoriesDialog {
             .setItems(
                 actions,
                 (ignored, which) ->
-                    dispatchAction(context, service, cat, allCategories, which, onDataChanged))
+                    dispatchAction(
+                        new ActionRequest(
+                            context, service, cat, allCategories, which, onDataChanged)))
             .setNegativeButton("Back", (ignored, w) -> show(context, service, onDataChanged)),
         () -> show(context, service, onDataChanged),
         () -> DialogUiSupport.kindBundle("categories"));
   }
 
-  private static void dispatchAction(
+  private record ActionRequest(
       Context context,
       ChecklistService service,
       Category cat,
       List<Category> allCategories,
       int which,
-      Runnable onDataChanged) {
+      Runnable onDataChanged) {}
+
+  private static void dispatchAction(ActionRequest req) {
     try {
-      switch (which) {
-        case 0 -> showCreateOrEdit(context, service, cat, allCategories, onDataChanged);
-        case 1 -> promptInsert(context, service, cat, true, onDataChanged);
-        case 2 -> promptInsert(context, service, cat, false, onDataChanged);
-        case 3 -> {
-          service.moveCategoryEarlier(cat.id());
-          onDataChanged.run();
-          show(context, service, onDataChanged);
+      switch (req.which) {
+        case ACTION_EDIT ->
+            CategoriesDialogSupport.showCreateOrEdit(
+                new CategoriesDialogSupport.EditParams(
+                    req.context, req.service, req.cat, req.allCategories, null, req.onDataChanged));
+        case ACTION_INSERT_BEFORE ->
+            CategoriesDialogSupport.promptInsert(
+                new CategoriesDialogSupport.InsertParams(
+                    req.context, req.service, req.cat, true, "", req.onDataChanged));
+        case ACTION_INSERT_AFTER ->
+            CategoriesDialogSupport.promptInsert(
+                new CategoriesDialogSupport.InsertParams(
+                    req.context, req.service, req.cat, false, "", req.onDataChanged));
+        case ACTION_MOVE_EARLIER -> {
+          req.service.moveCategoryEarlier(req.cat.id());
+          req.onDataChanged.run();
+          show(req.context, req.service, req.onDataChanged);
         }
-        case 4 -> {
-          service.moveCategoryLater(cat.id());
-          onDataChanged.run();
-          show(context, service, onDataChanged);
+        case ACTION_MOVE_LATER -> {
+          req.service.moveCategoryLater(req.cat.id());
+          req.onDataChanged.run();
+          show(req.context, req.service, req.onDataChanged);
         }
-        case 5 -> {
-          service.detachCategory(cat.id());
-          onDataChanged.run();
-          show(context, service, onDataChanged);
+        case ACTION_DETACH -> {
+          req.service.detachCategory(req.cat.id());
+          req.onDataChanged.run();
+          show(req.context, req.service, req.onDataChanged);
         }
-        default ->
-            DialogUiSupport.confirmDelete(
-                context,
-                "Delete Category",
-                "Delete category '" + cat.name() + "'?",
-                () -> {
-                  try {
-                    service.deleteCategory(cat.id());
-                    onDataChanged.run();
-                    show(context, service, onDataChanged);
-                  } catch (IllegalArgumentException | IllegalStateException | IOException ex) {
-                    DialogUiSupport.showError(
-                        context,
-                        "Cannot delete category",
-                        ex,
-                        () -> show(context, service, onDataChanged));
-                  }
-                },
-                () -> show(context, service, onDataChanged));
+        default -> confirmDeleteCategory(req);
       }
     } catch (IllegalArgumentException | IllegalStateException | IOException ex) {
       DialogUiSupport.showError(
-          context, "Waterfall update failed", ex, () -> show(context, service, onDataChanged));
+          req.context,
+          "Waterfall update failed",
+          ex,
+          () -> show(req.context, req.service, req.onDataChanged));
     }
   }
 
-  private static void promptInsert(
-      Context context,
-      ChecklistService service,
-      Category anchor,
-      boolean before,
-      Runnable onDataChanged) {
-    promptInsertWithInitial(context, service, anchor, before, "", onDataChanged);
-  }
-
-  private static void promptInsertWithInitial(
-      Context context,
-      ChecklistService service,
-      Category anchor,
-      boolean before,
-      String initialName,
-      Runnable onDataChanged) {
-    LinearLayout form = DialogUiSupport.makeFormContainer(context);
-    EditText nameInput = DialogUiSupport.singleLineInput(context, "New category name", initialName);
-    DialogUiSupport.addLabeledField(
-        context,
-        form,
-        (before ? "Insert Before '" : "Insert After '") + anchor.name() + "'",
-        nameInput);
-    var dialog =
-        DialogUiSupport.showManaged(
-            context,
-            new MaterialAlertDialogBuilder(context)
-                .setTitle(before ? "Insert Before" : "Insert After")
-                .setView(DialogUiSupport.wrapInScroll(context, form))
-                .setNegativeButton("Cancel", (ignored, w) -> show(context, service, onDataChanged))
-                .setPositiveButton("Insert", null),
-            () -> show(context, service, onDataChanged),
-            () -> {
-              Bundle b = DialogUiSupport.kindBundle("categories");
-              b.putString("insertAnchorId", anchor.id());
-              b.putBoolean("insertBefore", before);
-              b.putString("insertName", nameInput.getText().toString());
-              return b;
-            });
-    if (dialog == null) {
-      return;
-    }
-    dialog
-        .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
-        .setOnClickListener(
-            ignored -> {
-              try {
-                if (before) {
-                  service.insertCategoryBefore(anchor.id(), nameInput.getText().toString());
-                } else {
-                  service.insertCategoryAfter(anchor.id(), nameInput.getText().toString());
-                }
-                dialog.dismiss();
-                onDataChanged.run();
-                show(context, service, onDataChanged);
-              } catch (IllegalArgumentException | IOException ex) {
-                DialogUiSupport.showError(context, "Insert failed", ex);
-              }
-            });
-  }
-
-  private static void showCreateOrEdit(
-      Context context,
-      ChecklistService service,
-      Category existing,
-      List<Category> categories,
-      Runnable onDataChanged) {
-    showCreateOrEditWithDraft(context, service, existing, categories, null, onDataChanged);
-  }
-
-  private static void showCreateOrEditWithDraft(
-      Context context,
-      ChecklistService service,
-      Category existing,
-      List<Category> categories,
-      Bundle draft,
-      Runnable onDataChanged) {
-    LinearLayout form = DialogUiSupport.makeFormContainer(context);
-    String initName =
-        draft != null ? draft.getString("catName", "") : (existing == null ? "" : existing.name());
-    int defaultOrder = existing == null ? categories.size() + 1 : existing.sortOrder();
-    String initOrder =
-        draft != null
-            ? draft.getString("catOrder", String.valueOf(defaultOrder))
-            : String.valueOf(defaultOrder);
-    String initNext =
-        draft != null
-            ? draft.getString("catNextId", "")
-            : (existing == null || existing.nextCategoryId() == null
-                ? ""
-                : existing.nextCategoryId());
-
-    EditText nameField = DialogUiSupport.singleLineInput(context, "Name", initName);
-    EditText orderField = new EditText(context);
-    orderField.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
-    orderField.setText(initOrder);
-
-    List<UiFormatters.ComboChoice> nextChoices = new ArrayList<>();
-    nextChoices.add(new UiFormatters.ComboChoice("", "None (Final Stage)"));
-    for (Category c : categories) {
-      if (existing == null || !c.id().equals(existing.id())) {
-        nextChoices.add(
-            new UiFormatters.ComboChoice(c.id(), c.name() + " (" + c.sortOrder() + ")"));
-      }
-    }
-    Spinner nextSpinner = DialogUiSupport.buildSpinner(context, nextChoices, initNext);
-
-    DialogUiSupport.addLabeledField(context, form, "Name", nameField);
-    DialogUiSupport.addLabeledField(context, form, "Sort Order", orderField);
-    DialogUiSupport.addLabeledField(context, form, "Next Waterfall Category", nextSpinner);
-
-    var dialog =
-        DialogUiSupport.showManaged(
-            context,
-            new MaterialAlertDialogBuilder(context)
-                .setTitle(existing == null ? "New Category" : "Edit Category")
-                .setView(DialogUiSupport.wrapInScroll(context, form))
-                .setNegativeButton("Cancel", (ignored, w) -> show(context, service, onDataChanged))
-                .setPositiveButton("Save", null),
-            () -> show(context, service, onDataChanged),
-            () -> {
-              Bundle b = DialogUiSupport.kindBundle("categories");
-              if (existing != null) {
-                b.putString("catId", existing.id());
-              }
-              b.putString("catName", nameField.getText().toString());
-              b.putString("catOrder", orderField.getText().toString());
-              b.putString("catNextId", DialogUiSupport.selectedChoiceId(nextSpinner));
-              return b;
-            });
-    if (dialog == null) {
-      return;
-    }
-    dialog
-        .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
-        .setOnClickListener(
-            ignored -> {
-              int sortOrder;
-              try {
-                sortOrder = Integer.parseInt(orderField.getText().toString().trim());
-              } catch (NumberFormatException ex) {
-                DialogUiSupport.showError(context, "Sort order must be a valid integer.", null);
-                return;
-              }
-              try {
-                String nextRaw = DialogUiSupport.selectedChoiceId(nextSpinner);
-                String nextId = nextRaw == null || nextRaw.isBlank() ? null : nextRaw;
-                if (existing == null) {
-                  service.createCategory(nameField.getText().toString(), sortOrder, nextId);
-                } else {
-                  service.updateCategory(
-                      existing.id(), nameField.getText().toString(), sortOrder, nextId);
-                }
-                dialog.dismiss();
-                onDataChanged.run();
-                show(context, service, onDataChanged);
-              } catch (IllegalArgumentException | IOException ex) {
-                DialogUiSupport.showError(context, "Could not save category", ex);
-              }
-            });
+  private static void confirmDeleteCategory(ActionRequest req) {
+    DialogUiSupport.confirmDelete(
+        req.context,
+        "Delete Category",
+        "Delete category '" + req.cat.name() + "'?",
+        () -> {
+          try {
+            req.service.deleteCategory(req.cat.id());
+            req.onDataChanged.run();
+            show(req.context, req.service, req.onDataChanged);
+          } catch (IllegalArgumentException | IllegalStateException | IOException ex) {
+            DialogUiSupport.showError(
+                req.context,
+                "Cannot delete category",
+                ex,
+                () -> show(req.context, req.service, req.onDataChanged));
+          }
+        },
+        () -> show(req.context, req.service, req.onDataChanged));
   }
 }

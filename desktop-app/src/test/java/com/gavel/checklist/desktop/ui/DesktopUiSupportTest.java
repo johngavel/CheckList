@@ -6,12 +6,14 @@
 package com.gavel.checklist.desktop.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.desktop.theme.ThemeManager;
 import com.gavel.checklist.desktop.ui.dialogs.DialogSupport;
+import com.gavel.checklist.desktop.ui.dialogs.HelpAboutDialog;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.time.Instant;
@@ -68,5 +70,13 @@ class DesktopUiSupportTest {
   void themeAccentAndScreenVisibilityHelpers_matchSpec() {
     assertEquals("#4682B4", ThemeManager.ACCENT_HEX);
     assertTrue(TaskRowSupport.isVisibleOnAnyScreen(0, 0, MIN_WIDTH_CHECK, MIN_HEIGHT_CHECK));
+  }
+
+  @Test
+  void bundledThirdPartyNotices_containsRuntimeLibrariesAndExcludesTestDeps() {
+    String notices = HelpAboutDialog.openSourceLicensesText();
+    assertTrue(notices.contains("com.formdev:flatlaf"));
+    assertTrue(notices.contains("Apache License"));
+    assertFalse(notices.contains("junit-jupiter"));
   }
 }

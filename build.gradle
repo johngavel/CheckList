@@ -74,9 +74,13 @@ subprojects { sub ->
       endWithNewline()
       licenseHeader(
         '/*\n * Copyright (c) 2026 John J. Gavel\n * SPDX-License-Identifier: MIT\n */\n\n',
-        '(plugins|import|dependencies|android|java|application|shadowJar|spotbugs)'
+        '(plugins|import|dependencies|android|java|application|shadowJar|spotbugs|jacoco)'
       )
     }
+  }
+
+  sub.tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xlint:deprecation', '-Xlint:unchecked', '-Werror']
   }
 
   sub.plugins.withType(org.gradle.api.plugins.JavaPlugin) {
@@ -149,4 +153,253 @@ tasks.register('generateJavadoc', Javadoc) {
   options.addBooleanOption('Xdoclint:all,-missing', true)
   options.addBooleanOption('Werror', true)
   options.quiet()
+}
+
+ext.resolveBundledRuntimeNotices = { org.gradle.api.Project targetProj, String configName ->
+  def runtimeClasspath = targetProj.configurations.named(configName).get()
+  def componentIds = new LinkedHashSet<org.gradle.api.artifacts.component.ModuleComponentIdentifier>()
+  runtimeClasspath.incoming.artifactView {}.artifacts.each { art ->
+    if (art.id.componentIdentifier instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) {
+      componentIds.add((org.gradle.api.artifacts.component.ModuleComponentIdentifier) art.id.componentIdentifier)
+    }
+  }
+
+  def resolvePomLicenses = { org.gradle.api.artifacts.component.ModuleComponentIdentifier targetId ->
+    def current = targetId
+    def visited = new HashSet<String>()
+    for (int depth = 0; depth < 6 && current != null; depth++) {
+      def coord = "${current.group}:${current.module}:${current.version}"
+      if (!visited.add(coord)) {
+        break
+      }
+      def result = targetProj.dependencies.createArtifactResolutionQuery()
+          .forComponents(current)
+          .withArtifacts(org.gradle.maven.MavenModule, org.gradle.maven.MavenPomArtifact)
+          .execute()
+      File pomFile = null
+      result.resolvedComponents.each { comp ->
+        comp.getArtifacts(org.gradle.maven.MavenPomArtifact).each { pomArt ->
+          if (pomArt instanceof org.gradle.api.artifacts.result.ResolvedArtifactResult) {
+            pomFile = ((org.gradle.api.artifacts.result.ResolvedArtifactResult) pomArt).file
+          }
+        }
+      }
+      if (pomFile == null || !pomFile.isFile()) {
+        break
+      }
+      def pom = new groovy.xml.XmlSlurper(false, false).parse(pomFile)
+      def licenses = pom.licenses.license.collect { it.name.text().trim() }.findAll { !it.isEmpty() }
+      if (!licenses.isEmpty()) {
+        return licenses
+      }
+      def pGroup = pom.parent.groupId.text().trim()
+      def pArtifact = pom.parent.artifactId.text().trim()
+      def pVersion = pom.parent.version.text().trim()
+      if (pGroup.isEmpty() || pArtifact.isEmpty() || pVersion.isEmpty()) {
+        break
+      }
+      current = org.gradle.internal.component.external.model.DefaultModuleComponentIdentifier.newId(
+          org.gradle.api.internal.artifacts.DefaultModuleIdentifier.newId(pGroup, pArtifact), pVersion)
+    }
+    return []
+  }
+
+  def entries = new TreeMap<String, Map<String, String>>()
+  componentIds.each { id ->
+    def licenses = resolvePomLicenses(id)
+    String licenseLabel = null
+    if (licenses.any { it.toLowerCase(Locale.ROOT).contains('apache') && it.toLowerCase(Locale.ROOT).contains('2.0') }) {
+      licenseLabel = 'Apache License 2.0'
+    } else if (licenses.any { it.toLowerCase(Locale.ROOT).contains('mit') }) {
+      licenseLabel = 'MIT License'
+    } else if (licenses.any { it.toLowerCase(Locale.ROOT).contains('android software development kit') }) {
+      licenseLabel = 'Android Software Development Kit License'
+    }
+    if (licenseLabel == null) {
+      throw new GradleException(
+          "Bundled dependency ${id.group}:${id.module}:${id.version} has unapproved or missing POM license(s): ${licenses}")
+    }
+    String owner = 'Respective copyright holders'
+    if (id.group.startsWith('androidx.')) {
+      owner = 'The Android Open Source Project'
+    } else if (id.group.startsWith('com.google.')) {
+      owner = 'Google LLC'
+    } else if (id.group.startsWith('com.squareup.')) {
+      owner = 'Square, Inc.'
+    } else if (id.group.startsWith('com.formdev.')) {
+      owner = 'FormDev Software GmbH'
+    } else if (id.group == 'org.jetbrains' || id.group.startsWith('org.jetbrains.')) {
+      owner = 'JetBrains s.r.o.'
+    } else if (id.group.startsWith('org.apache.') || id.group.startsWith('commons-')) {
+      owner = 'The Apache Software Foundation'
+    } else if (id.group.startsWith('io.grpc')) {
+      owner = 'The gRPC Authors'
+    } else if (id.group.startsWith('io.opencensus')) {
+      owner = 'OpenCensus Authors'
+    } else if (id.group.startsWith('org.checkerframework')) {
+      owner = 'Checker Framework developers'
+    } else if (id.group.startsWith('org.jspecify')) {
+      owner = 'JSpecify Authors'
+    }
+    def coord = "${id.group}:${id.module}:${id.version}"
+    entries[coord] = [coord: coord, license: licenseLabel, owner: owner]
+  }
+  return entries.values().toList()
+}
+
+ext.renderBundledNoticesText = { String title, List<Map<String, String>> entries ->
+  def apacheTextFile = rootProject.file('config/licenses/APACHE-2.0.txt')
+  def sb = new StringBuilder()
+  sb.append("${title} — Third-Party Open-Source Notices\n")
+  sb.append("==========================================================\n\n")
+  sb.append("Application License: MIT License — Copyright (c) 2026 John J. Gavel\n\n")
+  sb.append("Bundled Runtime Libraries (${entries.size()}):\n")
+  entries.each { e ->
+    sb.append("- ${e.coord} | ${e.license} | Copyright (c) ${e.owner}\n")
+  }
+  sb.append("\n----------------------------------------------------------\n\n")
+  sb.append(apacheTextFile.getText('UTF-8'))
+  if (entries.any { it.license == 'MIT License' }) {
+    sb.append("\n----------------------------------------------------------\n\n")
+    sb.append("MIT License (for MIT-licensed dependencies above)\n\n")
+    sb.append("Permission is hereby granted, free of charge, to any person obtaining a copy\n")
+    sb.append("of this software and associated documentation files (the \"Software\"), to deal\n")
+    sb.append("in the Software without restriction, including without limitation the rights\n")
+    sb.append("to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n")
+    sb.append("copies of the Software, and to permit persons to whom the Software is\n")
+    sb.append("furnished to do so, subject to the following conditions:\n\n")
+    sb.append("The above copyright notice and this permission notice shall be included in all\n")
+    sb.append("copies or substantial portions of the Software.\n\n")
+    sb.append("THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n")
+    sb.append("IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n")
+    sb.append("FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n")
+    sb.append("AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n")
+    sb.append("LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n")
+    sb.append("OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n")
+    sb.append("SOFTWARE.\n")
+  }
+  if (entries.any { it.license == 'Android Software Development Kit License' }) {
+    sb.append("\n----------------------------------------------------------\n\n")
+    sb.append("Android Software Development Kit License (Google Play Services)\n\n")
+    sb.append("Google Play Services components are governed by the Android Software Development Kit\n")
+    sb.append("License Agreement: https://developer.android.com/studio/terms\n")
+  }
+  return sb.toString()
+}
+
+def renderThirdPartyNoticesMarkdown = { List<Map<String, String>> androidEntries, List<Map<String, String>> desktopEntries ->
+  def sb = new StringBuilder()
+  sb.append("<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->\n\n")
+  sb.append("# Third-Party Open-Source Notices\n\n")
+  sb.append("**Cascade Checklist** (`com.gavel.checklist`) is licensed under the [MIT License](LICENSE).\n\n")
+  sb.append("Distributed **Android** builds (`APK` / `AAB`) include **${androidEntries.size()}** third-party open-source runtime libraries (direct and transitive, verified from `:android-app` `releaseRuntimeClasspath` Maven POMs):\n\n")
+  sb.append("| Artifact | Copyright Holder | License |\n")
+  sb.append("| :--- | :--- | :--- |\n")
+  androidEntries.each { e ->
+    sb.append("| `${e.coord}` | ${e.owner} | ${e.license} |\n")
+  }
+  sb.append("\nDistributed **Desktop** builds (fat-JAR / `.deb` / `.exe` / `.msi`) include **${desktopEntries.size()}** third-party open-source runtime libraries (direct and transitive, verified from `:desktop-app` `runtimeClasspath` Maven POMs):\n\n")
+  sb.append("| Artifact | Copyright Holder | License |\n")
+  sb.append("| :--- | :--- | :--- |\n")
+  desktopEntries.each { e ->
+    sb.append("| `${e.coord}` | ${e.owner} | ${e.license} |\n")
+  }
+  sb.append("\n*(Note: Build-time and test-only dependencies such as JUnit, ArchUnit, Robolectric, Spotless, Checkstyle, PMD, and SpotBugs are **not** packaged into distributed binaries.)*\n\n")
+  sb.append("At build time, `:android-app:generateThirdPartyNotices` and `:desktop-app:generateThirdPartyNotices` resolve runtime artifacts, verify each Maven POM license, and bundle the resolved artifact list together with the full **Apache License, Version 2.0** text ([APACHE-2.0.txt](config/licenses/APACHE-2.0.txt)) and applicable MIT / Android SDK notices into `third_party_notices.txt`, viewable in-app under **Help / About → Open Source Licenses**.\n")
+  return sb.toString()
+}
+
+tasks.register('syncThirdPartyNotices') {
+  def mdFile = rootProject.file('THIRD_PARTY_NOTICES.md')
+  def androidCfg = project(':android-app').configurations.named('releaseRuntimeClasspath')
+  def desktopCfg = project(':desktop-app').configurations.named('runtimeClasspath')
+  inputs.files(androidCfg, desktopCfg)
+  outputs.file(mdFile)
+  doLast {
+    def androidEntries = rootProject.ext.resolveBundledRuntimeNotices(project(':android-app'), 'releaseRuntimeClasspath')
+    def desktopEntries = rootProject.ext.resolveBundledRuntimeNotices(project(':desktop-app'), 'runtimeClasspath')
+    mdFile.setText(renderThirdPartyNoticesMarkdown(androidEntries, desktopEntries), 'UTF-8')
+  }
+}
+
+tasks.register('verifyThirdPartyNotices') {
+  mustRunAfter('syncThirdPartyNotices')
+  def mdFile = rootProject.file('THIRD_PARTY_NOTICES.md')
+  def androidCfg = project(':android-app').configurations.named('releaseRuntimeClasspath')
+  def desktopCfg = project(':desktop-app').configurations.named('runtimeClasspath')
+  inputs.file(mdFile)
+  inputs.files(androidCfg, desktopCfg)
+  doLast {
+    def androidEntries = rootProject.ext.resolveBundledRuntimeNotices(project(':android-app'), 'releaseRuntimeClasspath')
+    def desktopEntries = rootProject.ext.resolveBundledRuntimeNotices(project(':desktop-app'), 'runtimeClasspath')
+    def expected = renderThirdPartyNoticesMarkdown(androidEntries, desktopEntries)
+    def actual = mdFile.isFile() ? mdFile.getText('UTF-8') : ''
+    if (actual != expected) {
+      throw new GradleException(
+          'THIRD_PARTY_NOTICES.md is out of sync with runtime classpaths. Run ./gradlew syncThirdPartyNotices.')
+    }
+  }
+}
+
+tasks.register('generateCoverageBadge') {
+  dependsOn ':sync-core:jacocoTestReport', ':desktop-app:jacocoTestReport', ':android-app:jacocoTestReport'
+  def coreXml = project(':sync-core').layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml')
+  def deskXml = project(':desktop-app').layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml')
+  def appXml = project(':android-app').layout.buildDirectory.file('reports/jacoco/jacocoTestReport/jacocoTestReport.xml')
+  def badgeOut = layout.buildDirectory.file('reports/coverage-badge.json')
+  inputs.files(coreXml, deskXml, appXml)
+  outputs.file(badgeOut)
+  doLast {
+    def readLineCounts = { File xmlFile ->
+      if (!xmlFile.exists()) {
+        throw new GradleException("Missing JaCoCo XML report: ${xmlFile}")
+      }
+      def docBuilder = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+      docBuilder.setFeature('http://apache.org/xml/features/nonvalidating/load-external-dtd', false)
+      def doc = docBuilder.newDocumentBuilder().parse(xmlFile)
+      def root = doc.documentElement
+      long covered = 0L
+      long missed = 0L
+      def children = root.childNodes
+      for (int i = 0; i < children.length; i++) {
+        def node = children.item(i)
+        if (node.nodeName == 'counter' && node.attributes.getNamedItem('type')?.nodeValue == 'LINE') {
+          covered = node.attributes.getNamedItem('covered').nodeValue as long
+          missed = node.attributes.getNamedItem('missed').nodeValue as long
+        }
+      }
+      return [covered: covered, missed: missed]
+    }
+    def core = readLineCounts(coreXml.get().asFile)
+    def desk = readLineCounts(deskXml.get().asFile)
+    def app = readLineCounts(appXml.get().asFile)
+    def pctOf = { Map m ->
+      long tot = m.covered + m.missed
+      return tot == 0L ? 0.0d : (m.covered * 100.0d) / tot
+    }
+    def total = [covered: core.covered + desk.covered + app.covered, missed: core.missed + desk.missed + app.missed]
+    double corePct = pctOf(core)
+    double deskPct = pctOf(desk)
+    double appPct = pctOf(app)
+    double totalPct = pctOf(total)
+    String color =
+        totalPct >= 80.0d ? 'brightgreen' :
+        totalPct >= 70.0d ? 'green' :
+        totalPct >= 60.0d ? 'yellowgreen' :
+        totalPct >= 50.0d ? 'yellow' : 'orange'
+    String msg = String.format(java.util.Locale.US, '%.1f%%', totalPct)
+    File outFile = badgeOut.get().asFile
+    outFile.parentFile.mkdirs()
+    outFile.text = """{"schemaVersion":1,"label":"coverage","message":"${msg}","color":"${color}"}\n"""
+    logger.lifecycle(
+        String.format(
+            java.util.Locale.US,
+            'JaCoCo Line Coverage -> sync-core: %.1f%% (%d/%d) | desktop-app: %.1f%% (%d/%d) | android-app: %.1f%% (%d/%d) | total: %.1f%% (%d/%d)',
+            corePct, core.covered, core.covered + core.missed,
+            deskPct, desk.covered, desk.covered + desk.missed,
+            appPct, app.covered, app.covered + app.missed,
+            totalPct, total.covered, total.covered + total.missed
+        )
+    )
+  }
 }

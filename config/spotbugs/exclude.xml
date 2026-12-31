@@ -10,4 +10,13 @@
     </Or>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+
+  <!-- Android Application service container and UI controllers intentionally pass and return shared references. -->
+  <Match>
+    <Package name="~com\.gavel\.checklist\.android.*"/>
+    <Or>
+      <Bug pattern="EI_EXPOSE_REP"/>
+      <Bug pattern="EI_EXPOSE_REP2"/>
+    </Or>
+  </Match>
 </FindBugsFilter>

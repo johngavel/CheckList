@@ -13,11 +13,9 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.Spinner;
 import android.widget.TextView;
-import android.widget.Toast;
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -29,36 +27,19 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.gavel.checklist.R;
 import com.gavel.checklist.android.app.AndroidPreferences;
 import com.gavel.checklist.android.app.ChecklistApp;
-import com.gavel.checklist.android.sync.AndroidOAuthTokenProvider;
 import com.gavel.checklist.android.sync.AndroidSyncController;
 import com.gavel.checklist.android.sync.SyncStatusListener;
 import com.gavel.checklist.android.ui.ChecklistSectionAdapter;
 import com.gavel.checklist.android.ui.UiFormatters;
-import com.gavel.checklist.android.ui.dialogs.CategoriesDialog;
-import com.gavel.checklist.android.ui.dialogs.CompletedLogDialog;
 import com.gavel.checklist.android.ui.dialogs.DialogUiSupport;
-import com.gavel.checklist.android.ui.dialogs.HelpAboutDialog;
-import com.gavel.checklist.android.ui.dialogs.NotesDialog;
-import com.gavel.checklist.android.ui.dialogs.ProjectsDialog;
-import com.gavel.checklist.android.ui.dialogs.RecurringTasksDialog;
-import com.gavel.checklist.android.ui.dialogs.SettingsDialog;
 import com.gavel.checklist.android.ui.dialogs.TaskEditorDialog;
-import com.gavel.checklist.android.ui.dialogs.TemplatesDialog;
 import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.Task;
 import com.gavel.checklist.core.service.ChecklistService;
 import com.gavel.checklist.core.service.TaskFilter;
-import com.google.android.gms.auth.api.signin.GoogleSignIn;
-import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
-import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes;
-import com.google.android.gms.common.api.ApiException;
-import com.google.android.gms.common.api.CommonStatusCodes;
 import com.google.android.material.appbar.MaterialToolbar;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -120,7 +101,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     setupListeners();
     refreshAll();
     if (savedInstanceState != null) {
-      restoreDialogDraft(savedInstanceState.getBundle(STATE_DIALOG_DRAFT));
+      dialogRouter().restoreDraft(savedInstanceState.getBundle(STATE_DIALOG_DRAFT));
     }
   }
 
@@ -170,47 +151,13 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   public boolean onCreateOptionsMenu(Menu menu) {
     getMenuInflater().inflate(R.menu.main_menu, menu);
     this.toolbarMenu = menu;
-    updateToolbarMenuState();
+    MainActivityDialogRouter.updateToolbarMenuState(toolbarMenu, service, syncController);
     return true;
   }
 
   @Override
   public boolean onOptionsItemSelected(@NonNull MenuItem item) {
-    int id = item.getItemId();
-    if (id == R.id.menu_undo) {
-      performUndo();
-      return true;
-    } else if (id == R.id.menu_sync) {
-      syncController.triggerSyncNow();
-      return true;
-    } else if (id == R.id.menu_notes) {
-      NotesDialog.show(this, service, this::onLocalEdit);
-      return true;
-    } else if (id == R.id.menu_templates) {
-      TemplatesDialog.show(this, service, this::onLocalEdit);
-      return true;
-    } else if (id == R.id.menu_recurring) {
-      RecurringTasksDialog.show(this, service, this::onLocalEdit);
-      return true;
-    } else if (id == R.id.menu_projects) {
-      ProjectsDialog.show(this, service, syncController, this::onLocalEdit);
-      return true;
-    } else if (id == R.id.menu_categories) {
-      CategoriesDialog.show(this, service, this::onLocalEdit);
-      return true;
-    } else if (id == R.id.menu_completed_log) {
-      CompletedLogDialog.show(this, service, this::requestSafExport);
-      return true;
-    } else if (id == R.id.menu_settings) {
-      SettingsDialog.show(
-          this,
-          preferences,
-          ChecklistApp.from(this).tokenProvider(),
-          syncController,
-          this::launchGoogleSignIn);
-      return true;
-    } else if (id == R.id.menu_about) {
-      HelpAboutDialog.show(this, ChecklistApp.from(this).dataDir());
+    if (dialogRouter().handleMenuItem(item.getItemId())) {
       return true;
     }
     return super.onOptionsItemSelected(item);
@@ -219,17 +166,10 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   @Override
   public void onSyncStatusChanged(SyncBannerState state, String message) {
     syncStatusView.setText(message);
-    int colorRes =
-        switch (state) {
-          case SYNCED -> R.color.sync_green;
-          case SYNCING -> R.color.accent;
-          case OFFLINE, AUTH_REQUIRED, SCHEMA_UPGRADE_REQUIRED -> R.color.sync_amber;
-          case LOCAL_ONLY -> R.color.sync_gray;
-        };
     if (syncDotView.getBackground() instanceof GradientDrawable dot) {
-      dot.setColor(ContextCompat.getColor(this, colorRes));
+      dot.setColor(ContextCompat.getColor(this, MainActivityDialogRouter.syncDotColorRes(state)));
     }
-    updateToolbarMenuState();
+    MainActivityDialogRouter.updateToolbarMenuState(toolbarMenu, service, syncController);
   }
 
   @Override
@@ -247,8 +187,9 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   private void bindViews() {
     MaterialToolbar toolbar = findViewById(R.id.toolbar_main);
     setSupportActionBar(toolbar);
-    if (getSupportActionBar() != null) {
-      getSupportActionBar().setDisplayShowTitleEnabled(false);
+    androidx.appcompat.app.ActionBar actionBar = getSupportActionBar();
+    if (actionBar != null) {
+      actionBar.setDisplayShowTitleEnabled(false);
     }
     projectSpinner = findViewById(R.id.spinner_project_filter);
     categorySpinner = findViewById(R.id.spinner_category_filter);
@@ -343,46 +284,16 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     emptyStateView.setVisibility(empty ? View.VISIBLE : View.GONE);
     summaryView.setText(
         getResources().getQuantityString(R.plurals.task_count, tasks.size(), tasks.size()));
-    updateToolbarMenuState();
+    MainActivityDialogRouter.updateToolbarMenuState(toolbarMenu, service, syncController);
   }
 
   private void populateFilterSpinners(List<Project> projects, List<Category> categories) {
     updatingFilters = true;
     try {
-      String prevProj = DialogUiSupport.selectedChoiceId(projectSpinner);
-      String prevCat = DialogUiSupport.selectedChoiceId(categorySpinner);
-
-      List<UiFormatters.ComboChoice> projChoices = new ArrayList<>();
-      projChoices.add(new UiFormatters.ComboChoice("", "All Projects"));
-      for (Project p : projects) {
-        String label = p.isShared() ? p.name() + " [Shared]" : p.name();
-        projChoices.add(new UiFormatters.ComboChoice(p.id(), label));
-      }
-      bindChoices(projectSpinner, projChoices, prevProj);
-
-      List<UiFormatters.ComboChoice> catChoices = new ArrayList<>();
-      catChoices.add(new UiFormatters.ComboChoice("", "All Categories"));
-      for (Category c : categories) {
-        catChoices.add(new UiFormatters.ComboChoice(c.id(), c.name()));
-      }
-      bindChoices(categorySpinner, catChoices, prevCat);
+      MainActivityDialogRouter.populateFilterSpinners(
+          this, projectSpinner, categorySpinner, projects, categories);
     } finally {
       updatingFilters = false;
-    }
-  }
-
-  private void bindChoices(Spinner spinner, List<UiFormatters.ComboChoice> choices, String prevId) {
-    ArrayAdapter<UiFormatters.ComboChoice> arr =
-        new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, choices);
-    arr.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-    spinner.setAdapter(arr);
-    if (prevId != null) {
-      for (int i = 0; i < choices.size(); i++) {
-        if (prevId.equals(choices.get(i).id())) {
-          spinner.setSelection(i);
-          break;
-        }
-      }
     }
   }
 
@@ -434,20 +345,6 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     syncController.scheduleDebouncedSync();
   }
 
-  private void updateToolbarMenuState() {
-    if (toolbarMenu == null || service == null) {
-      return;
-    }
-    MenuItem undo = toolbarMenu.findItem(R.id.menu_undo);
-    if (undo != null) {
-      undo.setEnabled(service.canUndo());
-    }
-    MenuItem sync = toolbarMenu.findItem(R.id.menu_sync);
-    if (sync != null && syncController != null) {
-      sync.setEnabled(syncController.isSyncEnabled() && !syncController.isSyncInFlight());
-    }
-  }
-
   void requestSafExport(String fileName, String mimeType, String payload) {
     this.pendingExportPayload = payload;
     this.suppressStartSyncOnce = true;
@@ -461,110 +358,35 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   void writeExportUri(Uri uri) {
     String payload = pendingExportPayload;
     pendingExportPayload = null;
-    if (uri == null || payload == null) {
-      return;
-    }
-    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-      if (out != null) {
-        out.write(payload.getBytes(StandardCharsets.UTF_8));
-        Toast.makeText(this, "Export saved", Toast.LENGTH_SHORT).show();
-      }
-    } catch (IOException ex) {
-      DialogUiSupport.showError(this, "Failed to export log", ex);
-    }
+    MainActivityDialogRouter.writeExportUri(this, uri, payload);
   }
 
   private void launchGoogleSignIn() {
     this.suppressStartSyncOnce = true;
-    var signInClient = AndroidOAuthTokenProvider.buildSignInClient(this);
-    if (syncController != null && syncController.isSyncEnabled()) {
-      signInClient
-          .signOut()
-          .addOnCompleteListener(
-              ignored -> {
-                if (DialogUiSupport.isContextAlive(this)) {
-                  signInLauncher.launch(signInClient.getSignInIntent());
-                } else {
-                  this.suppressStartSyncOnce = false;
-                }
-              });
-      return;
-    }
-    signInLauncher.launch(signInClient.getSignInIntent());
+    MainActivityDialogRouter.launchGoogleSignIn(
+        this, syncController, signInLauncher, () -> this.suppressStartSyncOnce = false);
   }
 
   private void handleGoogleSignInResult(ActivityResult result) {
     this.suppressStartSyncOnce = false;
-    Intent data = result.getData();
-    if (result.getResultCode() == RESULT_CANCELED || data == null) {
-      return;
-    }
-    try {
-      GoogleSignInAccount account =
-          GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
-      ChecklistApp.from(this).tokenProvider().recordConnectedAccount(account);
-      syncController.enableDriveSync();
-    } catch (ApiException ex) {
-      int code = ex.getStatusCode();
-      if (code == GoogleSignInStatusCodes.SIGN_IN_CANCELLED || code == CommonStatusCodes.CANCELED) {
-        return;
-      }
-      DialogUiSupport.showError(this, "Google Sign-In failed (" + code + ")", ex);
-    }
+    MainActivityDialogRouter.handleGoogleSignInResult(this, syncController, result);
   }
 
   private void deliverPendingShareJoinOutcome() {
-    var outcome = syncController.consumePendingShareJoinOutcome();
-    if (outcome == null) {
-      return;
-    }
-    DialogUiSupport.dismissAll(this);
-    if (outcome.errorMessage() != null) {
-      DialogUiSupport.showError(
-          this,
-          (outcome.isShare() ? "Could not share project: " : "Could not join shared project: ")
-              + outcome.errorMessage(),
-          null);
-      return;
-    }
-    if (outcome.isShare() && outcome.shareResult() != null) {
-      ProjectsDialog.showShareResult(
-          this, service, syncController, outcome.shareResult(), this::onLocalEdit);
-    } else if (!outcome.isShare() && outcome.joinedProject() != null) {
-      refreshAll();
-      Toast.makeText(this, "Joined '" + outcome.joinedProject().name() + "'", Toast.LENGTH_SHORT)
-          .show();
-      ProjectsDialog.show(this, service, syncController, this::onLocalEdit);
-    }
+    dialogRouter().deliverPendingShareJoinOutcome(this::refreshAll);
   }
 
-  private void restoreDialogDraft(Bundle draft) {
-    if (draft == null) {
-      return;
-    }
-    String kind = draft.getString("kind", "");
-    switch (kind) {
-      case "task_editor" -> TaskEditorDialog.showFromDraft(this, service, draft, this::onLocalEdit);
-      case "projects" ->
-          ProjectsDialog.showFromDraft(this, service, syncController, draft, this::onLocalEdit);
-      case "notes" -> NotesDialog.showFromDraft(this, service, draft, this::onLocalEdit);
-      case "categories" -> CategoriesDialog.showFromDraft(this, service, draft, this::onLocalEdit);
-      case "recurring" ->
-          RecurringTasksDialog.showFromDraft(this, service, draft, this::onLocalEdit);
-      case "templates" -> TemplatesDialog.showFromDraft(this, service, draft, this::onLocalEdit);
-      case "settings" ->
-          SettingsDialog.show(
-              this,
-              preferences,
-              ChecklistApp.from(this).tokenProvider(),
-              syncController,
-              this::launchGoogleSignIn);
-      case "completed_log" -> CompletedLogDialog.show(this, service, this::requestSafExport);
-      case "help_about" -> HelpAboutDialog.show(this, ChecklistApp.from(this).dataDir());
-      default -> {
-        // Ignore unknown draft keys.
-      }
-    }
+  private MainActivityDialogRouter dialogRouter() {
+    return new MainActivityDialogRouter(
+        this,
+        service,
+        preferences,
+        syncController,
+        new MainActivityDialogRouter.Callbacks(
+            this::onLocalEdit,
+            this::performUndo,
+            this::launchGoogleSignIn,
+            this::requestSafExport));
   }
 
   private static String nonNullFilter(String value) {

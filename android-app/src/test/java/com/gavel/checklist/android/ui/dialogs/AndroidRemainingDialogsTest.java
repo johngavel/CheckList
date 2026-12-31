@@ -22,7 +22,6 @@ import com.gavel.checklist.android.MainActivity;
 import com.gavel.checklist.android.app.AndroidPreferences;
 import com.gavel.checklist.android.app.ChecklistApp;
 import com.gavel.checklist.core.model.Note;
-import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.RecurringTask;
 import com.gavel.checklist.core.model.SyncState;
 import com.gavel.checklist.core.service.ChecklistService;
@@ -89,39 +88,8 @@ public class AndroidRemainingDialogsTest {
     MainActivity activity =
         Robolectric.buildActivity(MainActivity.class).create().start().resume().get();
     ChecklistApp app = ChecklistApp.from(activity);
-    ChecklistService service = app.service();
+    assertProjectsCreateAndSettingsSyncControls(activity, app);
 
-    // ProjectsDialog: create & rename a project.
-    ProjectsDialog.show(activity, service, app.syncController(), activity::refreshAll);
-    AlertDialog projList = (AlertDialog) ShadowDialog.getLatestDialog();
-    projList.getButton(DialogInterface.BUTTON_NEUTRAL).performClick();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
-    AlertDialog projCreate = (AlertDialog) ShadowDialog.getLatestDialog();
-    EditText projName = findFirstEditText(projCreate.getWindow().getDecorView());
-    assertNotNull(projName);
-    projName.setText("ReleasePrep");
-    projCreate.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
-    List<Project> projects = service.listProjects();
-    assertTrue(projects.stream().anyMatch(p -> "ReleasePrep".equals(p.name())));
-    DialogUiSupport.dismissAll(activity);
-
-    // SettingsDialog: displays /GavelChecklistData/ and Sync Now when sync enabled.
-    app.repository().saveSyncState(new SyncState(true, "root-1", T0));
-    app.preferences().setConnectedEmail("user@example.com");
-    SettingsDialog.show(
-        activity, app.preferences(), app.tokenProvider(), app.syncController(), () -> {});
-    AlertDialog settingsDlg = (AlertDialog) ShadowDialog.getLatestDialog();
-    View settingsRoot = settingsDlg.getWindow().getDecorView();
-    assertTrue(containsText(settingsRoot, "/GavelChecklistData/"));
-    Button syncNowBtn = findButton(settingsRoot, "Sync Now");
-    assertNotNull(syncNowBtn);
-    assertTrue(syncNowBtn.isEnabled());
-    app.preferences().setThemeMode(AndroidPreferences.THEME_LIGHT);
-    settingsDlg.dismiss();
-    app.repository().saveSyncState(new SyncState(false, "root-1", T0));
-
-    // HelpAboutDialog: Licenses lists JUnit 4, Robolectric, and ArchUnit.
     HelpAboutDialog.show(activity, app.dataDir());
     AlertDialog aboutDlg = (AlertDialog) ShadowDialog.getLatestDialog();
     Button licensesBtn = findButton(aboutDlg.getWindow().getDecorView(), "Open Source Licenses");
@@ -129,10 +97,41 @@ public class AndroidRemainingDialogsTest {
     licensesBtn.performClick();
     Shadows.shadowOf(Looper.getMainLooper()).idle();
     AlertDialog licDlg = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertTrue(containsText(licDlg.getWindow().getDecorView(), "Robolectric"));
-    assertTrue(containsText(licDlg.getWindow().getDecorView(), "ArchUnit"));
-    assertFalse(containsText(licDlg.getWindow().getDecorView(), "NonexistentLib"));
+    assertTrue(containsText(licDlg.getWindow().getDecorView(), "Apache License"));
+    assertTrue(containsText(licDlg.getWindow().getDecorView(), "androidx.appcompat:appcompat"));
+    assertFalse(containsText(licDlg.getWindow().getDecorView(), "robolectric"));
+    assertFalse(containsText(licDlg.getWindow().getDecorView(), "ArchUnit"));
     DialogUiSupport.dismissAll(activity);
+  }
+
+  private static void assertProjectsCreateAndSettingsSyncControls(
+      MainActivity activity, ChecklistApp app) throws Exception {
+    ChecklistService service = app.service();
+    ProjectsDialog.show(activity, service, app.syncController(), activity::refreshAll);
+    ((AlertDialog) ShadowDialog.getLatestDialog())
+        .getButton(DialogInterface.BUTTON_NEUTRAL)
+        .performClick();
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    AlertDialog projCreate = (AlertDialog) ShadowDialog.getLatestDialog();
+    EditText projName = findFirstEditText(projCreate.getWindow().getDecorView());
+    assertNotNull(projName);
+    projName.setText("ReleasePrep");
+    projCreate.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    assertTrue(service.listProjects().stream().anyMatch(p -> "ReleasePrep".equals(p.name())));
+    DialogUiSupport.dismissAll(activity);
+
+    app.repository().saveSyncState(new SyncState(true, "root-1", T0));
+    app.preferences().setConnectedEmail("user@example.com");
+    SettingsDialog.show(
+        activity, app.preferences(), app.tokenProvider(), app.syncController(), () -> {});
+    AlertDialog settingsDlg = (AlertDialog) ShadowDialog.getLatestDialog();
+    View settingsRoot = settingsDlg.getWindow().getDecorView();
+    assertTrue(containsText(settingsRoot, "/GavelChecklistData/"));
+    assertTrue(findButton(settingsRoot, "Sync Now").isEnabled());
+    app.preferences().setThemeMode(AndroidPreferences.THEME_LIGHT);
+    settingsDlg.dismiss();
+    app.repository().saveSyncState(new SyncState(false, "root-1", T0));
   }
 
   private static EditText findFirstEditText(View root) {

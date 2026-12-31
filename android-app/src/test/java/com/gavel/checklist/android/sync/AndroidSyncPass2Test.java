@@ -98,36 +98,7 @@ public class AndroidSyncPass2Test {
     CountDownLatch shareHttpEntered = new CountDownLatch(1);
     CountDownLatch allowShareHttp = new CountDownLatch(1);
     AtomicInteger listCalls = new AtomicInteger();
-    OkHttpClient mockHttp =
-        new OkHttpClient.Builder()
-            .addInterceptor(
-                chain -> {
-                  Request req = chain.request();
-                  String path = req.url().encodedPath();
-                  if ("POST".equals(req.method()) && "/drive/v3/files".equals(path)) {
-                    if (shareHttpEntered.getCount() > 0) {
-                      shareHttpEntered.countDown();
-                      try {
-                        allowShareHttp.await(WAIT_MS, TimeUnit.MILLISECONDS);
-                      } catch (InterruptedException ignored) {
-                        Thread.currentThread().interrupt();
-                      }
-                    }
-                    return jsonResponse(req, "{\"id\":\"folder-shared\",\"name\":\"Checklist\"}");
-                  }
-                  if ("GET".equals(req.method()) && "/drive/v3/files".equals(path)) {
-                    listCalls.incrementAndGet();
-                    return jsonResponse(
-                        req, "{\"files\":[{\"id\":\"root-1\",\"name\":\"GavelChecklistData\"}]}");
-                  }
-                  if (path.contains("/permissions")) {
-                    return jsonResponse(req, "{\"id\":\"perm-1\"}");
-                  }
-                  return jsonResponse(
-                      req,
-                      "{\"id\":\"file-1\",\"name\":\"ok\",\"headRevisionId\":\"r1\",\"md5Checksum\":\"r1\"}");
-                })
-            .build();
+    OkHttpClient mockHttp = buildShareHttpClient(shareHttpEntered, allowShareHttp, listCalls);
 
     Path tempDir = Files.createTempDirectory("checklist-and-pass2-sync-");
     LocalRepository repo = new LocalRepository(tempDir);
@@ -152,12 +123,7 @@ public class AndroidSyncPass2Test {
     allowShareHttp.countDown();
     assertTrue(awaitLatchWithIdle(shareDone));
 
-    long deadline = System.currentTimeMillis() + WAIT_MS;
-    while ((controller.isSyncInFlight() || listCalls.get() == 0)
-        && System.currentTimeMillis() < deadline) {
-      Shadows.shadowOf(Looper.getMainLooper()).idle();
-      Thread.sleep(15L);
-    }
+    awaitSyncFollowUp(controller, listCalls);
     assertFalse("syncInFlight must clear cleanly", controller.isSyncInFlight());
     assertTrue("Follow-up sync must have executed", listCalls.get() >= 1);
     assertNotNull(controller.consumePendingShareJoinOutcome());
@@ -207,31 +173,7 @@ public class AndroidSyncPass2Test {
     Context ctx = RuntimeEnvironment.getApplication();
     CountDownLatch entered = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
-    OkHttpClient http =
-        new OkHttpClient.Builder()
-            .addInterceptor(
-                chain -> {
-                  Request req = chain.request();
-                  if ("POST".equals(req.method())
-                      && "/drive/v3/files".equals(req.url().encodedPath())) {
-                    entered.countDown();
-                    try {
-                      release.await(WAIT_MS, TimeUnit.MILLISECONDS);
-                    } catch (InterruptedException ignored) {
-                      Thread.currentThread().interrupt();
-                    }
-                    return jsonResponse(req, "{\"id\":\"folder-s\",\"name\":\"Checklist\"}");
-                  }
-                  if ("GET".equals(req.method())
-                      && "/drive/v3/files".equals(req.url().encodedPath())) {
-                    return jsonResponse(
-                        req, "{\"files\":[{\"id\":\"root-1\",\"name\":\"GavelChecklistData\"}]}");
-                  }
-                  return jsonResponse(
-                      req,
-                      "{\"id\":\"f1\",\"name\":\"ok\",\"headRevisionId\":\"r1\",\"md5Checksum\":\"r1\"}");
-                })
-            .build();
+    OkHttpClient http = buildShareHttpClient(entered, release, null);
 
     Path tempDir = Files.createTempDirectory("checklist-and-pass3-live-");
     LocalRepository repo = new LocalRepository(tempDir);
@@ -240,18 +182,7 @@ public class AndroidSyncPass2Test {
     svc.initialize();
     Project team = svc.createProject("TeamLive");
 
-    AndroidPreferences prefs = new AndroidPreferences(ctx);
-    prefs.setConnectedEmail("fallback@example.com");
-    AndroidOAuthTokenProvider provider =
-        new AndroidOAuthTokenProvider(
-            ctx,
-            prefs,
-            () -> null,
-            (acc, scope) -> {
-              assertEquals("fallback@example.com", acc.name);
-              return "tok";
-            },
-            tok -> {});
+    AndroidOAuthTokenProvider provider = createFallbackEmailProvider(ctx);
     assertEquals("tok", provider.getAccessToken());
 
     DriveSyncEngine engine =
@@ -261,6 +192,29 @@ public class AndroidSyncPass2Test {
 
     controller.shareProject(team.id(), "", res -> {}, err -> {});
     assertTrue(entered.await(WAIT_MS, TimeUnit.MILLISECONDS));
+    attachShareOutcomeListener(controller, liveNotifications);
+    release.countDown();
+    awaitLiveNotification(liveNotifications);
+    assertEquals(1, liveNotifications.get());
+    assertNotNull(controller.consumePendingShareJoinOutcome());
+  }
+
+  private static AndroidOAuthTokenProvider createFallbackEmailProvider(Context ctx) {
+    AndroidPreferences prefs = new AndroidPreferences(ctx);
+    prefs.setConnectedEmail("fallback@example.com");
+    return new AndroidOAuthTokenProvider(
+        ctx,
+        prefs,
+        () -> null,
+        (acc, scope) -> {
+          assertEquals("fallback@example.com", acc.name);
+          return "tok";
+        },
+        tok -> {});
+  }
+
+  private static void attachShareOutcomeListener(
+      AndroidSyncController controller, AtomicInteger liveNotifications) {
     controller.setListener(
         new SyncStatusListener() {
           @Override
@@ -274,14 +228,65 @@ public class AndroidSyncPass2Test {
             liveNotifications.incrementAndGet();
           }
         });
-    release.countDown();
+  }
+
+  private static OkHttpClient buildShareHttpClient(
+      CountDownLatch entered, CountDownLatch release, AtomicInteger listCalls) {
+    return new OkHttpClient.Builder()
+        .addInterceptor(chain -> handleShareRequest(chain.request(), entered, release, listCalls))
+        .build();
+  }
+
+  private static Response handleShareRequest(
+      Request req, CountDownLatch entered, CountDownLatch release, AtomicInteger listCalls) {
+    String path = req.url().encodedPath();
+    if ("POST".equals(req.method()) && "/drive/v3/files".equals(path)) {
+      awaitShareGate(entered, release);
+      return jsonResponse(req, "{\"id\":\"folder-shared\",\"name\":\"Checklist\"}");
+    }
+    if ("GET".equals(req.method()) && "/drive/v3/files".equals(path)) {
+      if (listCalls != null) {
+        listCalls.incrementAndGet();
+      }
+      return jsonResponse(req, "{\"files\":[{\"id\":\"root-1\",\"name\":\"GavelChecklistData\"}]}");
+    }
+    if (path.contains("/permissions")) {
+      return jsonResponse(req, "{\"id\":\"perm-1\"}");
+    }
+    return jsonResponse(
+        req,
+        "{\"id\":\"file-1\",\"name\":\"ok\",\"headRevisionId\":\"r1\",\"md5Checksum\":\"r1\"}");
+  }
+
+  private static void awaitShareGate(CountDownLatch entered, CountDownLatch release) {
+    if (entered.getCount() <= 0) {
+      return;
+    }
+    entered.countDown();
+    try {
+      release.await(WAIT_MS, TimeUnit.MILLISECONDS);
+    } catch (InterruptedException ignored) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private static void awaitSyncFollowUp(AndroidSyncController controller, AtomicInteger listCalls)
+      throws InterruptedException {
+    long deadline = System.currentTimeMillis() + WAIT_MS;
+    while ((controller.isSyncInFlight() || listCalls.get() == 0)
+        && System.currentTimeMillis() < deadline) {
+      Shadows.shadowOf(Looper.getMainLooper()).idle();
+      Thread.sleep(15L);
+    }
+  }
+
+  private static void awaitLiveNotification(AtomicInteger liveNotifications)
+      throws InterruptedException {
     long deadline = System.currentTimeMillis() + WAIT_MS;
     while (liveNotifications.get() == 0 && System.currentTimeMillis() < deadline) {
       Shadows.shadowOf(Looper.getMainLooper()).idle();
       Thread.sleep(15L);
     }
-    assertEquals(1, liveNotifications.get());
-    assertNotNull(controller.consumePendingShareJoinOutcome());
   }
 
   private static boolean awaitLatchWithIdle(CountDownLatch latch) throws InterruptedException {

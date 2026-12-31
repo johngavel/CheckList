@@ -15,6 +15,7 @@ import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.TextView;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.ContextCompat;
 import com.gavel.checklist.android.MainActivity;
 import com.gavel.checklist.android.app.ChecklistApp;
@@ -114,6 +115,30 @@ public class UiMockupTest {
       assertValidPng(pngPath);
     } finally {
       controller.pause().stop().destroy();
+    }
+  }
+
+  @Test
+  @Config(sdk = 34, qualifiers = "w360dp-h800dp-night-xxhdpi")
+  public void renderDarkModePopulatedTasksMockup() throws IOException {
+    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES);
+    ActivityController<MainActivity> controller =
+        Robolectric.buildActivity(MainActivity.class).create().start().resume().visible();
+    try {
+      MainActivity activity = controller.get();
+      seedPreviewTasks(ChecklistApp.from(activity).service());
+      activity.refreshAll();
+      ShadowLooper.idleMainLooper();
+
+      View contentRoot = activity.findViewById(android.R.id.content);
+      int backgroundColor = ContextCompat.getColor(activity, R.color.canvas_bg);
+
+      Path pngPath =
+          renderFixedPhonePng(contentRoot, backgroundColor, "main_populated_tasks_dark.png");
+      assertValidPng(pngPath);
+    } finally {
+      controller.pause().stop().destroy();
+      AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
     }
   }
 

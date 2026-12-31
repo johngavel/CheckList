@@ -80,7 +80,13 @@ public class AndroidDialogsTest {
         Robolectric.buildActivity(MainActivity.class).create().start().resume().get();
     ChecklistService service = ChecklistApp.from(activity).service();
 
-    // BUG-AND-08: Apply template referencing deleted project shows error without crashing.
+    assertInvalidTemplateApplyShowsError(activity, service);
+    assertCompletedLogEmptyAndHistoricalProjects(activity, service);
+    assertCategoriesSignedSortOrderAndProjectsShareGuard(activity, service);
+  }
+
+  private static void assertInvalidTemplateApplyShowsError(
+      MainActivity activity, ChecklistService service) throws Exception {
     String catId = service.listCategories().get(0).id();
     TaskTemplate brokenTpl =
         new TaskTemplate(
@@ -91,20 +97,20 @@ public class AndroidDialogsTest {
             false);
     ChecklistApp.from(activity).repository().saveTemplates(List.of(brokenTpl), T0);
     TemplatesDialog.show(activity, service, activity::refreshAll);
-    AlertDialog tplList = (AlertDialog) ShadowDialog.getLatestDialog();
-    tplList.getListView().performItemClick(null, 0, 0);
+    ((AlertDialog) ShadowDialog.getLatestDialog()).getListView().performItemClick(null, 0, 0);
     Shadows.shadowOf(Looper.getMainLooper()).idle();
-    AlertDialog tplActions = (AlertDialog) ShadowDialog.getLatestDialog();
-    tplActions.getListView().performItemClick(null, 0, 0);
+    ((AlertDialog) ShadowDialog.getLatestDialog()).getListView().performItemClick(null, 0, 0);
     Shadows.shadowOf(Looper.getMainLooper()).idle();
-    AlertDialog applyDialog = (AlertDialog) ShadowDialog.getLatestDialog();
-    applyDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+    ((AlertDialog) ShadowDialog.getLatestDialog())
+        .getButton(DialogInterface.BUTTON_POSITIVE)
+        .performClick();
     Shadows.shadowOf(Looper.getMainLooper()).idle();
     assertEquals(0, service.listTasks().size());
-    assertEquals("Broken", brokenTpl.name());
     DialogUiSupport.dismissAll(activity);
+  }
 
-    // BUG-AND-10: CompletedLog disables Export when empty and includes archived projects.
+  private static void assertCompletedLogEmptyAndHistoricalProjects(
+      MainActivity activity, ChecklistService service) throws Exception {
     CompletedLogDialog.show(activity, service, (n, m, c) -> {});
     AlertDialog logDialog = (AlertDialog) ShadowDialog.getLatestDialog();
     assertFalse(logDialog.getButton(DialogInterface.BUTTON_NEUTRAL).isEnabled());
@@ -118,28 +124,27 @@ public class AndroidDialogsTest {
     List<UiFormatters.ComboChoice> mergedChoices =
         CompletedLogDialog.buildProjectChoices(List.of(active), List.of(oldEntry));
     assertTrue(mergedChoices.stream().anyMatch(c -> "old-proj".equals(c.id())));
+  }
 
-    // BUG-AND-11: Categories sort order allows signed integers.
+  private static void assertCategoriesSignedSortOrderAndProjectsShareGuard(
+      MainActivity activity, ChecklistService service) throws Exception {
     CategoriesDialog.show(activity, service, activity::refreshAll);
-    AlertDialog catList = (AlertDialog) ShadowDialog.getLatestDialog();
-    catList.getButton(DialogInterface.BUTTON_NEUTRAL).performClick();
+    ((AlertDialog) ShadowDialog.getLatestDialog())
+        .getButton(DialogInterface.BUTTON_NEUTRAL)
+        .performClick();
     Shadows.shadowOf(Looper.getMainLooper()).idle();
     AlertDialog catEditor = (AlertDialog) ShadowDialog.getLatestDialog();
     EditText orderField = findSecondEditText(catEditor.getWindow().getDecorView());
     assertNotNull(orderField);
-    orderField.setText(orderField.getText());
     assertTrue((orderField.getInputType() & InputType.TYPE_NUMBER_FLAG_SIGNED) != 0);
     catEditor.dismiss();
 
-    // BUG-AND-09: ProjectsDialog Share with disabled sync keeps Share prompt open with error.
     service.createProject("WorkShare");
     ProjectsDialog.show(
         activity, service, ChecklistApp.from(activity).syncController(), activity::refreshAll);
-    AlertDialog projList = (AlertDialog) ShadowDialog.getLatestDialog();
-    projList.getListView().performItemClick(null, 1, 1);
+    ((AlertDialog) ShadowDialog.getLatestDialog()).getListView().performItemClick(null, 1, 1);
     Shadows.shadowOf(Looper.getMainLooper()).idle();
-    AlertDialog projActions = (AlertDialog) ShadowDialog.getLatestDialog();
-    projActions.getListView().performItemClick(null, 1, 1);
+    ((AlertDialog) ShadowDialog.getLatestDialog()).getListView().performItemClick(null, 1, 1);
     Shadows.shadowOf(Looper.getMainLooper()).idle();
     AlertDialog sharePrompt = (AlertDialog) ShadowDialog.getLatestDialog();
     sharePrompt.getButton(DialogInterface.BUTTON_POSITIVE).performClick();

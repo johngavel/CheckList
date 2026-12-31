@@ -110,6 +110,10 @@ public final class AndroidOAuthTokenProvider implements AuthTokenProvider {
     if (androidAccount == null) {
       throw new AuthException("Google Drive is not connected on this device.");
     }
+    return fetchToken(androidAccount);
+  }
+
+  private String fetchToken(Account androidAccount) throws AuthException, SyncException {
     try {
       String token = tokenFetcher.fetch(androidAccount, OAUTH_SCOPE);
       if (token == null || token.isBlank()) {
@@ -177,9 +181,5 @@ public final class AndroidOAuthTokenProvider implements AuthTokenProvider {
                 onComplete.run();
               }
             });
-  }
-
-  private static Scope driveScope() {
-    return new Scope(ChecklistConstants.DRIVE_FILE_SCOPE);
   }
 }

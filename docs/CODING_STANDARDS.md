@@ -10,10 +10,11 @@ Engineering standards for all Java, Android, and build/CI code in `/home/user/An
 All code must pass local `./ci.sh` and GitHub Actions CI before being considered done:
 - **Formatting & Java/Gradle Headers:** **Spotless** with **Google Java Format** + `licenseHeader` (`./gradlew spotlessApply` to format; `./gradlew spotlessCheck` enforced in CI).
   - 2-space indentation, 100-character line limit, sorted imports, no wildcard (`*`) imports.
-- **Style, Size & Javadoc:** **Checkstyle** (`checkstyleMain`, `checkstyleTest`) — enforces method LOC (`≤ 40`), file LOC (`≤ 400`), parameter count (`≤ 5`), naming, Javadoc on public `sync-core` APIs, no magic numbers, and no empty `catch` blocks.
+- **Style, Size & Javadoc:** **Checkstyle** (`checkstyleMain`, `checkstyleTest`) — enforces method LOC (`≤ 40`), file LOC (`≤ 400`), parameter count (`≤ 5`), naming, Javadoc on public `sync-core` APIs, no magic numbers, and no empty `catch` blocks across all modules (`:sync-core`, `:desktop-app`, and `:android-app`).
 - **Complete Javadoc Generation:** `./gradlew generateJavadoc` (wired into `./ci.sh` and GitHub Actions CI) generates per-module (`sync-core/build/docs/javadoc/`, `desktop-app/build/docs/javadoc/`, `android-app/build/docs/javadoc/`) and unified complete HTML Javadocs (`build/docs/javadoc/index.html`) with `-Xdoclint:all,-missing` and `-Werror` so malformed HTML or broken references fail the build.
-- **Complexity & Nesting:** **PMD** (`pmdMain`, `pmdTest`) — enforces cyclomatic complexity (`≤ 10`) and nesting depth (`≤ 3`).
-- **Static Bug Analysis:** **SpotBugs** (`spotbugsMain`, `spotbugsTest`) — zero unresolved findings.
+- **Complexity & Nesting:** **PMD** (`pmdMain`, `pmdTest`) — enforces cyclomatic complexity (`≤ 10`) and nesting depth (`≤ 3`) across all modules.
+- **Static Bug Analysis:** **SpotBugs** (`spotbugsMain`, `spotbugsTest`) — zero unresolved findings across all modules.
+- **Compiler Warnings:** `-Xlint:deprecation`, `-Xlint:unchecked`, and `-Werror` enabled across all modules.
 - **Module Boundary:** `sync-core` test / **ArchUnit** check — fails if `sync-core` imports Swing, AWT UI, or Android packages.
 - **Non-Java Copyright Headers:** `./ci.sh` & `ci.yml` verify `Copyright (c) 2026 John J. Gavel` on authored `.md`, `.sh`, `.yml`, and `.xml` files.
 - **Android Lint:** `./gradlew :android-app:lint` — zero lint errors.
@@ -73,7 +74,7 @@ All code must pass local `./ci.sh` and GitHub Actions CI before being considered
 
 ## 5. Nullability, Immutability, Error Handling, Concurrency & Data Integrity
 - **Immutability & Nullability:** Prefer immutable Java `record`s and `final` fields by default; validate public method arguments at entry (`Objects.requireNonNull`, non-blank checks, single-line checks, 200/500 char bounds) and throw clear `IllegalArgumentException` or domain exceptions; return empty collections (`List.of()`) instead of `null` and annotate nullable parameters/returns consistently.
-- **Error handling:** Never leave empty `catch` blocks—recover explicitly, log with context, or wrap in a specific domain exception (`IOException`, `IllegalArgumentException`, `SyncException`) rather than catching/throwing generic `Exception` or `Throwable`.
+- **Error handling:** Never leave empty `catch` blocks—recover explicitly, log with context, or wrap in a specific domain exception (`IOException`, `IllegalArgumentException`, `SyncException`) rather than catching/throwing generic `Exception` or `Throwable`. In UI handlers invoking domain services, catch `IllegalArgumentException` alongside `IOException` so stale or invalid state surfaces cleanly instead of crashing the main thread.
 - **UI thread & lifecycle discipline:**
   - Never run Google Drive HTTP calls or heavy file I/O on the Swing Event Dispatch Thread (EDT) or Android Main Thread; always marshal UI updates back via `SwingUtilities.invokeLater` / `runOnUiThread`.
   - Survive Android screen rotation and process death cleanly (`onSaveInstanceState` for small keys/IDs only—never pass large payloads in `Bundle` to avoid `TransactionTooLargeException`).
@@ -89,6 +90,9 @@ All code must pass local `./ci.sh` and GitHub Actions CI before being considered
 - **Contrast & DayNight theming:** Maintain WCAG AA text/surface contrast in both Light and Dark themes using semantic color tokens (`@color/accent`, `@color/text_primary`, `@color/text_muted` / `ThemeManager`).
 - **Localization & TalkBack:** Place Android display text and formatted messages in `res/values/strings.xml` (using `<plurals>` for quantity strings) rather than hardcoded `setText` concatenations; set descriptive `contentDescription` on icon buttons and images.
 - **Destructive actions:** Require an explicit confirmation dialog before deleting user data, discarding unsaved changes, or clearing local storage.
+- **Dialog composition (`AlertController` safety):** Never combine `.setMessage(...)` and `.setItems(...)` on `MaterialAlertDialogBuilder`—`AlertController.setupContent()` skips attaching `mListView` whenever `mMessage != null`, hiding list items on real devices even though Robolectric's `getListView()` returns the detached view. Use action buttons or a custom scrollable `LinearLayout` via `.setView(...)`.
+- **Scrollable dialogs:** Never nest a `ListView` or `RecyclerView` inside a `ScrollView`; use flexible `layout_weight="1"` sizing rather than hardcoded dp heights so landscape/compact screens never clip dialog buttons.
+- **Relative-date `DiffUtil` updates:** Whenever a `RecyclerView` adapter displays today-relative dates or urgency cues, include the current `LocalDate` (or urgency bucket) in the `DiffUtil` item record so midnight rollovers rebind affected rows.
 
 ---
 
@@ -96,13 +100,14 @@ All code must pass local `./ci.sh` and GitHub Actions CI before being considered
 - **No `System.out.println` in app code:** Use the rotating diagnostic logger (`logs/checklist.log` on Desktop / app-private logs on Android).
 - **Android security posture:** Declare least-privilege permissions only, set `android:allowBackup="false"` with explicit `backup_rules.xml` and `data_extraction_rules.xml`, and specify `android:exported` explicitly on all components.
 - **Zero secrets in logs or Git:** Never log OAuth access tokens, refresh tokens, passwords, or `credentials.json` contents; never commit `credentials.json`, `tokens/`, `*.jks`, `keystore.properties`, or `local.properties`.
+- **Third-Party Open-Source Licenses:** Every distributed binary (APK/AAB and Desktop JAR/installer) must bundle copyright/`NOTICE` attributions and full license texts (such as Apache License 2.0 §4a/§4d) for all resolved runtime JAR/AAR dependencies (POM-verified at build time into `third_party_notices.txt`, synced/verified against `THIRD_PARTY_NOTICES.md` via `:verifyThirdPartyNotices`, and viewable via the in-app **Help / About → Open Source Licenses** dialog). Do not mix test-only libraries into runtime license notices.
 
 ---
 
 ## 8. Testing & Coverage Standards
 - **Test naming:** Use descriptive JUnit `@DisplayName` or `methodUnderTest_condition_expectedResult`.
 - **Deterministic tests:** Inject `Clock` / `LocalDate` in unit tests instead of calling `LocalDate.now()` directly; use JUnit `@TempDir` for filesystem tests and `OkHttp MockWebServer` for Drive API tests.
-- **Regression tests & dependency hygiene:** Every bug fix must include an automated regression test; pin exact dependency versions (no `+` wildcards, checked via `./update-deps.sh`), and maintain zero Gradle deprecation warnings.
+- **Regression tests & dependency hygiene:** Every bug fix must include an automated regression test; track JaCoCo line coverage across `:sync-core`, `:desktop-app`, and `:android-app`, pin exact dependency versions (no `+` wildcards, checked via `./update-deps.sh`), and maintain zero Gradle deprecation warnings.
 - **Headless Android UI mockups:** Maintain `android-app/src/test/java/com/gavel/checklist/UiMockupTest.java` using Robolectric `@GraphicsMode(GraphicsMode.Mode.NATIVE)` (`testOptions.unitTests.includeAndroidResources = true`, `@Config(sdk = 34, qualifiers = "w360dp-h800dp-xxhdpi")`) to render main XML layouts, list-item layouts, and populated `MainActivity` states at `1080×2400` phone width into `android-app/build/mockups/` (ignored by Git) for visual preview in VS Code without KVM or an emulator.
   - Keep `UiMockupTest` up to date whenever adding or reshaping XML layouts or primary UI states, and inspect the generated PNGs after layout edits.
   - Mockups regenerate automatically during `./ci.sh` (when inputs change) or on demand via `./gradlew --no-daemon :android-app:testDebugUnitTest --tests "com.gavel.checklist.UiMockupTest" --rerun-tasks`.

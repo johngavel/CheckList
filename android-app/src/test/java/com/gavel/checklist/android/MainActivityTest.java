@@ -174,14 +174,21 @@ public class MainActivityTest {
     EditText reopenedName = findFirstEditText(twoItemsEditor.getWindow().getDecorView());
     assertNotNull(reopenedName);
     assertEquals("Morning Routine", reopenedName.getText().toString());
+    reorderDeleteEditAndSaveTemplate(twoItemsEditor);
+    ChecklistService service = ChecklistApp.from(activity).service();
+    List<TaskTemplate> templates = service.listTemplates();
+    assertEquals(1, templates.size());
+    assertEquals("Morning Routine", templates.get(0).name());
+    assertEquals(1, templates.get(0).items().size());
+    assertEquals("Triage inbox", templates.get(0).items().get(0).title());
+  }
 
+  private void reorderDeleteEditAndSaveTemplate(AlertDialog twoItemsEditor) {
     clickButtonByText(twoItemsEditor.getWindow().getDecorView(), "↑");
     AlertDialog reorderedEditor = (AlertDialog) ShadowDialog.getLatestDialog();
     assertNotNull(reorderedEditor);
-
     tapTextStartingWith(reorderedEditor.getWindow().getDecorView(), "1. Temp item");
     clickDialogButton((AlertDialog) ShadowDialog.getLatestDialog(), DialogInterface.BUTTON_NEUTRAL);
-
     AlertDialog remainingEditor = (AlertDialog) ShadowDialog.getLatestDialog();
     tapTextStartingWith(remainingEditor.getWindow().getDecorView(), "1. Review inbox");
     AlertDialog editItemDialog = (AlertDialog) ShadowDialog.getLatestDialog();
@@ -190,17 +197,9 @@ public class MainActivityTest {
     assertEquals("Review inbox", editTitleField.getText().toString());
     editTitleField.setText("Triage inbox");
     clickDialogButton(editItemDialog, DialogInterface.BUTTON_POSITIVE);
-
-    AlertDialog finalEditor = (AlertDialog) ShadowDialog.getLatestDialog();
-    clickDialogButton(finalEditor, DialogInterface.BUTTON_POSITIVE);
+    clickDialogButton(
+        (AlertDialog) ShadowDialog.getLatestDialog(), DialogInterface.BUTTON_POSITIVE);
     ShadowDialog.getLatestDialog().dismiss();
-
-    ChecklistService service = ChecklistApp.from(activity).service();
-    List<TaskTemplate> templates = service.listTemplates();
-    assertEquals(1, templates.size());
-    assertEquals("Morning Routine", templates.get(0).name());
-    assertEquals(1, templates.get(0).items().size());
-    assertEquals("Triage inbox", templates.get(0).items().get(0).title());
   }
 
   private static void tapTextStartingWith(View root, String prefix) {
