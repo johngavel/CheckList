@@ -39,7 +39,7 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 
 ### 2.3 Android App (Physical Android Device)
 - [ ] Download `checklist-android.apk` from [GitHub Releases](https://github.com/johngavel/CheckList/releases/latest) onto the Android device (allow *Install unknown apps*) or install over USB with `adb install -r checklist-android.apk`.
-- [ ] Launch **Cascade Checklist**, inspect Light/Dark cards, SteelBlue accents, `DUE | PROJECT | TASK` horizontal task rows (with wider Project chips), red/amber due pills, Project chips, `Upcoming (7d)` filter, `+` FAB (verify New Task pre-selects active filters then remembers the last created task's Project/Category in-session), full-screen overflow screens (Recurring Tasks, Notes, Templates + Template Detail, Categories, Projects, Completed Log, Settings, Help / About), and `TextViewerActivity` (**Open Source Licenses**, **Quick Help**, **Diagnostic Log**).
+- [ ] Launch **Cascade Checklist**, inspect Light/Dark cards, SteelBlue accents, Option C two-line task rows on portrait phones (`< 520dp`) and horizontal `DUE | PROJECT | TASK` rows on wider (`>= 520dp`) screens, red/amber due pills, Project chips, `Upcoming (7d)` filter, `+` FAB (verify New Task pre-selects active filters then remembers the last created task's Project/Category in-session), full-screen overflow screens (Recurring Tasks, Notes, Templates + Template Detail, Categories, Projects, Completed Log, Settings, Help / About), and `TextViewerActivity` (**Open Source Licenses**, **Quick Help**, **Diagnostic Log**).
 
 ---
 
@@ -48,7 +48,7 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 - [ ] **Waterfall Progression:** Create a custom 3-stage waterfall chain (`Draft → Review → Done`) via `Categories & Waterfall` (**Insert Before/After**, **Move Earlier/Later**, **Detach**), create a task in `Draft`, complete it twice, confirm advancement (`Draft → Review → Done`) and final removal on third completion.
 - [ ] **Undo Completion:** Click **Undo** after finishing the final stage; confirm task returns to the open list in its prior Category and its completion log entry disappears from **Completed Log**.
 - [ ] **Delete vs Complete:** Delete an open task and confirm it vanishes from the open list without adding a row to **Completed Log**.
-- [ ] **Recurring Tasks:** Create a schedule (`Daily`, `WEEKDAYS`, or `CUSTOM_DAYS`) with `startDate <= today`, trigger refresh/midnight catch-up, and verify open tasks appear with no due date without duplicates.
+- [ ] **Recurring Tasks:** Create a schedule (`Daily`, `WEEKDAYS`, or `CUSTOM_DAYS`) with `startDate <= today`, verify collapsible Category cards, Project/Category filters, and aligned `NEXT RUN | FREQUENCY | SCHEDULE` columns on both Desktop and Android, trigger refresh/midnight catch-up, and verify open tasks appear with no due date without duplicates.
 - [ ] **Templates & Apply Override:** Create a brand-new template (via full-screen `TemplatesActivity` / `TemplateDetailActivity` on Android), tap `+` / **Add Item** to add 2+ items with due-date offsets, edit an existing item, reorder items (`↑`/`↓`), delete an item, save the template, apply it with an **Override Project**, and verify all spawned tasks receive the overridden Project.
 - [ ] **Upcoming (7d) Filter:** Create tasks due today, `+20d`, and with **no due date**; toggle **Upcoming (7d)** on Desktop and Android and confirm undated tasks remain visible while `+20d` tasks are hidden.
 - [ ] **Notes Scoping & Limit:** Create stand-alone, project-only, and project+category notes; verify live `X / 500` counter, filtering (including `None / Stand-alone`), and sorting.
@@ -73,6 +73,7 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
   - **Join Shared Project (User B):** Open **Projects → Join Shared... / Join Shared**, paste the shared folder link or ID, verify the shared project (`[Shared]`) and its tasks/categories appear on User B without exposing User A's private tasks (and custom categories map by name or auto-import cleanly).
   - **Two-User Collaboration & Concurrent Edits:** Complete/add/edit tasks in the shared project from both accounts (including near-simultaneous edits), sync both, and confirm changes converge cleanly with completion logs preserved.
   - **Leave Shared Project (User B):** Select the shared project on User B and click **Leave Shared** / **Leave Shared Project**; verify the shared project and its local tasks are removed from User B while User A's Drive folder and tasks remain intact.
+  - **Owner-Leave / Revoked-Folder Recovery:** Have User A leave or revoke/trash the shared Drive folder while User B has local items in that shared project; sync User B and verify User B's local shared project automatically converts into a new private project copy without losing tasks, recurring tasks, templates, notes, or logs.
 
 ---
 

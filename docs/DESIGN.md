@@ -27,7 +27,7 @@ flowchart TB
     end
 
     subgraph Android["Android Client (android-app — Views + Material 3)"]
-        AUI["MainActivity & Dialogs"]
+        AUI["MainActivity, ui.screens.* & Dialogs"]
         APrefs["AndroidPreferences"]
         ASync["AndroidSyncController & DriveSyncWorker (WorkManager)"]
         AAuth["AndroidOAuthTokenProvider (Google Sign-In)"]
@@ -37,7 +37,7 @@ flowchart TB
         Service["ChecklistService"]
         Domain["WaterfallValidator, RecurrenceEngine, LogExporter"]
         Repo["LocalRepository & JsonStore (Atomic .tmp/.bak + SeedData)"]
-        Engine["DriveSyncEngine, SharedProjectSync, SharedPartitionSync & SyncMerger"]
+        Engine["DriveSyncEngine, PersonalSyncSupport, SharedProjectSync, SharedProjectRecovery, SharedCategorySync, SharedPartitionSync & SyncMerger"]
         Client["DriveHttpClient (OkHttp) & DriveIoSupport"]
         AuthIF["AuthTokenProvider (Interface)"]
     end
@@ -71,7 +71,7 @@ flowchart TB
 Checklist/
 ├── .github/workflows/
 │   ├── ci.yml                  # Mirrors local ./ci.sh checks on every push to main
-│   └── release.yml             # Tag-triggered (v*) build for .deb, .exe, .jar, .apk
+│   └── release.yml             # Tag-triggered (v*) build for .deb, .exe, .msi, .jar, .apk
 ├── docs/
 │   ├── BUGS.md                 # Tracked bugs, design mismatches, and resolved audit findings
 │   ├── CHEATSHEET.md
@@ -87,6 +87,8 @@ Checklist/
 ├── gradle/wrapper/             # Pinned Gradle Wrapper (gradle-wrapper.jar + properties)
 ├── config/
 │   ├── checkstyle/checkstyle.xml
+│   ├── checkstyle/suppressions.xml
+│   ├── licenses/APACHE-2.0.txt
 │   ├── pmd/ruleset.xml
 │   └── spotbugs/exclude.xml
 ├── snap/
@@ -98,7 +100,7 @@ Checklist/
 │   └── src/
 │       ├── main/java/com/gavel/checklist/core/
 │       │   ├── model/          # Project, Category, Task, RecurringTask, TaskTemplate, Note, CompletedLogEntry
-│       │   ├── service/        # ChecklistService, CatalogAndWaterfallService, TaskLifecycleService, WaterfallValidator, RecurrenceEngine, LogExporter (CSV/JSON/Markdown)
+│       │   ├── service/        # ChecklistService, CatalogAndWaterfallService, TaskLifecycleService, ScheduleAndNoteService, WaterfallValidator, RecurrenceEngine, LogExporter (CSV/JSON/Markdown)
 │       │   ├── storage/        # JsonStore (atomic writes), LocalRepository, SeedData
 │       │   └── sync/           # DriveSyncEngine, PersonalSyncSupport, SharedProjectSync, SharedProjectRecovery, SharedCategorySync, SharedPartitionSync, DriveHttpClient, DriveTransportSupport, DriveIoSupport, SyncMerger, AuthTokenProvider
 │       └── test/java/com/gavel/checklist/core/   # Unit + integration tests (JUnit 6 + ArchUnit)
@@ -121,9 +123,10 @@ Checklist/
 │       ├── main/AndroidManifest.xml
 │       ├── main/java/com/gavel/checklist/android/
 │       │   ├── MainActivity.java
+│       │   ├── MainActivityDialogRouter.java
 │       │   ├── app/            # ChecklistApp, AndroidPaths, AndroidPreferences, DiagnosticLogManager
-│       │   ├── sync/           # AndroidOAuthTokenProvider (Google Sign-In), AndroidSyncController, DriveSyncWorker, SyncStatusListener
-│       │   └── ui/             # ChecklistSectionAdapter, UiFormatters, screens/ (RecurringTasksActivity, NotesActivity, CompletedLogActivity, TemplatesActivity, TemplateDetailActivity, CategoriesActivity, ProjectsActivity, SettingsActivity, HelpAboutActivity, TextViewerActivity, BaseScreenActivity), dialogs/ (TaskEditor, Notes, Templates, RecurringTasks, Projects, Categories, CompletedLog, Settings, HelpAbout, DialogUiSupport)
+│       │   ├── sync/           # AndroidOAuthTokenProvider (Google Sign-In), AndroidSyncController, AndroidSyncSupport, SyncSlotTracker, DriveSyncWorker, SyncStatusListener
+│       │   └── ui/             # ChecklistSectionAdapter, UiFormatters, screens/ (Activities & RecyclerView adapters: RecurringTasksActivity, NotesActivity, CompletedLogActivity, TemplatesActivity, TemplateDetailActivity, CategoriesActivity, ProjectsActivity, SettingsActivity, HelpAboutActivity, TextViewerActivity, BaseScreenActivity), dialogs/ (TaskEditor, Notes, Templates, RecurringTasks, Projects, Categories, CompletedLog, Settings, HelpAbout, DialogUiSupport)
 │       ├── main/res/           # layouts, menus, vector drawables, dimens.xml, xml/*, values/ + values-night/ colors & DayNight theme (#4682B4), mipmap-* adaptive icons
 │       └── test/java/com/gavel/checklist/android/  # Robolectric MainActivity, adapter, dialogs, sync, storage, and formatter tests
 ├── build.gradle                # Root Gradle config (Spotless, SpotBugs, shared Java 21 toolchain)
@@ -137,7 +140,7 @@ Checklist/
 ├── .gitignore
 ├── CHANGELOG.md                # Release notes for GitHub Releases
 ├── LICENSE                     # MIT License
-├── README.md
+├── THIRD_PARTY_NOTICES.md    # POM-verified runtime open-source library attributions
 └── dist/                       # Gitignored local build artifacts (.jar, .deb/.exe, .apk)
 ```
 
@@ -149,7 +152,7 @@ Checklist/
 ### 1.5 External Toolset & Local Environment Locations (Outside Repo)
 - **OpenJDK 21:** `/usr/lib/jvm/java-21-openjdk-amd64` (provides `java`, `javac`, `jar`, `jpackage`)
 - **Gradle:** Pinned via `./gradlew` (no global Gradle install strictly required once wrapper is generated)
-- **Android SDK (`ANDROID_HOME`):** `~/Android/Sdk` on Ubuntu (`platform-tools/adb`, `platforms/android-34`, `build-tools/34.0.0`, `build-tools/36.0.0`), referenced by gitignored `local.properties` (`sdk.dir=...`). The Android 14 (`android-34` Google APIs) `checklist_api34` emulator runs on the **Windows host** (since the Ubuntu VMware guest lacks `/dev/kvm`).
+- **Android SDK (`ANDROID_HOME`):** `~/Android/Sdk` on Ubuntu (`platform-tools/adb`, `platforms/android-34`, `platforms/android-36`, `build-tools/34.0.0`, `build-tools/36.0.0`), referenced by gitignored `local.properties` (`sdk.dir=...`). The Android 14 (`android-34` Google APIs) `checklist_api34` emulator runs on the **Windows host** (since the Ubuntu VMware guest lacks `/dev/kvm`).
 - **Spellcheck (`codespell`):** `/usr/bin/codespell` (or `~/.local/bin/codespell`)
 - **Local Signing & OAuth Secrets (never committed):**
   - Android persistent keystore: `~/.config/checklist-signing/release.jks` + `keystore.properties`
@@ -280,16 +283,16 @@ When the user completes a task `T` currently in category `C`:
      - Set `T.deleted = true` (removes `T` from the open task list)
      - Set `T.updatedAt = now`
 3. **Undo completion (`undoLastCompletion`):**
-   - `sync-core` returns a `CompletionReceipt` (holding `taskId`, `previousCategoryId`, `wasFinished`, and `logEntryId`) pushed onto an **in-memory session undo stack** (capped at 50 entries; clears when the app restarts).
+   - `sync-core` returns a `CompletionReceipt` (holding `taskId`, `previousCategoryId`, `wasFinished`, `logEntryId`, and `logYear`) pushed onto an **in-memory session undo stack** (capped at 50 entries; clears when the app restarts).
    - Calling `undoLastCompletion()` pops the most recent `CompletionReceipt`, restores `T.categoryId = receipt.previousCategoryId`, sets `T.deleted = false`, updates `T.updatedAt = now`, and marks `logEntry.deleted = true` (`logEntry.updatedAt = now`) in `completed-<YYYY>.json` so the undo deletion persists across syncs.
 
 ### 3.4 Adding, Editing & Deleting Entities
 - **Add / Edit task:** Any open task can be created or edited to change its `title`, `projectId`, `categoryId`, or `dueDate`, updating `updatedAt = now` (duplicate task titles are allowed).
 - **Delete task:** Sets `task.deleted = true` and `task.updatedAt = now` **without** writing a `CompletedLogEntry` (distinct from completion).
-- **Add / Edit / Delete recurring task:** Create, edit (`title`, `projectId`, `categoryId`, `startDate`, `frequency`, `customIntervalDays` via `RecurringTaskInput`, initializing `nextRunDate = startDate`), or delete (`deleted = true`) a recurring task, updating `updatedAt = now`.
+- **Add / Edit / Delete recurring task:** Create, edit (`title`, `projectId`, `categoryId`, `startDate`, `frequency`, `customIntervalDays` via `RecurringTaskInput`, initializing `nextRunDate` to `startDate` or the following Monday when `WEEKDAYS` starts on a weekend; editing `frequency`/`customIntervalDays` without changing `startDate` recalculates `nextRunDate` forward via `RecurrenceEngine.nextRunOnOrAfter` without historical backfill), or delete (`deleted = true`) a recurring task, updating `updatedAt = now`.
 - **Add / Edit / Delete task template:** Create, edit (`name` unique case-insensitive, add/edit/reorder/remove `TemplateItem`s), or delete (`deleted = true`) a template, updating `updatedAt = now`.
 - **Add / Edit / Delete note:** Create, edit (`content` max 500 chars / multi-line allowed, optional `projectId`, optional `categoryId` when `projectId` is set), or delete (`deleted = true`) a short note, updating `updatedAt = now`. Notes sort by Category (`sortOrder`, then name; `null` last) → Project (name; `null` last) → Content.
-- **Single-line validation:** `Project.name`, `Category.name`, `Task.title`, `RecurringTask.title`, `TaskTemplate.name`, and `TemplateItem.title` must be non-empty single-line strings (newlines rejected/stripped, max 200 characters).
+- **Single-line validation:** `Project.name`, `Category.name`, `Task.title`, `RecurringTask.title`, `TaskTemplate.name`, and `TemplateItem.title` must be non-empty single-line strings (newlines rejected, max 200 characters).
 - **Add / Edit project:** Create or rename a project (rejecting duplicate names, case-insensitive), updating `updatedAt = now`.
 - **Delete project:** Rejected if any open task (`!task.deleted`), active recurring task (`!rt.deleted`), active template item, or active note (`!note.deleted`) references `project.id`.
 - **Add / Edit category:** Create or edit a category's `name` (unique, case-insensitive), `sortOrder`, and `nextCategoryId` (validated by Section 3.2), updating `updatedAt = now`.
@@ -310,7 +313,7 @@ When the user completes a task `T` currently in category `C`:
 
 ## 4. Local Storage Layout
 
-Data is stored as UTF-8 JSON files wrapped with a `schemaVersion` (`{ "schemaVersion": 2, "items": [...] }`, backward-compatible with `schemaVersion: 1`) for future-proof migrations, using **atomic writes** (preserve a `.bak` copy of the prior file, write to `*.tmp`, then atomic move/replace):
+Data is stored as UTF-8 JSON files wrapped with a `schemaVersion` (`{ "schemaVersion": 2, "items": [...] }`, backward-compatible with `schemaVersion: 1`) for future-proof migrations, using **atomic writes** (write to `*.tmp`, preserve a `.bak` copy of the prior file, then atomic move/replace):
 
 ```text
 <app-data-dir>/
@@ -381,7 +384,7 @@ Sync runs automatically (when `syncEnabled` and Drive is reachable) on:
    - Save locally if remote had new/updated entries; upload to Drive if local had new/updated entries.
 3. **Failure handling, early close & non-blocking execution:**
    - Sync runs on a background thread (`SwingWorker` on Desktop, `ExecutorService` on Android) so the UI stays responsive, disabling `Sync Now` while in flight.
-   - **Closing before sync finishes:** Every edit is saved atomically to local disk immediately. On clean Desktop exit, `DesktopSyncController.shutdown()` stops timers, flushes any pending debounced sync synchronously, and briefly awaits an active `SyncWorker` (up to `2.5s`) before closing. On Android, `AndroidSyncController.onForegroundStop()` immediately promotes any pending debounced edit to a one-time `DriveSyncWorker` (`WorkManager` with `NetworkType.CONNECTED`). Any interrupted or offline upload reconciles automatically on the next launch/resume or periodic background sync.
+   - **Closing before sync finishes:** Every edit is saved atomically to local disk immediately. On clean Desktop exit, `DesktopSyncController.shutdown()` stops timers, flushes any pending debounced sync synchronously, and briefly awaits an active `DesktopSyncWorkers.syncWorker(...)` (`SwingWorker`, up to `2.5s`) before closing. On Android, `AndroidSyncController.onForegroundStop()` immediately promotes any pending debounced edit to a one-time `DriveSyncWorker` (`WorkManager` with `NetworkType.CONNECTED`). Any interrupted or offline upload reconciles automatically on the next launch/resume or periodic background sync.
    - If Drive is unreachable or auth fails, keep all local data intact, log the diagnostic error (never tokens), record the status for the UI indicator, and retry on the next sync trigger.
    - If a remote file has a higher `schemaVersion` than the running app supports, abort syncing that file safely and notify the user to update.
 
@@ -401,19 +404,19 @@ public interface AuthTokenProvider {
 To support sharing tasks between two separate Google accounts without standing up a backend server, sharing is implemented as **per-Project shared Drive folders** (`SharedProjectSync` + `SharedPartitionSync`, backward-compatible with `sharedFolderId = null`):
 
 1. **Data Partitioning (`DriveSyncEngine`, `SharedPartitionSync`):**
-   - **Personal space (`/GavelChecklistData/`):** Syncs all private projects (`sharedFolderId == null`) and only the tasks, recurring tasks, templates, notes, and yearly completed logs whose `projectId` belongs to a private project (plus stand-alone `projectId == null` notes).
-   - **Shared spaces (one Drive folder per `sharedFolderId`):** Each shared project syncs its own `project.json`, `categories.json` (categories referenced by that project's entities), `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`, and `completed-<YYYY>.json` scoped to that `projectId`.
+   - **Personal space (`/GavelChecklistData/`):** Syncs all private projects (`sharedFolderId == null`) and the tasks, recurring tasks, templates (including mixed-project templates per `SyncCollections.isSingleSharedTemplate`), notes, and yearly completed logs belonging to private projects (plus stand-alone `projectId == null` notes).
+   - **Shared spaces (one Drive folder per `sharedFolderId`):** Each shared project syncs its own `project.json`, `categories.json` (categories referenced by that project's entities), `tasks.json`, `recurring-tasks.json`, `templates.json` (where all items belong to that shared project), `notes.json`, and `completed-<YYYY>.json` scoped to that `projectId`.
    - **`SyncState` (`sync-state.json`):** Stores `Map<String, Instant> sharedLastSyncAt` keyed by `sharedFolderId` alongside personal `driveFolderId` and `lastSyncAt`.
 2. **Drive Permissions & Join Flow (`SharedProjectSync`, `DriveHttpClient`):**
    - **Owner (`Share Project` / `prepareShare`):** Creates a dedicated Drive folder (`CascadeChecklist - <ProjectName>`), grants writer permission to the collaborator email via `POST /drive/v3/files/{folderId}/permissions` (`grantFolderWriterPermission`), updates `project.sharedFolderId`, and returns the shareable folder link/ID (`ShareProjectResult`). Partitioned files sync into that shared folder on the next sync pass.
    - **Collaborator (`Join Shared Project` / `prepareJoin`):** Accepts the shared Drive folder URL or ID pasted by User B, validates access via `getFileMetadata(folderId)` (with `supportsAllDrives=true` / `includeItemsFromAllDrives=true` across `DriveHttpClient` endpoints and `drive` OAuth scope), reads `project.json`, disambiguates local project naming collisions if needed, and registers the shared `Project` locally.
    - **`Leave Shared Project` & Owner-Leave Recovery (`SharedProjectRecovery`):** Removes the shared `Project` and its local tasks/recurring tasks/templates/notes/logs from User B's local repository without deleting or trashing User A's Drive folder. If the owner leaves or revokes/trashes the shared Drive folder (HTTP 403/404 or trashed/deleted folder), `SharedProjectRecovery.copySharedProjectToPrivate` atomically converts the collaborator's local copy into a new private project so no local items are lost.
-3. **Category & Waterfall Reconciliation (`SharedProjectSync`, `SyncMerger`):**
-   - When importing a shared project's `categories.json`, resolve each category ID in order: (a) deterministic `SeedData` UUID match (`High Priority`, `Medium Priority`, `Low Priority`), (b) case-insensitive category `name` match via `SyncMerger` `categoryId` remapping to User B's local category, or (c) auto-import the missing category at the bottom `sortOrder` with `nextCategoryId = null` so shared imports never overwrite or introduce conflicts into User B's existing local waterfall chains.
-4. **Optimistic Concurrency on Upload (`DriveHttpClient`):**
-   - Replace blind `PATCH` overwrites with optimistic concurrency checks: record the remote file's `headRevisionId` / `md5Checksum` on download and verify before `PATCH` (or re-download, re-run `SyncMerger`, and retry on mismatch) so near-simultaneous edits by two users never overwrite each other.
+3. **Category & Waterfall Reconciliation (`SharedCategorySync`):**
+   - When importing a shared project's `categories.json`, resolve each category ID in order: (a) deterministic `SeedData` UUID match (`High Priority`, `Medium Priority`, `Low Priority`), (b) case-insensitive category `name` match via `SharedCategorySync` `categoryId` remapping to User B's local category, or (c) auto-import the missing category at the bottom `sortOrder` with `nextCategoryId = null` so shared imports never overwrite or introduce conflicts into User B's existing local waterfall chains.
+4. **Optimistic Concurrency on Upload (`DriveHttpClient`, `DriveIoSupport.uploadJsonWithRetry`):**
+   - Uploads record the remote file's `headRevisionId` / `md5Checksum` on download and verify before `PATCH` (or re-download, re-run `SyncMerger`, and retry on mismatch) so near-simultaneous edits by two users never overwrite each other.
 5. **UI Parity (`desktop-app` & `android-app`):**
-   - Extend the **Projects** dialog with **Share Project**, **Join Shared Project**, and **Leave Shared Project** actions, and render a **Shared** badge beside shared projects in the Projects dialog and main filter dropdowns.
+   - Desktop **Projects** dialog (`ProjectsDialog`) and Android **Projects** screen (`ProjectsActivity`) provide **Share Project**, **Join Shared Project**, and **Leave Shared Project** actions, rendering a **Shared** badge beside shared projects in project lists and main/secondary filter dropdowns.
 
 ---
 
@@ -439,7 +442,7 @@ To support sharing tasks between two separate Google accounts without standing u
   - Scrollable rounded **Category cards** (ordered by `Category.sortOrder`, then name), each header displaying a collapse chevron, category layers icon, `<Category Name>`, and a pill `<N> tasks` count (collapse state persisted in `desktop-settings.json`).
   - Inside each expanded card: `DUE | PROJECT | TASK` column headers and fixed-height rows (`MM/DD/YYYY` due dates with **Red** pill for due today/overdue and **Amber/Yellow** pill for due within 7 days; neutral pill with micro folder icon for Project, using responsive width `projectColWidthFor(int)` — `112px` narrow / `208px` wide).
   - **Row interactions & highlighting:** Single-clicking anywhere on a row (title, due pill, project chip, or blank space, excluding the Complete circle) selects and highlights the entire row (`#D6E6F7` light / `#2B4661` dark fill + `4px` left `SteelBlue` bar + accent top/bottom borders) while keeping the highlight intact when the mouse leaves toward toolbar actions; clicking an already-selected row again, clicking the empty canvas/viewport background, or pressing `Esc` clears selection; hovering highlights unselected rows; double-clicking ensures selection and opens **Edit**; clicking the check circle completes/advances directly; **Delete** prompts for confirmation.
-- **Graceful shutdown:** Closing the window persists window geometry/settings, flushes any pending debounced sync (or briefly awaits an in-flight `SyncWorker` up to `2.5s`), stops background timers, and releases `.lock`.
+- **Graceful shutdown:** Closing the window persists window geometry/settings, flushes any pending debounced sync (or briefly awaits an in-flight `DesktopSyncWorkers.syncWorker(...)` up to `2.5s`), stops background timers, and releases `.lock`.
 - **Keyboard shortcuts:** `Ctrl+N` (New Task), `Ctrl+Z` (Undo), `F5` (Sync Now), `Enter` (Edit selected / Save dialog), `Esc` (Close dialog / Unselect task), `Delete` (Delete selected task with confirmation).
 - **Dialogs:**
   - **Task Dialog:** Title, Project dropdown, Category dropdown (active main-screen filter takes precedence, otherwise pre-selecting the session's last created task's Project/Category), Due Date (`MM/DD/YYYY` with quick **Today**, **+7 Days**, and **Clear** buttons)
@@ -450,15 +453,15 @@ To support sharing tasks between two separate Google accounts without standing u
   - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, set `Next Category` dropdown (waterfall/sort-order validated), **Insert into Waterfall** (before/after an existing category), **Move Earlier / Later** in waterfall, **Detach** from waterfall, and view live **Waterfall Progression** chains (e.g., `Design → Implement → Test`)
   - **Completed Log Dialog:** Year selector + **Project filter** (`All` or specific) + read-only table (`Timestamp | Category | Project | Task`) + **Export / Download** button (`JFileChooser` to save CSV or JSON to a user-chosen path)
   - **Settings Dialog:** Connect / Disconnect / Reconnect Google Drive (with disconnect-generation guard in `DesktopOAuthTokenProvider`), view sync status, and toggle **Light / Dark theme** (FlatLaf)
-  - **Help / About Dialog:** Displays app name (`Cascade Checklist`), `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **"Get Android App"** link (`https://github.com/johngavel/CheckList/releases/latest`, plus Play Store once published), **Open Source Licenses** (`Gson`, `OkHttp`, `FlatLaf`, `google-oauth-client-jetty`), **Quick Help** (waterfall behavior, `Upcoming (7d)` filter behavior, due-date color cues, two-user project sharing guide, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)
+  - **Help / About Dialog:** Displays app name (`Cascade Checklist`), `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **"Get Android App"** link (`https://github.com/johngavel/CheckList/releases/latest`, plus Play Store once published), **Open Source Licenses** (POM-verified bundled `third_party_notices.txt`), **Quick Help** (waterfall behavior, `Upcoming (7d)` filter behavior, due-date color cues, two-user project sharing guide, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)
 
 ### 6.2 Android App (`android-app`)
 - **Theme, Vector Icons & Visual Parity:**
-  - Centralized `SteelBlue` (`#4682B4`) accent in `res/values/colors.xml` + `Theme.MaterialComponents.DayNight` (`themes.xml`) supporting **Light / Dark / System** selection persisted in `SharedPreferences`.
+  - Centralized `SteelBlue` (`#4682B4`) accent in `res/values/colors.xml` + `Theme.Material3.DayNight.NoActionBar` (`themes.xml`) supporting **Light / Dark / System** selection persisted in `SharedPreferences`.
   - Crisp vector drawables matching Desktop's icons (`note`, `template`, `repeat`, `folder`, `layers`, `history`, `gear`, `info`, `pencil`, `trash`, check circle) plus adaptive launcher icon (`mipmap-*`).
 - **Main Screen (`MainActivity`):**
   - **Filters:** **Project** dropdown/chip, **Category** dropdown/chip, and **`Upcoming (7d)`** toggle.
-  - **Main List:** `RecyclerView` displaying rounded **Category cards** ordered by `Category.sortOrder`, then name (`▼ / ▶` chevron + layers glyph + `<Category Name>` + `<N> tasks` pill badge; collapse state persisted in `SharedPreferences`), with a `DUE | PROJECT | TASK` column subheader when expanded. On widths `>= 520dp` (`layout-w520dp`), task rows match Desktop horizontally (`Check Circle | Due | Project | Task`); on portrait `< 520dp`, rows use a metadata sub-line below the full-width task title for Due + Project pills, displaying a clickable check-circle button, `MM/DD/YYYY` due date (**Red** pill for `Today`/overdue, **Amber/Yellow** pill for `<= 7d`, `—` when none), and neutral Project chip with folder glyph.
+  - **Main List:** `RecyclerView` displaying rounded **Category cards** ordered by `Category.sortOrder`, then name (`▼ / ▶` chevron + layers glyph + `<Category Name>` + `<N> tasks` pill badge; collapse state persisted in `SharedPreferences`). On widths `>= 520dp` (`layout-w520dp`), cards include a `DUE | PROJECT | TASK` column subheader when expanded and horizontal task rows (`Check Circle | Due | Project | Task`, showing `—` when undated); on portrait `< 520dp`, the column subheader is omitted and rows use a metadata sub-line below the full-width task title for Due + Project pills (hiding undated `—` badges), displaying a clickable check-circle button, `MM/DD/YYYY` due date (**Red** pill for `Today`/overdue, **Amber/Yellow** pill for `<= 7d`), and neutral Project chip with folder glyph.
   - **Touch Interactions:** Tap check circle to **Complete/Advance**; tap row to **Edit**; **Delete Task** (with confirmation prompt) via long-press row action or **Delete** button inside the Task Editor.
   - **Chrome & Sync Banner:** Friendly empty states, task count summary, `+` FloatingActionButton, top-bar **Undo** and **Sync Now** actions, clear sync status indicator (`Local-only`, `Syncing...`, `Synced`, `Offline`, `Auth Required`, `Update app required`), and overflow menu.
 - **Secondary Full-Screen Screens (`ui.screens.*` — Full Desktop Feature Parity):**
@@ -481,32 +484,34 @@ To support sharing tasks between two separate Google accounts without standing u
 - **Build & Quality Plugins:** Gradle Wrapper (`./gradlew`) multi-project build, **Spotless** (Google Java Format + `licenseHeader`), **Checkstyle**, **PMD**, **SpotBugs**, **Gradle Versions Plugin** (`dependencyUpdates`)
 - **Libraries (`sync-core`):** Gson (pretty-printed JSON), OkHttp (direct Google Drive REST API v3 calls), **JUnit 6** (`6.1.3`) & **ArchUnit** for unit, integration, and boundary tests
 - **Libraries (`desktop-app`):** Java Swing + FlatLaf, `google-oauth-client-jetty` (app title `Cascade Checklist`, supports `--smoke-test` headless verification flag against a temp directory)
-- **Libraries (`android-app`):** Android Gradle Plugin (AGP, `applicationId "com.gavel.checklist"`, app title `Cascade Checklist`), AndroidX (`AppCompat`, `RecyclerView`, `Material`), Robolectric (JVM UI/system tests), Min SDK 26 (Android 8.0+) / Target SDK 34 (Android 14)
+- **Libraries (`android-app`):** Android Gradle Plugin (AGP, `applicationId "com.gavel.checklist"`, app title `Cascade Checklist`, `compileSdk 36`), AndroidX (`AppCompat`, `Material`, `androidx.work:work-runtime`), Google Play Services (`play-services-auth`), Robolectric (JVM UI/system tests), Min SDK 26 (Android 8.0+) / Target SDK 34 (Android 14)
 
 ### 7.2 Local CI/CD (`./ci.sh` / `./gradlew check`)
 - **Verification on every run:**
   - **Spotless** (`spotlessCheck`, Google Java Format + `licenseHeader`)
-  - **Checkstyle** (`checkstyleMain`, `checkstyleTest` across `:sync-core` and `:desktop-app` — LOC, params, naming, Javadoc, no magic numbers, no empty `catch`)
-  - **PMD** (`pmdMain`, `pmdTest` across `:sync-core` and `:desktop-app` — cyclomatic complexity `≤ 10`, nesting depth `≤ 3`)
-  - **SpotBugs** (`:sync-core`, `:desktop-app` Java static bug analysis)
-  - **Android Lint** (`:android-app:lint`)
+  - **Checkstyle** (`checkstyleMain`, `checkstyleTest` across `:sync-core`, `:desktop-app`, and `:android-app` — LOC, params, naming, Javadoc, no magic numbers, no empty `catch`)
+  - **PMD** (`pmdMain`, `pmdTest` across `:sync-core`, `:desktop-app`, and `:android-app` — cyclomatic complexity `≤ 10`, nesting depth `≤ 3`)
+  - **SpotBugs** (`:sync-core`, `:desktop-app`, and `:android-app` Java static bug analysis)
+  - **Third-Party Notices** (`verifyThirdPartyNotices` / `generateThirdPartyNotices`)
+  - **Android Lint** (`:android-app:lint`, `warningsAsErrors = true`)
+  - **Coverage (`JaCoCo 0.8.14`):** `:sync-core:jacocoTestReport`, `:desktop-app:jacocoTestReport`, `:android-app:jacocoTestReport`, and `generateCoverageBadge`
   - **Complete Javadoc Generation** (`generateJavadoc` → `build/docs/javadoc/index.html`, plus per-module `:sync-core:javadoc`, `:desktop-app:javadoc`, and `:android-app:javadoc` with `-Xdoclint:all,-missing` and `-Werror`)
-  - **Non-Java copyright header check** (`.md`, `.sh`, `.yml`, `.xml`)
+  - **Non-Java copyright header check** (`.md`, `.sh`, `.yml`, `.yaml`, `.xml`, `.properties`, `.codespellrc`)
   - **`codespell`** (spellcheck across code and `docs/`, configured via `.codespellrc`)
   - **JUnit 6 (`sync-core`, `desktop-app`) & JUnit 4 / Robolectric (`android-app`)** unit, integration, and system tests across `sync-core`, `desktop-app`, and `android-app`:
     - Two-device end-to-end sync simulation (`OkHttp MockWebServer` + two local repositories)
     - **Robolectric** Android UI/system tests on the JVM (plus manual verification on a physical Android device or emulator)
     - Desktop fat-JAR launch smoke test (`java -jar dist/checklist-desktop.jar --smoke-test`)
 - **Dependency & SDK Maintenance (`./update-deps.sh`):** On-demand CI/CD maintenance script that updates Android CLI/SDK packages (`android update`, `android sdk update`) and reports available Gradle Wrapper & Java/Android dependency updates (`./gradlew dependencyUpdates`) while keeping `./ci.sh` builds pinned and reproducible.
-- **Local build numbering (`build-number.properties`, gitignored):** `./ci.sh` (or Gradle build task) auto-increments `buildNumber` on every local build, producing `appVersion+<buildNumber>` (displayed in Desktop/Android Help / About) without dirtying Git.
+- **Local build numbering (`build-number.properties`, gitignored):** `./ci.sh` auto-increments `buildNumber` on every local CI run, producing `appVersion+<buildNumber>` (displayed in Desktop/Android Help / About) without dirtying Git.
 - **Local artifact packaging (`dist/`, gitignored):**
-  - **Desktop:** Runnable fat-JAR via **Gradle Shadow Plugin** (`dist/checklist-desktop.jar`) and native **`jpackage`** package (Ubuntu `.deb` when built on Linux; Windows `.exe` when built on Windows).
+  - **Desktop:** Runnable fat-JAR via **Gradle Shadow Plugin** (`dist/checklist-desktop.jar`) and native **`jpackage`** package (Ubuntu `.deb` when built on Linux; Windows `.exe` & `.msi` when built on Windows).
   - **Android:** Signed release APK via **AGP** (`dist/checklist-android.apk`) using a persistent local keystore (`~/.config/checklist-signing/release.jks`), installable on an Android device or emulator via `adb install -r checklist-android.apk`.
 
 ### 7.3 GitHub Actions CI/CD
-- **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `:android-app:lint`, header check, `codespell`, `./gradlew check`, `generateJavadoc`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.
+- **CI Workflow (`.github/workflows/ci.yml`):** Triggered on every `push` to `main`; mirrors all local verification checks (`spotlessCheck`, `checkstyle`, `pmd`, `spotbugs`, `verifyThirdPartyNotices`, `:android-app:lint`, header check, `codespell`, `./gradlew check`, JaCoCo `generateCoverageBadge` pushing `coverage.json` to the `badges` branch, `generateJavadoc`, Robolectric, and Desktop `--smoke-test`) using `GITHUB_RUN_NUMBER` as the build number.
 - **Manual Acceptance (`docs/TEST_PLAN.md`):** Checklist for live Google Drive OAuth login, cross-device `/GavelChecklistData/` sync, and `jpackage` `.deb`/`.exe` installation before cutting releases.
-- **Release Workflow (`.github/workflows/release.yml`):** Triggered on milestone version tags (`v*`, e.g. `v1.0.0`); runs on `ubuntu-latest` and `windows-latest`, injects `DESKTOP_OAUTH_CLIENT_JSON` into Desktop builds, and builds/attaches the **Ubuntu `.deb`**, **Windows `.exe` & `.msi`** (`jpackage --type msi` for silent `/qn` Microsoft Store ingestion), `checklist-desktop.jar`, and **Android `.apk`** (stamped with tag version + `GITHUB_RUN_NUMBER`) to the GitHub Release.
-- **Google Play Store (`.aab`, `docs/PLAY_STORE_RELEASE.md`):** Public launch builds `./gradlew :android-app:bundleRelease` (signed with upload key `release.jks`), adds Play App Signing SHA-1 to Google Cloud OAuth, and hosts `docs/PRIVACY_POLICY.md`.
+- **Release Workflow (`.github/workflows/release.yml`):** Triggered on milestone version tags (`v*`, e.g. `v1.0.0`); verifies that the tag matches `gradle.properties` (`appVersion`, single source of truth) and `snap/snapcraft.yaml`, runs on `ubuntu-latest` and `windows-latest`, builds with `-PrequireReleaseSigning=true`, injects `DESKTOP_OAUTH_CLIENT_JSON` into Desktop builds, and attaches the **Ubuntu `.deb`**, **Windows `.exe` & `.msi`** (`jpackage --type msi` for silent `/qn` Microsoft Store ingestion), `checklist-desktop.jar`, and **Android `.apk`** (stamped with `appVersion` + `GITHUB_RUN_NUMBER`) to the GitHub Release.
+- **Google Play Store (`.aab`, `docs/PLAY_STORE_RELEASE.md`):** *(Currently deferred; Android APK builds are distributed via GitHub Releases with Google Drive OAuth in Testing mode.)* When published, build `./gradlew :android-app:bundleRelease` (signed with upload key `release.jks`), add Play App Signing SHA-1 to Google Cloud OAuth, and host `docs/PRIVACY_POLICY.md`.
 - **Microsoft Store (Windows):** Publish `Cascade Checklist` via Microsoft Partner Center using the versioned HTTPS **`jpackage` `.msi`** URL (`.../releases/download/v<ver>/Cascade Checklist-<ver>.msi`, supporting silent `/qn` install/uninstall) or MSIX, with hosted `docs/PRIVACY_POLICY.md` and Help / About linking only to the Android companion app and GitHub homepage.
-- **Ubuntu Software / Snap Store (Linux):** Add `snap/snapcraft.yaml` to package `Cascade Checklist` for the Ubuntu Snap Store (alongside the `.deb` on GitHub Releases).
+- **Ubuntu Software / Snap Store (Linux):** Package `Cascade Checklist` for the Ubuntu Snap Store using `snap/snapcraft.yaml` (alongside the `.deb` on GitHub Releases).

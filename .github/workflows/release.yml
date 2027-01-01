@@ -19,6 +19,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Verify release tag matches gradle.properties and snapcraft.yaml
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          gradle_version="$(grep -E '^appVersion=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')"
+          snap_version="$(grep -E '^version:' snap/snapcraft.yaml | sed -E "s/^version:[[:space:]]*'([^']+)'.*/\1/")"
+          if [ "$tag_version" != "$gradle_version" ] || [ "$tag_version" != "$snap_version" ]; then
+            echo "Version mismatch: tag=$tag_version gradle.properties=$gradle_version snapcraft.yaml=$snap_version" >&2
+            exit 1
+          fi
+
       - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
@@ -92,6 +102,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Verify release tag matches gradle.properties and snapcraft.yaml
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          gradle_version="$(grep -E '^appVersion=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')"
+          snap_version="$(grep -E '^version:' snap/snapcraft.yaml | sed -E "s/^version:[[:space:]]*'([^']+)'.*/\1/")"
+          if [ "$tag_version" != "$gradle_version" ] || [ "$tag_version" != "$snap_version" ]; then
+            echo "Version mismatch: tag=$tag_version gradle.properties=$gradle_version snapcraft.yaml=$snap_version" >&2
+            exit 1
+          fi
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6

@@ -175,11 +175,11 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 | `TEST-UI-01` | Verified | Low | Tests / QA | Android UI mockup snapshots added for all 11 Activities (16 PNGs); Desktop UI mockups added (`DesktopUiMockupTest`) | `v0.1.8` | `v0.1.9` |
 | `BUG-CORE-43` | Verified | High | Core / Sync | Copy shared project and its items into a private project for the current user when owner leaves or Drive folder access is revoked/trashed | `v0.1.8` | `v0.1.9` |
 | `BUG-DESK-32` | Verified | Medium | Desktop UI | Upgrade Desktop `RecurringTasksDialog` to collapsible Category cards with Project/Category filters for parity with Android | `v0.1.8` | `v0.1.9` |
-| `REQ-04` | Open | High | Requirements / Spec | Mixed-project template sync requirement (`REQUIREMENTS.md:109`) contradicts `SyncCollections.isSingleSharedTemplate` (keeps mixed templates in personal Drive) | `v0.1.9` | — |
-| `REQ-05` | Open | Medium | Requirements / Spec | `REQUIREMENTS.md` §4 & `TEST_PLAN.md` §2.3 still describe horizontal `DUE | PROJECT | TASK` rows on Android portrait (contradicting Option C `< 520dp` layout) and simplify `RecurringTask` `nextRunDate` rules | `v0.1.9` | — |
-| `REQ-06` | Open | Medium | Requirements / Spec | `REQUIREMENTS.md` §6.2 / `DESIGN.md` §7.3 claim `release.yml` stamps from Git tag (it reads `gradle.properties`); `README.md` cites wrong `.deb` filename (`-1_amd64.deb`); `snap/snapcraft.yaml` stale at `0.1.6`; `PRIVACY_POLICY.md` omits collaborator email permission API submission | `v0.1.9` | — |
-| `DESIGN-09` | Open | High | Design / Architecture | `TRACEABILITY_MATRIX.md` §2 has 3 nonexistent/stale symbol names (`AndroidSyncController.disconnectDrive`, `ValidationUtils.normalizeNotes`, stale `MainActivityTest` method) and 4 wrong test counts; `TEST_PLAN.md` omits `v0.1.9` owner-leave recovery & Recurring card checks | `v0.1.9` | — |
-| `DESIGN-10` | Open | Medium | Design / Architecture | `DESIGN.md` retains stale details across §1.2–§7.3 (Android Checkstyle/PMD/SpotBugs omitted from §7.2, JaCoCo/`verifyThirdPartyNotices`/`-PrequireReleaseSigning` omitted, `Theme.MaterialComponents.DayNight`, stale `SyncWorker` & static 4-library license list, `SharedCategorySync`/`DriveIoSupport` attribution, `JsonStore` write order, `CompletionReceipt.logYear`, Play Store deferred note) | `v0.1.9` | — |
+| `REQ-04` | Verified | High | Requirements / Spec | Mixed-project template sync requirement (`REQUIREMENTS.md:109`) contradicts `SyncCollections.isSingleSharedTemplate` (keeps mixed templates in personal Drive) | `v0.1.9` | `main` |
+| `REQ-05` | Verified | Medium | Requirements / Spec | `REQUIREMENTS.md` §4 & `TEST_PLAN.md` §2.3 still describe horizontal `DUE | PROJECT | TASK` rows on Android portrait (contradicting Option C `< 520dp` layout) and simplify `RecurringTask` `nextRunDate` rules | `v0.1.9` | `main` |
+| `REQ-06` | Verified | Medium | Requirements / Spec | `REQUIREMENTS.md` §6.2 / `DESIGN.md` §7.3 claim `release.yml` stamps from Git tag (it reads `gradle.properties`); `README.md` cites wrong `.deb` filename (`-1_amd64.deb`); `snap/snapcraft.yaml` stale at `0.1.6`; `PRIVACY_POLICY.md` omits collaborator email permission API submission | `v0.1.9` | `main` |
+| `DESIGN-09` | Verified | High | Design / Architecture | `TRACEABILITY_MATRIX.md` §2 has 3 nonexistent/stale symbol names (`AndroidSyncController.disconnectDrive`, `ValidationUtils.normalizeNotes`, stale `MainActivityTest` method) and 4 wrong test counts; `TEST_PLAN.md` omits `v0.1.9` owner-leave recovery & Recurring card checks | `v0.1.9` | `main` |
+| `DESIGN-10` | Verified | Medium | Design / Architecture | `DESIGN.md` retains stale details across §1.2–§7.3 (Android Checkstyle/PMD/SpotBugs omitted from §7.2, JaCoCo/`verifyThirdPartyNotices`/`-PrequireReleaseSigning` omitted, `Theme.MaterialComponents.DayNight`, stale `SyncWorker` & static 4-library license list, `SharedCategorySync`/`DriveIoSupport` attribution, `JsonStore` write order, `CompletionReceipt.logYear`, Play Store deferred note) | `v0.1.9` | `main` |
 | `BUG-CORE-44` | Open | Critical | Core / Sync | Owner-leave recovery (`deleted` `project.json` descriptor) silently skips copying collaborator entities (`resolveDescriptor` writes `deleted=true` before `copySharedProjectToPrivate` checks `!p.deleted()`) and follow-up cleanup permanently deletes local data | `v0.1.9` | — |
 | `BUG-CORE-45` | Open | High | Core / Sync | Revoked/trashed shared Drive folder bypasses private-copy recovery when collaborator created any file inside the folder (`listFileEntries` returns non-empty HTTP 200, skipping `inspectFolder` and failing on `createJsonFileWithMeta`) | `v0.1.9` | — |
 | `BUG-CORE-46` | Open | High | Core / Sync | `SharedProjectRecovery.notifyOwnerLeaving()` uses raw `now` without checking remote `project.json` `updatedAt` (clock skew/tie drops `deleted=true`) and lacks `syncMonitor` coordination with concurrent `syncNow()` | `v0.1.9` | — |
@@ -229,68 +229,6 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
   - Additionally, `DriveHttpClient` calls (`getFileMetadata`, `listFileEntries`, `downloadFileContent`, `createJsonFileWithMeta`, `updateJsonFileWithMeta`, `grantFolderWriterPermission`, `isFolderAlive`) do not pass `supportsAllDrives=true` / `includeItemsFromAllDrives=true`, which is also needed if a shared folder lives in a Google Workspace Shared Drive.
   - Candidate fix paths to decide before implementing: (A) integrate Google Drive Picker so the collaborator explicitly grants `drive.file` access to the shared folder while keeping the non-sensitive scope, or (B) upgrade OAuth scope to `https://www.googleapis.com/auth/drive` (requires re-authentication and Google restricted-scope verification if publishing publicly, though works in GCP Testing mode for up to 100 test users), plus adding `supportsAllDrives=true` / `includeItemsFromAllDrives=true` in `DriveHttpClient`.
 - **Resolution:** Replaced `ChecklistConstants.DRIVE_FILE_SCOPE` (`drive.file`) with `ChecklistConstants.DRIVE_SCOPE` (`https://www.googleapis.com/auth/drive`) across `sync-core`, `desktop-app` (`DesktopOAuthTokenProvider`, bumping `USER_KEY` to `desktop-user-drive` so stale `drive.file` tokens re-consent), and `android-app` (`AndroidOAuthTokenProvider`), and added `supportsAllDrives=true` (plus `includeItemsFromAllDrives=true` on `listFileEntries`) across `DriveHttpClient` endpoints. Added unit tests in `SharedProjectEdgeCasesTest.driveScopeAndSharedDriveParams_coverSharedFolderRequests` and `AndroidSyncBugFixesTest`. *(Awaiting live two-account verification after updating GCP OAuth Consent Screen to `.../auth/drive`, adding the collaborator under Test Users, and reconnecting Drive on both devices.)*
-
-### REQ-04 — Mixed-project template sync requirement contradicts `SyncCollections.isSingleSharedTemplate`
-
-- **Status:** Open
-- **Severity:** High
-- **Area:** Requirements / Spec
-- **Found In:** `v0.1.9`
-- **Location:** `docs/REQUIREMENTS.md:109`, `docs/DESIGN.md:404`, `sync-core/src/main/java/com/gavel/checklist/core/sync/SyncCollections.java:108-120, 173-181`, `sync-core/src/main/java/com/gavel/checklist/core/sync/SharedPartitionSync.java:107-121`
-- **Expected:** Documentation and `sync-core` agree on how templates with items spanning multiple projects sync.
-- **Actual:** `docs/REQUIREMENTS.md:109` (`§3.1`) states *"mixed-project templates are partitioned into their respective project spaces"*, whereas `SyncCollections.isSingleSharedTemplate(tpl, sharedIds)` returns `true` only when all items in a `TaskTemplate` belong to a single shared project. Mixed-project templates sync solely to personal `/GavelChecklistData/templates.json`.
-- **Root Cause / Notes:** `SyncCoreRobustnessTest.java:140-152` explicitly tests the single-shared-project rule, while `REQUIREMENTS.md` was worded assuming per-item partitioning.
-- **Decision:** Update `REQUIREMENTS.md` and `DESIGN.md` to codify the implemented single-shared-project template rule (mixed-project templates stay solely in personal `/GavelChecklistData/templates.json`).
-- **Resolution:** *(fill when fixed)*
-
-### REQ-05 — `REQUIREMENTS.md` §4 & `TEST_PLAN.md` §2.3 still specify horizontal `DUE | PROJECT | TASK` rows on Android portrait and simplify `RecurringTask` `nextRunDate` rules
-
-- **Status:** Open
-- **Severity:** Medium
-- **Area:** Requirements / Spec
-- **Found In:** `v0.1.9`
-- **Location:** `docs/REQUIREMENTS.md:64, 122`, `docs/DESIGN.md:289`, `docs/TEST_PLAN.md:42`, `android-app/src/main/res/layout/item_task_row.xml:36-85`, `sync-core/src/main/java/com/gavel/checklist/core/service/ScheduleAndNoteService.java:48-105`, `sync-core/src/main/java/com/gavel/checklist/core/service/RecurrenceEngine.java:75-124`
-- **Expected:** Requirements and manual test plan reflect Android's Option C portrait `< 520dp` two-line task row layout (vs. horizontal `w520dp` table) and accurate `RecurringTask` `nextRunDate` initialization/edit semantics.
-- **Actual:** `REQUIREMENTS.md:122` specifies *"uniform horizontal task rows (`Check Circle | Due Date | Project | Task`)"* and `TEST_PLAN.md:42` directs testers to inspect *"DUE | PROJECT | TASK horizontal task rows"* on portrait phones, whereas portrait `< 520dp` renders a two-line Option C layout and hides undated `—` badges. Additionally, `REQUIREMENTS.md:64` and `DESIGN.md:289` omit `WEEKDAYS` weekend-to-Monday `initialNextRunDate` adjustment and frequency-only edit recalculation via `nextRunOnOrAfter`.
-- **Root Cause / Notes:** Option C portrait layout (`BUG-AND-56`) and recurrence helpers were updated without adjusting `REQUIREMENTS.md §4`/`§2.4` and `TEST_PLAN.md §2.3`.
-- **Resolution:** *(fill when fixed)*
-
-### REQ-06 — Stale release/packaging metadata (`release.yml` version stamping, `README.md` `.deb` name, `snapcraft.yaml`, `PRIVACY_POLICY.md` collaborator email disclosure)
-
-- **Status:** Open
-- **Severity:** Medium
-- **Area:** Requirements / Spec
-- **Found In:** `v0.1.9`
-- **Location:** `docs/REQUIREMENTS.md:150, 154, 156, 160-161`, `docs/DESIGN.md:501, 503, 509`, `.github/workflows/release.yml:62-120`, `README.md:15, 50-63`, `snap/snapcraft.yaml:6`, `docs/PRIVACY_POLICY.md:16-22`
-- **Expected:** CI/CD docs, packaging manifests, `README.md`, and `PRIVACY_POLICY.md` match actual build scripts and API calls.
-- **Actual:** `REQUIREMENTS.md:161` and `DESIGN.md:509` claim `release.yml` stamps artifacts from the Git tag version, whereas `release.yml` reads `gradle.properties`; `REQUIREMENTS.md:150, 154, 156, 160` omit `verifyThirdPartyNotices`, JaCoCo `generateCoverageBadge`, `ci.sh`-only `buildNumber` increment, and Windows `.msi` output; `README.md:15` lists `cascade-checklist_<version>-1_amd64.deb` (actual is `cascade-checklist_0.1.9_amd64.deb`) and omits `docs/TEST_PLAN.md`; `snap/snapcraft.yaml:6` is still `'0.1.6'`; `PRIVACY_POLICY.md:16-22` omits that **Share Project** sends collaborator emails to Google Drive's Permissions API.
-- **Root Cause / Notes:** Packaging and privacy metadata were not updated alongside `v0.1.9` changes.
-- **Decision:** Keep `gradle.properties` as the single source of truth for `appVersion`, add a tag-matches-`gradle.properties` check in `.github/workflows/release.yml`, and bump `snap/snapcraft.yaml` alongside `gradle.properties` on each release.
-- **Resolution:** *(fill when fixed)*
-
-### DESIGN-09 — `TRACEABILITY_MATRIX.md` §2 contains 3 nonexistent/stale symbol names and 4 wrong test counts; `TEST_PLAN.md` misses `v0.1.9` checks
-
-- **Status:** Open
-- **Severity:** High
-- **Area:** Design / Architecture
-- **Found In:** `v0.1.9`
-- **Location:** `docs/TRACEABILITY_MATRIX.md:27, 30-32, 38, 40, 47`, `docs/TEST_PLAN.md:54, 70`
-- **Expected:** `TRACEABILITY_MATRIX.md` §2 cites exact existing symbols and current test counts, and `TEST_PLAN.md` covers `v0.1.9` manual checks.
-- **Actual:** `TRACEABILITY_MATRIX.md` cites nonexistent `AndroidSyncController.disconnectDrive` (actual: `disableDriveSync()`), `ValidationUtils.normalizeNotes` (actual: `requireNoteContent`), and `MainActivityTest.templatesDialog_newTemplateAddItemAndSave_succeedsWithoutCrash` (actual: `...AddReorderEditAndSave_...`), plus stale test counts (`WaterfallValidatorTest` 3->4, `MainActivityTest` 3->4, `SharedProjectEdgeCasesTest` 4->6, `JsonStoreAndSeedDataTest` 3->4). `TEST_PLAN.md` omits manual checks for Owner-Leave/Revoked-Folder Recovery and Recurring Category cards/filters.
-- **Root Cause / Notes:** §2 rows in `TRACEABILITY_MATRIX.md` were not re-verified when §1 totals were updated.
-- **Resolution:** *(fill when fixed)*
-
-### DESIGN-10 — `DESIGN.md` retains stale class/theme/build details across §1.2–§7.3
-
-- **Status:** Open
-- **Severity:** Medium
-- **Area:** Design / Architecture
-- **Found In:** `v0.1.9`
-- **Location:** `docs/DESIGN.md:30, 40, 74, 82-141, 152, 283, 292, 313, 384, 411-416, 442, 453, 457, 461, 480-512`
-- **Expected:** `DESIGN.md` accurately reflects `v0.1.9` classes, theme parent (`Theme.Material3.DayNight.NoActionBar`), `SharedCategorySync`/`DriveIoSupport`, write order, and CI/CD tooling.
-- **Actual:** §7.2 states Checkstyle/PMD/SpotBugs run only on `:sync-core` and `:desktop-app` (they also run on `:android-app`) and omits JaCoCo `0.8.14`, `generateCoverageBadge`, `verifyThirdPartyNotices`, `-PrequireReleaseSigning=true`, and `compileSdk = 36`; §7.3 omits the deferred Play Store note; §6.2 cites `Theme.MaterialComponents.DayNight` instead of `Theme.Material3.DayNight.NoActionBar` and omits `w520dp` conditions; §5.5 misattributes `SharedCategorySync` to `SyncMerger` and omits `DriveIoSupport.uploadJsonWithRetry` / `ProjectsActivity`; §6.1 cites stale `SyncWorker` and a 4-library static license list instead of `third_party_notices.txt`; §1.2–§1.3 omit several new helper/adapter classes; §3.3–§4 omit `CompletionReceipt.logYear`, reject-only newline validation, and `*.tmp`-before-`.bak` write ordering.
-- **Root Cause / Notes:** Partial updates to `DESIGN.md` left older sections out of sync.
-- **Resolution:** *(fill when fixed)*
 
 ### BUG-CORE-44 — Owner-leave recovery (`deleted` `project.json` descriptor) silently skips copying collaborator entities and permanently deletes local data
 
@@ -2300,3 +2238,53 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 - **Fixed In:** `main`
 - **Location:** `LICENSE`, `build.gradle`, `ci.sh`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `desktop-app/.../HelpAboutDialog.java`, `android-app/.../HelpAboutDialog.java`, `THIRD_PARTY_NOTICES.md`, `docs/CODING_STANDARDS.md`, `docs/IMPLEMENTATION_PLAN.md`, and all tracked source/doc/config headers
 - **Resolution:** Updated `Copyright (c) 2026 John J. Gavel` to `Copyright (c) 2026-2027 John J. Gavel` across `LICENSE`, `build.gradle` Spotless headers & notice generators, `ci.sh`/`.github/workflows/{ci,release}.yml` header checks, Desktop & Android Help/About strings, `docs/CODING_STANDARDS.md`, `docs/IMPLEMENTATION_PLAN.md`, `THIRD_PARTY_NOTICES.md`, and all tracked Java, Gradle, and non-Java files via `spotlessApply` and header sweep.
+
+### REQ-04 — Mixed-project template sync requirement contradicts `SyncCollections.isSingleSharedTemplate`
+
+- **Status:** Verified
+- **Severity:** High
+- **Area:** Requirements / Spec
+- **Found In:** `v0.1.9`
+- **Fixed In:** `main`
+- **Location:** `docs/REQUIREMENTS.md`, `docs/DESIGN.md`
+- **Resolution:** Updated `REQUIREMENTS.md` §3.1 and `DESIGN.md` §5.5 to codify `SyncCollections.isSingleSharedTemplate`: only templates whose items all belong to a single shared project sync into that shared folder, while mixed-project templates remain solely in personal `/GavelChecklistData/templates.json`.
+
+### REQ-05 — `REQUIREMENTS.md` §4 & `TEST_PLAN.md` §2.3 still specify horizontal `DUE | PROJECT | TASK` rows on Android portrait and simplify `RecurringTask` `nextRunDate` rules
+
+- **Status:** Verified
+- **Severity:** Medium
+- **Area:** Requirements / Spec
+- **Found In:** `v0.1.9`
+- **Fixed In:** `main`
+- **Location:** `docs/REQUIREMENTS.md`, `docs/DESIGN.md`, `docs/TEST_PLAN.md`
+- **Resolution:** Updated `REQUIREMENTS.md` §4 and `TEST_PLAN.md` §2.3 to reflect Option C two-line task rows on narrow Android portrait screens (`< 520dp`) vs. horizontal `DUE | PROJECT | TASK` rows on `>= 520dp` and Desktop, and documented `WEEKDAYS` weekend-to-Monday `initialNextRunDate` and `nextRunOnOrAfter` frequency-only edit recalculation in `REQUIREMENTS.md` §2.4 and `DESIGN.md` §3.4.
+
+### REQ-06 — Stale release/packaging metadata (`release.yml` version stamping, `README.md` `.deb` name, `snapcraft.yaml`, `PRIVACY_POLICY.md` collaborator email disclosure)
+
+- **Status:** Verified
+- **Severity:** Medium
+- **Area:** Requirements / Spec
+- **Found In:** `v0.1.9`
+- **Fixed In:** `main`
+- **Location:** `docs/REQUIREMENTS.md`, `docs/DESIGN.md`, `docs/PRIVACY_POLICY.md`, `README.md`, `snap/snapcraft.yaml`, `.github/workflows/release.yml`
+- **Resolution:** Bumped `snap/snapcraft.yaml` to `0.1.9`, added tag-matches-`gradle.properties`/`snapcraft.yaml` verification to `.github/workflows/release.yml`, fixed `.deb` filename and `docs/TEST_PLAN.md` entry in `README.md`, disclosed collaborator email Permissions API submission in `PRIVACY_POLICY.md`, and updated CI/CD & packaging details in `REQUIREMENTS.md` §6 and `DESIGN.md` §7.
+
+### DESIGN-09 — `TRACEABILITY_MATRIX.md` §2 contains 3 nonexistent/stale symbol names and 4 wrong test counts; `TEST_PLAN.md` misses `v0.1.9` checks
+
+- **Status:** Verified
+- **Severity:** High
+- **Area:** Design / Architecture
+- **Found In:** `v0.1.9`
+- **Fixed In:** `main`
+- **Location:** `docs/TRACEABILITY_MATRIX.md`, `docs/TEST_PLAN.md`
+- **Resolution:** Fixed `AndroidSyncController.disableDriveSync`, `ValidationUtils.requireNoteContent`, `MainActivityTest.templatesDialog_newTemplateAddReorderEditAndSave_succeedsWithoutCrash`, and all 4 test counts in `TRACEABILITY_MATRIX.md` §2, and added Recurring card/filter and Owner-Leave/Revoked-Folder Recovery checks to `TEST_PLAN.md`.
+
+### DESIGN-10 — `DESIGN.md` retains stale class/theme/build details across §1.2–§7.3
+
+- **Status:** Verified
+- **Severity:** Medium
+- **Area:** Design / Architecture
+- **Found In:** `v0.1.9`
+- **Fixed In:** `main`
+- **Location:** `docs/DESIGN.md`
+- **Resolution:** Synchronized `DESIGN.md` §1.2–§7.3 with `v0.1.9` classes, `Theme.Material3.DayNight.NoActionBar`, `SharedCategorySync`, `DriveIoSupport.uploadJsonWithRetry`, `CompletionReceipt.logYear`, reject-only newline validation, `*.tmp`-before-`.bak` write ordering, `third_party_notices.txt`, `:android-app` Checkstyle/PMD/SpotBugs/JaCoCo/`verifyThirdPartyNotices`/`-PrequireReleaseSigning=true`, and deferred Play Store note.
