@@ -73,7 +73,7 @@ public class UiMockupTest {
 
     View rowXml = inflater.inflate(R.layout.item_task_row, null, false);
     TextView dueView = rowXml.findViewById(R.id.text_task_due);
-    dueView.setText("2026-12-27");
+    dueView.setText("12/27/2026");
     dueView.setBackgroundResource(R.drawable.bg_pill);
     dueView.setTextColor(ContextCompat.getColor(themedContext, R.color.soon_fg));
     ((TextView) rowXml.findViewById(R.id.text_task_project)).setText("Release");
@@ -162,7 +162,7 @@ public class UiMockupTest {
     service.createTask("Brainstorm recurring templates", general.id(), secondCat.id(), null);
   }
 
-  private static Path renderFixedPhonePng(View view, int backgroundColor, String fileName)
+  static Path renderFixedPhonePng(View view, int backgroundColor, String fileName)
       throws IOException {
     ShadowLooper.idleMainLooper();
     int widthSpec = View.MeasureSpec.makeMeasureSpec(PHONE_WIDTH_PX, View.MeasureSpec.EXACTLY);
@@ -219,7 +219,7 @@ public class UiMockupTest {
     return cwd.resolve("build").resolve("mockups");
   }
 
-  private static void assertValidPng(Path pngPath) throws IOException {
+  static void assertValidPng(Path pngPath) throws IOException {
     assertTrue("Expected PNG file to exist: " + pngPath, Files.isRegularFile(pngPath));
     byte[] bytes = Files.readAllBytes(pngPath);
     assertTrue("Expected non-empty PNG file: " + pngPath, bytes.length > 100);

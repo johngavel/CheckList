@@ -151,6 +151,30 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 | `BUG-AND-43` | Verified | Low | Android UI | Replace Android `SettingsDialog` popup with a full-screen `SettingsActivity` for Drive sync and theme selection | `v0.1.7` | `v0.1.8` |
 | `BUG-AND-44` | Verified | Low | Android UI | Replace Android `HelpAboutDialog` popup with a full-screen `HelpAboutActivity` for Quick Help, licenses, and Diagnostic Log | `v0.1.7` | `v0.1.8` |
 | `BUG-CORE-41` | Verified | Medium | Core / Sync | Remember last created task's Project and Category for the current session when opening New Task (Desktop & Android) | `v0.1.7` | `v0.1.8` |
+| `REQ-01` | Open | Medium | Requirements / Spec | Contradictions & unimplemented claims in `REQUIREMENTS.md` and `PRIVACY_POLICY.md` (shared waterfall links, Drive picker, unlinked insert, shared folders) | `v0.1.8` | — |
+| `REQ-02` | Open | Medium | Requirements / Spec | Unspecified behavioral rules for New Task session defaults, Shared Project lifecycle (`General`/delete/owner leave), and Recurring catch-up/parity | `v0.1.8` | — |
+| `REQ-03` | Open | Medium | Requirements / Spec | Restricted `drive` scope vs. public Google Play Store CASA audit and `targetSdk 34` policy gap | `v0.1.8` | — |
+| `DESIGN-08` | Open | Low | Design / Architecture | Stale `DESIGN.md`, `REQUIREMENTS.md`, `TEST_PLAN.md`, and `TRACEABILITY_MATRIX.md` references after `v0.1.7`–`v0.1.8` | `v0.1.8` | — |
+| `BUG-CORE-42` | Open | Medium | Core / Sync | `TaskLifecycleService` `lastCreatedProjectId`/`lastCreatedCategoryId` lack thread-safe publication and retain stale IDs on delete/leave | `v0.1.8` | — |
+| `BUG-DESK-29` | Open | High | Desktop UI | Fixed `PROJECT_COL_WIDTH = 208` crushes Task title to `0px` and misaligns headers at minimum window width (`380×320`) | `v0.1.8` | — |
+| `BUG-DESK-30` | Open | Medium | Desktop UI | `DesktopOAuthTokenProvider` retains legacy `"desktop-user"` credential / races `disconnect()`; `SettingsDialog` blocks re-consent on upgrade | `v0.1.8` | — |
+| `BUG-DESK-31` | Open | Low | Desktop UI | Desktop `HelpAboutDialog` documents wrong-case log filename `Completed-<Year>.json` | `v0.1.8` | — |
+| `BUG-AND-45` | Verified | Critical | Android UI | `CompletedLogActivity` infinite reload/re-layout loop, rotation spinner mismatch, and large export payload in `Bundle` | `v0.1.8` | `v0.1.8` |
+| `BUG-AND-46` | Open | High | Android UI | `ProjectsActivity` Share success reopens legacy `ProjectsDialog` popup and loses Share Result on rotation | `v0.1.8` | — |
+| `BUG-AND-47` | Open | High | Android UI | `CategoriesCardAdapter` hides Detach on waterfall chain tails and leaves Move Up/Down enabled on invalid nodes | `v0.1.8` | — |
+| `BUG-AND-48` | Open | High | Android UI | `RecurringSectionAdapter` & `RecurringTasksActivity` column header misalignment, broken card borders, wrong `"task"` badge, dropped orphans, and unpersisted collapse state | `v0.1.8` | — |
+| `BUG-AND-49` | Open | High | Android UI | `TemplateDetailActivity` applies stale saved template, silently discards unsaved edits on Back, and loses item editor on rotation | `v0.1.8` | — |
+| `BUG-AND-50` | Open | High | Android UI | Android Recurring Tasks & Notes edit dialogs lack a Delete action (undocumented long-press only) | `v0.1.8` | — |
+| `BUG-AND-51` | Open | Medium | Android UI | `CategoriesActivity.promptInsertDirection` leaks unmanaged `AlertDialog` on rotation | `v0.1.8` | — |
+| `BUG-AND-52` | Open | Medium | Android UI | `TextViewerActivity` passes diagnostic log body through `Intent` extras (`TransactionTooLargeException` risk) and reads log on UI thread | `v0.1.8` | — |
+| `BUG-AND-53` | Open | Medium | Android UI | `ProjectsCardAdapter` hides Delete for `General` project (parity regression) and leaves Share enabled when Drive sync is off | `v0.1.8` | — |
+| `BUG-AND-54` | Open | Medium | Android UI | Android secondary screen sync lifecycle gaps (lost `WorkManager` promotion on background, no live sync refresh, switch-account sign-out race, duplicate cold-start work) | `v0.1.8` | — |
+| `BUG-AND-55` | Open | Medium | Android UI | `item_category_manage_card.xml` clips `↑`/`↓` arrows inside `48dp` Material3 buttons (`padding` not zeroed) | `v0.1.8` | — |
+| `BUG-AND-56` | Open | Medium | Android UI | Portrait phone (`360dp`) Task title column squeezed by `116dp` fixed Project column; filter spinners truncate `"All Projects"`/`"All Categories"` and differ across screens | `v0.1.8` | — |
+| `BUG-AND-57` | Open | Low | Android UI | Unconstrained pill rows in `item_note_card.xml`/`item_completed_log_row.xml`, empty subtitle gap, missing `[Shared]` badges in secondary filters, and deleted-entity edit draft fallback | `v0.1.8` | — |
+| `TEST-UI-01` | Open | Low | Tests / QA | Android UI mockup snapshots added for all 11 Activities (16 PNGs); Desktop UI mockups still missing | `v0.1.8` | — |
+| `BUG-CORE-43` | Open | High | Core / Sync | Copy shared project and its items into a private project for the current user when owner leaves or Drive folder access is revoked/trashed | `v0.1.8` | — |
+| `BUG-DESK-32` | Open | Medium | Desktop UI | Upgrade Desktop `RecurringTasksDialog` to collapsible Category cards with Project/Category filters for parity with Android | `v0.1.8` | — |
 
 ---
 
@@ -174,6 +198,340 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
   - Additionally, `DriveHttpClient` calls (`getFileMetadata`, `listFileEntries`, `downloadFileContent`, `createJsonFileWithMeta`, `updateJsonFileWithMeta`, `grantFolderWriterPermission`, `isFolderAlive`) do not pass `supportsAllDrives=true` / `includeItemsFromAllDrives=true`, which is also needed if a shared folder lives in a Google Workspace Shared Drive.
   - Candidate fix paths to decide before implementing: (A) integrate Google Drive Picker so the collaborator explicitly grants `drive.file` access to the shared folder while keeping the non-sensitive scope, or (B) upgrade OAuth scope to `https://www.googleapis.com/auth/drive` (requires re-authentication and Google restricted-scope verification if publishing publicly, though works in GCP Testing mode for up to 100 test users), plus adding `supportsAllDrives=true` / `includeItemsFromAllDrives=true` in `DriveHttpClient`.
 - **Resolution:** Replaced `ChecklistConstants.DRIVE_FILE_SCOPE` (`drive.file`) with `ChecklistConstants.DRIVE_SCOPE` (`https://www.googleapis.com/auth/drive`) across `sync-core`, `desktop-app` (`DesktopOAuthTokenProvider`, bumping `USER_KEY` to `desktop-user-drive` so stale `drive.file` tokens re-consent), and `android-app` (`AndroidOAuthTokenProvider`), and added `supportsAllDrives=true` (plus `includeItemsFromAllDrives=true` on `listFileEntries`) across `DriveHttpClient` endpoints. Added unit tests in `SharedProjectEdgeCasesTest.driveScopeAndSharedDriveParams_coverSharedFolderRequests` and `AndroidSyncBugFixesTest`. *(Awaiting live two-account verification after updating GCP OAuth Consent Screen to `.../auth/drive`, adding the collaborator under Test Users, and reconnecting Drive on both devices.)*
+
+### REQ-01 — Contradictions & unimplemented claims in `REQUIREMENTS.md` and `PRIVACY_POLICY.md`
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Requirements / Spec
+- **Found In:** `v0.1.8`
+- **Location:** `docs/REQUIREMENTS.md:35-36, 111, 113, 116`, `docs/PRIVACY_POLICY.md:16, 24`, `sync-core/src/main/java/com/gavel/checklist/core/sync/SharedCategorySync.java:213-224`, `sync-core/src/main/java/com/gavel/checklist/core/service/WaterfallValidator.java:38-41, 71-118`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/ProjectsDialog.java:279-290`
+- **Expected:** Requirements, privacy policy, and implementation agree on shared category imports, waterfall chain rules, and Drive sharing flows.
+- **Actual:** Multiple direct contradictions exist between the specs and the codebase:
+  1. `docs/REQUIREMENTS.md:111` claims shared sync *"imports any missing shared categories **and waterfall links** automatically"*, whereas `docs/DESIGN.md:411` and `SharedCategorySync.addOrRemapCategory()` (`line 220`) intentionally import missing shared categories with `nextCategoryId = null` so collaborator waterfall chains are never mutated.
+  2. `docs/REQUIREMENTS.md:116` claims collaborators can *"paste the shared folder link/ID **or pick the shared folder in Google Drive**"*, but neither Desktop nor Android implements a Google Drive folder picker.
+  3. `docs/REQUIREMENTS.md:113` still says *"The **Projects** dialog on Desktop and Android"*, contradicting `docs/REQUIREMENTS.md:86` (full-screen screens on Android).
+  4. `docs/REQUIREMENTS.md:36` claims *"Users can insert a new **or unlinked** category before or after an existing category in a chain"*, whereas `WaterfallValidator.java:71-118` and both UIs only insert a **newly created** category by name.
+  5. `docs/REQUIREMENTS.md:35` omits the single-predecessor (no fan-in) linear-chain invariant enforced by `WaterfallValidator.java:38-41`.
+  6. `docs/PRIVACY_POLICY.md:16, 24` states only the 7 personal JSON files sync with *"your personal Google Drive account"*, omitting `project.json` and collaborator-shared `CascadeChecklist - <ProjectName>` folders.
+- **Root Cause / Notes:** Iterative feature changes (`v0.1.5`–`v0.1.8`) updated individual sections without reconciling cross-file requirement and privacy statements.
+- **Decision:** Update `REQUIREMENTS.md` and `PRIVACY_POLICY.md` to match the safe `nextCategoryId = null` shared category import, remove the unimplemented Drive folder picker mention, align Android full-screen screen wording, document waterfall create-only insert + no-fan-in linear-chain rules, and document `project.json` + shared Drive folders.
+- **Resolution:** *(fill when fixed)*
+
+### REQ-02 — Unspecified behavioral rules for New Task session defaults, Shared Project lifecycle, and Recurring parity
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Requirements / Spec
+- **Found In:** `v0.1.8`
+- **Location:** `docs/REQUIREMENTS.md:26-27, 55, 57-66, 86, 91, 100, 107-117, 121, 149, 159`, `sync-core/.../service/ChecklistService.java:196-226`, `CatalogAndWaterfallService.java:55-57`, `ScheduleAndNoteService.java:93-112`, `RecurrenceEngine.java:31, 185-199`
+- **Expected:** Requirements clearly specify edge-case precedence, lifecycle restrictions, and platform parity expectations.
+- **Actual:** Several implemented or platform-divergent behaviors are undocumented:
+  1. `REQUIREMENTS.md:55` does not define whether `lastCreatedProjectId`/`lastCreatedCategoryId` overrides an active main-screen Project/Category filter (currently `ChecklistService` prioritizes session defaults over active filters) or how Edit, Delete, Undo, Template Apply, and Leave Shared interact with it.
+  2. `REQUIREMENTS.md:26-27, 107-117` omits the ban on sharing/joining `SeedData.GENERAL_PROJECT_ID`, the ban on deleting shared projects via Delete (requiring Leave Shared), mixed-project `TaskTemplate` partitioning (`isSingleSharedTemplate`), owner Leave/unshare behavior, revoked folder recovery, and cross-partition moves.
+  3. `REQUIREMENTS.md:57-66, 121` omits `MAX_CATCH_UP_OCCURRENCES = 2,000`, `nextRunDate` recalculation rules on edit, and Desktop vs. Android Recurring Tasks view/grouping/filtering parity.
+  4. `REQUIREMENTS.md:100` calls Android's 15-minute `WorkManager` sync *"optional"* when it is unconditionally scheduled whenever Drive sync is enabled; `REQUIREMENTS.md:91` expects a *"viewer / copy / share action"* for logs, whereas Desktop has Open/Copy (no Share) and Android has Copy/Share (no Open); `REQUIREMENTS.md:149, 159` omits `verifyThirdPartyNotices` and JaCoCo coverage gates.
+- **Root Cause / Notes:** Core edge-case protections and `v0.1.8` features were added without updating §2–§4 requirements.
+- **Decision:** Document shared project lifecycle including `BUG-CORE-43` (copy to a private project for the current user if the owner leaves or Drive folder access is revoked/trashed) and `BUG-DESK-32` (Desktop Recurring Tasks upgraded to collapsible Category cards + filters for full parity with Android). For New Task defaults, an active main-screen Project/Category filter takes precedence over the session's last-created default; editing, deleting, or applying a template does not change the remembered default.
+- **Resolution:** *(fill when fixed)*
+
+### REQ-03 — Restricted `drive` scope vs. public Google Play Store CASA audit and `targetSdk 34` policy gap
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Requirements / Spec
+- **Found In:** `v0.1.8`
+- **Location:** `docs/REQUIREMENTS.md:96, 131, 163`, `docs/DESIGN.md:118, 483`, `docs/PLAY_STORE_RELEASE.md:29, 42`, `android-app/build.gradle:36`
+- **Expected:** Distribution and OAuth scope requirements are aligned with Google Play Store and Google OAuth verification policies.
+- **Actual:** `REQUIREMENTS.md:96, 163` mandates both the restricted `https://www.googleapis.com/auth/drive` scope and public Google Play Store distribution, which triggers Google's annual third-party **CASA** security assessment (`PLAY_STORE_RELEASE.md:29`) with no fallback or acknowledgment in `REQUIREMENTS.md`. Additionally, `REQUIREMENTS.md:131` fixes `targetSdk 34` while Google Play requires API 35+ for current public releases (`android-app/build.gradle:36` already uses `compileSdk = 36`).
+- **Root Cause / Notes:** `BUG-CORE-40` switched from `drive.file` to `drive` in `v0.1.7` without revisiting Play Store release scope/targetSdk constraints.
+- **Decision:** Public Google Play Store publication is **deferred**; update `REQUIREMENTS.md` / `PLAY_STORE_RELEASE.md` to note distribution via GitHub Releases / GCP Testing mode under `https://www.googleapis.com/auth/drive` (no CASA requirement until Play Store is revisited).
+- **Resolution:** *(fill when fixed)*
+
+### DESIGN-08 — Stale `DESIGN.md`, `REQUIREMENTS.md`, `TEST_PLAN.md`, and `TRACEABILITY_MATRIX.md` references after `v0.1.7`–`v0.1.8`
+
+- **Status:** Open
+- **Severity:** Low
+- **Area:** Design / Architecture
+- **Found In:** `v0.1.8`
+- **Location:** `docs/DESIGN.md:5, 30-46, 74-141, 151, 219, 267-269, 282, 288, 365, 383, 410-415, 422-424, 439-464, 480-511`, `docs/REQUIREMENTS.md:5`, `docs/TEST_PLAN.md:22`, `docs/TRACEABILITY_MATRIX.md:21-33`
+- **Expected:** Architecture diagrams, file trees, class/method references, theme tokens, and CI/CD tables match `v0.1.8` (`gradle.properties` `0.1.8`, `versionCode=9`).
+- **Actual:**
+  1. `REQUIREMENTS.md:5`, `DESIGN.md:5`, and `TEST_PLAN.md:22` still report **`v0.1.6`**.
+  2. `DESIGN.md` §1.2–§1.3 omits `ui/screens/` (18 classes), `MainActivityDialogRouter`, `AndroidSyncSupport`, `SyncSlotTracker`, `*DialogSupport` classes, `ScheduleAndNoteService`, `CatalogSupport`, `SharedCategorySync`, `PersonalSyncSupport`, `docs/BUGS.md`, `THIRD_PARTY_NOTICES.md`, `config/licenses/APACHE-2.0.txt`, `values-w520dp/dimens.xml`, `.msi` in `release.yml`, and `UiMockupTest`/`AndroidScreens*Test`.
+  3. `TRACEABILITY_MATRIX.md:21-33` still maps features to legacy `*Dialog` classes instead of `ui.screens.*` Activities.
+  4. `DESIGN.md` references non-existent Desktop `SyncWorker`, omits `CompletionReceipt.logYear`, credits `SyncMerger` instead of `SharedCategorySync`, uses future tense for optimistic concurrency (`DriveIoSupport`/`DriveHttpClient`), inaccurately states `nextRunDate` starts/resets at `startDate`, omits §3 core spec for New Task session defaults, lists only 4 Open Source Licenses instead of build-generated `third_party_notices.txt` (28 Desktop / 73 Android), cites `Theme.MaterialComponents.DayNight` instead of `Theme.Material3.DayNight.NoActionBar`, omits `accent_text` (`#60A5FA` dark mode), omits Project column widths, and omits `:android-app` Checkstyle/PMD/SpotBugs, `verifyThirdPartyNotices`, JaCoCo (`0.8.14`), and `generateCoverageBadge`.
+- **Root Cause / Notes:** Documentation sync lagged behind `v0.1.7`–`v0.1.8` refactors.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-CORE-42 — `TaskLifecycleService` `lastCreatedProjectId`/`lastCreatedCategoryId` lack thread-safe publication and retain stale IDs on delete/leave
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Core / Sync
+- **Found In:** `v0.1.8`
+- **Location:** `sync-core/src/main/java/com/gavel/checklist/core/service/TaskLifecycleService.java:33-34, 71-82`, `sync-core/src/main/java/com/gavel/checklist/core/service/ChecklistService.java:70-87, 152-158, 183-220`
+- **Expected:** Session `lastCreatedProjectId` and `lastCreatedCategoryId` are published atomically/thread-safely, null-safe in resolvers, and cleared when the referenced Project/Category is deleted or left.
+- **Actual:**
+  1. `lastCreatedProjectId` and `lastCreatedCategoryId` are plain non-`volatile` fields written inside `repository.runLocked(...)` during `createTask()` and read without synchronization by `ChecklistService.lastCreatedProjectId()`, `lastCreatedCategoryId()`, `resolveNewTaskProjectId()`, and `resolveNewTaskCategoryId()`, risking stale reads or torn pairs across threads.
+  2. `deleteProject()`, `leaveSharedProject()`, and `deleteCategory()` do not clear matching remembered IDs (so leaving and re-joining a shared project within one session resurrects the old remembered default).
+  3. `resolveNewTaskProjectId` / `resolveNewTaskCategoryId` do not guard against `null` `activeProjects` / `activeCategories` lists.
+- **Root Cause / Notes:** Plain mutable fields were added alongside synchronized `undoStack` without matching synchronization or cleanup hooks.
+- **Decision:** Active main-screen Project/Category filters take precedence over `lastCreatedProjectId`/`lastCreatedCategoryId` in `ChecklistService.resolveNewTaskProjectId`/`resolveNewTaskCategoryId` (falling back to the session default when no specific filter is active). Editing, deleting a task, or applying a template must not modify the remembered default (only creating a new task updates it, and deleting/leaving a Project or Category clears any matching stale ID).
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-29 — Fixed `PROJECT_COL_WIDTH = 208` crushes Task title to `0px` and misaligns headers at minimum window width (`380×320`)
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Desktop UI
+- **Found In:** `v0.1.8`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/TaskRowSupport.java:51-55, 87-121, 150-163`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/CategorySectionPanel.java:138-174`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/WrapLayout.java:96-104, 132-134`, `desktop-app/src/main/java/com/gavel/checklist/desktop/app/DesktopSettings.java:20-21`
+- **Expected:** Even at the documented minimum quarter-screen window (`380×320`), Task titles remain readable and `DUE` / `PROJECT` / `TASK` column headers stay aligned with task rows.
+- **Actual:** `PROJECT_COL_WIDTH = 208` creates `398px` of fixed non-title width (`28 + 6 + 88 + 6 + 208 + 6 + 20 + 2 + 24 + 10px` scrollbar) before a single pixel of `titleLabel`, crushing Task titles to `0px` at `380px` width and clipping the Project chip edge. Furthermore, `headerColLabel()` sets `minimumSize = (0, height)` while `wrapFixedCell()` locks `minimumSize = (width, height)`, causing `DUE` and `PROJECT` headers to drift out of alignment with rows below `~398px`.
+- **Root Cause / Notes:** `BUG-DESK-28` doubled `PROJECT_COL_WIDTH` to a fixed `208px` across all widths instead of using responsive width breakpoints like Android.
+- **Decision:** Scale Desktop Project column responsively (`~104–116px` below `< 560px` window width, `208px` on wider windows) and lock header/row width constraints together.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-30 — `DesktopOAuthTokenProvider` retains legacy `"desktop-user"` credential / races `disconnect()`; `SettingsDialog` blocks re-consent on upgrade
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Desktop UI
+- **Found In:** `v0.1.8`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/sync/DesktopOAuthTokenProvider.java:52, 97-101, 147-178, 212-228`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/SettingsDialog.java:149-160`, `desktop-app/src/main/java/com/gavel/checklist/desktop/sync/DesktopSyncSupport.java:126-129`
+- **Expected:** Reconnecting cleanly replaces/clears legacy `"desktop-user"` tokens without racing `disconnect()`, and users upgrading from `<= v0.1.6` with an expired `drive.file` token can directly re-consent in `SettingsDialog`.
+- **Actual:**
+  1. `connectInteractive()` only authorizes `USER_KEY` (`"desktop-user-drive"`) without deleting the legacy `"desktop-user"` entry from `StoredCredential`, does not clear `invalidatedToken`, and releases `tokenIoLock` before `authorize()` writes `StoredCredential`, allowing a concurrent `disconnect()` to race with the write.
+  2. When upgrading from `<= v0.1.6` with `syncEnabled == true`, launch sync fails with `AuthException`, yet `SettingsDialog.refreshState()` only checks `syncController.isSyncEnabled()` (`true`), displays `"Connected (/GavelChecklistData/)"`, and disables `"Connect Google Drive"`, hiding the re-consent path unless the user knows to click Disconnect first.
+- **Root Cause / Notes:** `USER_KEY` was bumped in `v0.1.7` without cleaning the old key or surfacing expired-auth state in `SettingsDialog`.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-31 — Desktop `HelpAboutDialog` documents wrong-case log filename `Completed-<Year>.json`
+
+- **Status:** Open
+- **Severity:** Low
+- **Area:** Desktop UI
+- **Found In:** `v0.1.8`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/HelpAboutDialog.java:154`, `sync-core/src/main/java/com/gavel/checklist/core/model/ChecklistConstants.java:63`
+- **Expected:** Quick Help text refers to the exact filename `completed-<Year>.json`.
+- **Actual:** `HelpAboutDialog.quickHelpText()` says `Completed-<Year>.json` (capital `C`), which is wrong on case-sensitive Linux filesystems.
+- **Root Cause / Notes:** Typo in help string.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-45 — `CompletedLogActivity` infinite reload/re-layout loop, rotation spinner mismatch, and large export payload in `Bundle`
+
+- **Status:** Verified
+- **Severity:** Critical
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Fixed In:** `v0.1.8`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/CompletedLogActivity.java:43-244`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/BaseScreenActivity.java:96-112`
+- **Expected:** Selecting a year or project in `CompletedLogActivity` loads the log once, preserves selections on rotation, and exports large logs safely.
+- **Actual:**
+  1. `loadForSelectedYear()` called `bindSpinnerChoices(projectSpinner, ...)` (which calls `projectSpinner.setAdapter(...)`) inside `updatingFilters = true` and reset `updatingFilters = false` in `finally`. On Android, `setAdapter()` schedules an asynchronous layout pass that fires `OnItemSelectedListener.onItemSelected` *after* `updatingFilters` is `false`. Without `CompletedLogDialog`'s `lastQueryKey` guard, this triggered an infinite `onItemSelected -> loadForSelectedYear() -> setAdapter()` loop reading disk and invalidating the menu every frame (reproduced live during `ScreensUiMockupTest`).
+  2. On rotation, `onCreate()` populated `projectSpinner` for the latest year before `onRestoreInstanceState()` restored spinner positions.
+  3. Storing full CSV/JSON `pendingExportPayload` directly in `outState` `Bundle` risked `TransactionTooLargeException` on large logs.
+- **Root Cause / Notes:** Migration from `CompletedLogDialog` dropped the `lastQueryKey` deduplication guard and persisted raw export text in `Bundle`.
+- **Resolution:** Added `lastQueryKey` / `loadedYear` deduplication and `reloadYearEntries()` split in `CompletedLogActivity.java`, preserved selected year/project IDs across rotation via lightweight `Bundle` keys, and replaced raw `pendingExportPayload` in `outState` with a lightweight `ExportRequest(json, year, projectId)` record. Verified with `:android-app:testDebugUnitTest` (including `ScreensUiMockupTest` rendering `completed_log_screen.png` and `AndroidScreensTest`), `checkstyleMain`/`checkstyleTest`, `pmdMain`/`pmdTest`, and `spotbugsMain`/`spotbugsTest`.
+
+### BUG-AND-46 — `ProjectsActivity` Share success reopens legacy `ProjectsDialog` popup and loses Share Result on rotation
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/ProjectsDialogSupport.java:160-173`, `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/ProjectsDialog.java:68-83`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/ProjectsActivity.java:90-92, 123-126, 204-230`, `android-app/src/main/java/com/gavel/checklist/android/MainActivityDialogRouter.java:291-312`
+- **Expected:** Completing Share from `ProjectsActivity` shows a standalone Share Result dialog without reopening legacy `ProjectsDialog`, and preserves the Share Result dialog across rotation.
+- **Actual:** `ProjectsDialogSupport.handleShareSuccess()` ignores `ctx.reopen()` and calls `ProjectsDialog.showShareResult()`, whose `"Done"` button and `onCancel` reopen the legacy `ProjectsDialog` modal popup on top of `ProjectsActivity`. Pressing Back to `MainActivity` while Share/Join is in flight also routes through legacy `ProjectsDialog`, and `ProjectsActivity.showShareResultDialog()` omits `ShareProjectResult` fields from its draft bundle so rotating loses the dialog.
+- **Root Cause / Notes:** `ProjectsDialogSupport` remained coupled to `ProjectsDialog.showShareResult` after `ProjectsActivity` was introduced.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-47 — `CategoriesCardAdapter` hides Detach on waterfall chain tails and leaves Move Up/Down enabled on invalid nodes
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/CategoriesCardAdapter.java:132-160`
+- **Expected:** Any category participating in a waterfall chain (head, middle, or tail) can be detached, and Move Up/Down buttons are disabled when a category has no predecessor/successor.
+- **Actual:** `CategoriesCardAdapter.CategoryHolder.bind` sets `detachBtn.setVisibility(nextCat == null ? View.GONE : View.VISIBLE)`, hiding **Detach** on every chain's terminal category (`nextCategoryId == null` even though it has an incoming predecessor). Meanwhile `button_cat_up` and `button_cat_down` remain enabled on standalone/head/tail nodes, throwing `IllegalArgumentException` error dialogs when tapped.
+- **Root Cause / Notes:** Visibility check only inspected outgoing `nextCategoryId` instead of incoming predecessor links as well.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-48 — `RecurringSectionAdapter` & `RecurringTasksActivity` column header misalignment, broken card borders, wrong `"task"` badge, dropped orphans, and unpersisted collapse state
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/RecurringSectionAdapter.java:63-99, 152-177, 211-219`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/RecurringTasksActivity.java:33, 81-87, 148-153`, `android-app/src/main/res/layout/item_category_header.xml:86-119`, `android-app/src/main/res/layout/item_recurring_row.xml:23-73`, `android-app/build/mockups/recurring_screen.png`
+- **Expected:** `RecurringTasksActivity` cards match `MainActivity`'s framed card borders, aligned column headers, `"schedule"` count badges, orphan handling, and persistent collapse state.
+- **Actual:** Verified directly in `recurring_screen.png` and source:
+  1. Reusing `item_category_header.xml` (`48dp` leading `Space` + 3 labels) over `item_recurring_row.xml` (no leading `Space` + 4 columns: `82dp` Next Run + `wrap_content` Frequency + `wrap_content` Project + `weight=1` Title) shifts `NEXT RUN` over the `Weekly` pill and `FREQUENCY` over the `General` pill, with no header for Project.
+  2. `RecurringSectionAdapter` never applies `bg_card_top` / `bg_card_middle` / `bg_card_bottom`, leaving flat side/bottom edges on rows and rounded bottom borders under expanded headers.
+  3. Section count badge uses `R.plurals.task_count` (`"1 task"`) while the bottom bar says `"1 schedule"`.
+  4. Orphaned schedules (deleted category) are dropped by `submitData` while still counted in `summary`, and `collapsedIds` is an unpersisted in-memory `HashSet` lost on rotation/reopen.
+- **Root Cause / Notes:** `RecurringSectionAdapter` reused `item_category_header.xml` via positional child mutation without adapting widths, card backgrounds, plurals, orphan buckets, or state persistence.
+- **Decision:** Keep the **3 aligned columns** (`NEXT RUN | FREQUENCY | SCHEDULE`) with the Project pill inline/sub-line inside the `SCHEDULE` column; share persisted collapsed category IDs with `MainActivity`.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-49 — `TemplateDetailActivity` applies stale saved template, silently discards unsaved edits on Back, and loses item editor on rotation
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/TemplateDetailActivity.java:40-50, 102-133, 152-155`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/BaseScreenActivity.java:44-55`, `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/TemplatesDialogSupport.java:295-336`
+- **Expected:** Apply uses current edits (or prompts to save), Back/Up warns before discarding unsaved edits, and rotating while an item editor / Apply dialog is open restores the dialog and typed fields.
+- **Actual:** Toolbar **Apply** passes `existing` directly, ignoring unsaved `nameField` / `draftItems` changes; Back/Up calls `finish()` immediately without unsaved-changes confirmation; `TemplateDetailActivity.onCreate` never calls `savedDialogDraft(savedInstanceState)` and `TemplatesDialogSupport.showItemEditor` only captures template-level draft fields rather than item editor fields.
+- **Root Cause / Notes:** `TemplateDetailActivity` wired toolbar actions and state restoration only for the top-level list, not dirty-state checks or nested item dialogs.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-50 — Android Recurring Tasks & Notes edit dialogs lack a Delete action (undocumented long-press only)
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/RecurringTasksDialog.java:186-214`, `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/NotesDialog.java:320-349`, `android-app/src/main/res/layout/item_recurring_row.xml`, `android-app/src/main/res/layout/item_note_card.xml`
+- **Expected:** Editing an existing Recurring Schedule or Note offers a visible **Delete** button (matching `TaskEditorDialog` and `TemplatesActivity`/`CategoriesActivity`/`ProjectsActivity`).
+- **Actual:** Neither `RecurringTasksDialog.showStandaloneEditor()` nor `NotesDialog.showStandaloneEditor()` includes a `"Delete"` button, and neither row/card layout provides a Delete button or menu, making deletion discoverable only via an undocumented long-press.
+- **Root Cause / Notes:** Legacy list dialogs previously had a separate action-picker menu with Delete; migrating to tap-to-edit skipped adding Delete to the standalone editors.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-51 — `CategoriesActivity.promptInsertDirection` leaks unmanaged `AlertDialog` on rotation
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/CategoriesActivity.java:100-110`
+- **Expected:** All dialogs opened from `CategoriesActivity` use `DialogUiSupport.showManaged(...)` so they are cleanly dismissed on rotation.
+- **Actual:** `promptInsertDirection` calls `new MaterialAlertDialogBuilder(this)...show()` directly, leaking the dialog window if rotated while open.
+- **Root Cause / Notes:** Missed `DialogUiSupport.showManaged` wrapper during `v0.1.8` migration.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-52 — `TextViewerActivity` passes diagnostic log body through `Intent` extras (`TransactionTooLargeException` risk) and reads log on UI thread
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/TextViewerActivity.java:25-39, 82-92`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/HelpAboutActivity.java:56-64`, `android-app/src/main/java/com/gavel/checklist/android/app/DiagnosticLogManager.java:19-59`
+- **Expected:** Opening Diagnostic Log avoids Binder `TransactionTooLargeException` and offloads log file reading from the main UI thread.
+- **Actual:** `DiagnosticLogManager.readRecentLogTail` caps only by line count (`200` lines) with no byte cap on a 1 MB log file, `HelpAboutActivity` reads the file synchronously on the UI thread via `Files.readAllLines`, and `TextViewerActivity` passes the entire body string in `Intent` extras (`EXTRA_BODY`).
+- **Root Cause / Notes:** Text content was passed directly in `Intent` extras instead of passing a content-source enum/identifier and capping tail bytes.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-53 — `ProjectsCardAdapter` hides Delete for `General` project (parity regression) and leaves Share enabled when Drive sync is off
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/ProjectsCardAdapter.java:105-109`
+- **Expected:** `General` can be deleted when unreferenced (matching Desktop and `CatalogAndWaterfallService`), and **Share** is disabled when Google Drive sync is not connected (matching **Join Shared** and Desktop).
+- **Actual:** `ProjectsCardAdapter.bind` hides `deleteBtn` whenever `isDefault` (`SeedData.GENERAL_PROJECT_ID`) is true, and leaves `shareBtn` visible/enabled when Drive sync is off.
+- **Root Cause / Notes:** `ProjectsCardAdapter` conflated `General`'s share restriction with delete eligibility.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-54 — Android secondary screen sync lifecycle gaps (lost `WorkManager` promotion on background, no live sync refresh, switch-account sign-out race, duplicate cold-start work)
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/BaseScreenActivity.java:89-94`, `android-app/src/main/java/com/gavel/checklist/android/MainActivity.java:97, 105-124`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/SettingsActivity.java:47-52, 81-101`, `android-app/src/main/java/com/gavel/checklist/android/MainActivityDialogRouter.java:244-282`, `android-app/src/main/java/com/gavel/checklist/android/sync/AndroidSyncController.java:114-123`
+- **Expected:** Backgrounding from any secondary screen promotes pending debounced edits to `WorkManager`, active secondary screens refresh on remote sync completion, switching Google accounts does not corrupt signed-in state on cancel/rotation, and cold launch does not duplicate `refreshAll()`.
+- **Actual:**
+  1. `BaseScreenActivity` does not call `syncController.onForegroundStop()` in `onStop()`, so backgrounding within 6 seconds of editing on a secondary screen drops `WorkManager` promotion.
+  2. Only `ProjectsActivity` and `SettingsActivity` attach a `SyncStatusListener`; the other data screens never refresh when a sync completes.
+  3. Switching accounts calls `signInClient.signOut()` before launching the picker; cancelling or rotating leaves `GoogleSignIn` signed out while `syncEnabled` stays `true` and `connectedEmail` still shows the old account.
+  4. `MainActivity` runs `refreshAll()` in both `onCreate()` and `onStart()` on cold launch, and returning from any secondary screen (including `HelpAboutActivity` or `SettingsActivity`) fires an extra `syncNow()`.
+- **Root Cause / Notes:** Sync foreground lifecycle remained tied solely to `MainActivity` after secondary screens became separate Activities.
+- **Decision:** Share persisted collapsed category IDs with `MainActivity` and trigger the full Drive sync on return to `MainActivity` **only if edits were made** on the secondary screen.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-55 — `item_category_manage_card.xml` clips `↑`/`↓` arrows inside `48dp` Material3 buttons (`padding` not zeroed)
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/res/layout/item_category_manage_card.xml:66-82`, `android-app/build/mockups/categories_screen.png` (compare `item_template_item_row.xml:40-60`)
+- **Expected:** `↑` and `↓` symbols render centered and unclipped inside `button_cat_up` and `button_cat_down`.
+- **Actual:** Visually confirmed in `categories_screen.png`: `button_cat_up` and `button_cat_down` render as blank white rectangles because they specify `layout_width="48dp"` with `Widget.Material3.Button.OutlinedButton` without `android:padding="0dp"`, `android:insetTop="0dp"`, or `android:insetBottom="0dp"` (which `item_template_item_row.xml` sets), leaving `0dp` content width after Material3's default `24dp` horizontal padding.
+- **Root Cause / Notes:** Missing zero-padding attributes on compact icon-width MaterialButtons.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-56 — Portrait phone (`360dp`) Task title column squeezed by `116dp` fixed Project column; filter spinners truncate `"All Projects"`/`"All Categories"` and differ across screens
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/res/values/dimens.xml:4-6`, `android-app/src/main/res/layout/activity_main.xml:50-100`, `android-app/src/main/res/layout/activity_list_screen.xml:27-88`, mockups `android-app/build/mockups/main_populated_tasks.png`, `main_populated_tasks_dark.png`, `recurring_screen.png`
+- **Expected:** Task titles have comfortable reading width on `360dp` portrait phones, default `"All Projects"` / `"All Categories"` filter labels fit cleanly without truncation, and filter bars share consistent visual styling.
+- **Actual:** Verified directly in `main_populated_tasks.png`, `main_populated_tasks_dark.png`, and `recurring_screen.png`:
+  1. `col_project_width = 116dp` (plus `48dp` Done + `74dp` Due + padding/margins) leaves only ~75–85dp for Task titles on `360dp` phones, truncating short titles to 2 lines with ellipsis (`"Submit final changelog ..."`, `"Review Google Dri..."`, `"Archive completed..."`) while leaving unused whitespace to the right of short pills like `Home` and `Release`.
+  2. Filter spinners visibly truncate `"All Project.."`, `"All Categ.."`, and `"All Categori.."`.
+  3. `activity_list_screen.xml` stacks labels above spinners with a `1dp` accent divider, differing from `MainActivity`'s icon-prefixed filter bar and `2dp` divider.
+- **Root Cause / Notes:** Fixed `116dp` Project column width and cramped dual-spinner horizontal layout on `360dp` width.
+- **Decision:** Use **Option C** on narrow Android portrait phones (`360dp`): move Due + Project pills onto a compact metadata sub-line below the Task title so Task titles get full row width (keeping the horizontal multi-column table layout on wider `w520dp+` screens).
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-57 — Unconstrained pill rows in `item_note_card.xml`/`item_completed_log_row.xml`, empty subtitle gap, missing `[Shared]` badges in secondary filters, and deleted-entity edit draft fallback
+
+- **Status:** Open
+- **Severity:** Low
+- **Area:** Android UI
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/main/res/layout/item_note_card.xml:22-50`, `android-app/src/main/res/layout/item_completed_log_row.xml:22-58`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/BaseScreenActivity.java:114-137`, `RecurringTasksActivity.java:118-120`, `NotesDialogSupport.java:220-222`, `CompletedLogDialog.java:269-271`, `TaskEditorDialog.java:53-70`
+- **Expected:** Long project/category names never clip metadata pills off-screen; empty subtitles collapse cleanly; secondary Project filters show `[Shared]` badges; and rotating an edit dialog whose target was remotely deleted notifies/closes cleanly.
+- **Actual:**
+  1. `item_note_card.xml` and `item_completed_log_row.xml` lay out metadata pills in a single-row `LinearLayout` with no `ellipsize` or wrapping (`ChipGroup`).
+  2. `BaseScreenActivity.setTextIfPresent` leaves `text_empty_subtitle` `VISIBLE` with `14dp` bottom margin when `emptySubtitleRes == 0` (`CategoriesActivity`, `ProjectsActivity`).
+  3. `RecurringTasksActivity`, `NotesDialogSupport`, and `CompletedLogDialog` omit `" [Shared]"` from Project filter choices.
+  4. Rotating an open edit dialog after background sync deletes that entity silently reopens the dialog as `"New ..."` instead of closing/informing the user.
+- **Root Cause / Notes:** Minor layout and state-edge polish gaps in `v0.1.8`.
+- **Resolution:** *(fill when fixed)*
+
+### TEST-UI-01 — Missing UI mockup snapshots for Desktop UI (Android 11-screen suite added)
+
+- **Status:** Open
+- **Severity:** Low
+- **Area:** Tests / QA
+- **Found In:** `v0.1.8`
+- **Location:** `android-app/src/test/java/com/gavel/checklist/UiMockupTest.java`, `android-app/src/test/java/com/gavel/checklist/ScreensUiMockupTest.java`, `android-app/build/mockups/*.png`
+- **Expected:** Headless UI mockup tests cover all Android full-screen screens and Desktop UI, and `item_task_row.png` reflects the US date format (`MM/dd/yyyy`) used at runtime.
+- **Actual:** Android now generates all 16 Skia PNG mockups across all 11 Activities (`UiMockupTest` + `ScreensUiMockupTest`) and `item_task_row.png` uses `"12/27/2026"`, while Desktop UI still lacks automated visual snapshots.
+- **Root Cause / Notes:** Android coverage completed in `ScreensUiMockupTest`; Desktop UI snapshot generation remains optional.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-CORE-43 — Copy shared project and its items into a private project for the current user when owner leaves or Drive folder access is revoked/trashed
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Core / Sync
+- **Found In:** `v0.1.8`
+- **Location:** `sync-core/src/main/java/com/gavel/checklist/core/sync/SharedProjectSync.java:140-156, 232-260`, `sync-core/src/main/java/com/gavel/checklist/core/service/ChecklistService.java:78-87`, `sync-core/src/main/java/com/gavel/checklist/core/storage/LocalRepository.java`
+- **Expected:** If the owner leaves a shared project or revokes/trashes Drive folder access, the affected user's local tasks, recurring schedules, templates, notes, and logs are preserved by copying the shared project into a new private project for the current user (instead of deleting their local data or failing indefinitely).
+- **Actual:** When `syncedProject.deleted()` is true (owner deleted/left), `SharedProjectSync.syncSharedProject()` calls `repository.removeProjectEntities(...)`, wiping the user's local project data; when Drive folder access is revoked or trashed (HTTP 403/404), sync fails with an error without offering/performing a private-copy recovery.
+- **Root Cause / Notes:** `SharedProjectSync` currently treats remote descriptor deletion as a hard local removal and treats revoked/missing shared folders as fatal sync errors.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-32 — Upgrade Desktop `RecurringTasksDialog` to collapsible Category cards with Project/Category filters for parity with Android
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Desktop UI
+- **Found In:** `v0.1.8`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/RecurringTasksDialog.java`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/RecurringTasksActivity.java`, `docs/REQUIREMENTS.md:57-66, 121`
+- **Expected:** Desktop Recurring Tasks displays collapsible Category cards with Project/Category filters and `[Shared]` project badges, matching Android `RecurringTasksActivity` per `REQUIREMENTS.md` cross-platform parity.
+- **Actual:** Desktop `RecurringTasksDialog` renders a flat, ungrouped `JList` with no Category grouping and no Project/Category filters.
+- **Root Cause / Notes:** `BUG-AND-37` upgraded Android Recurring Tasks to collapsible Category cards and filters in `v0.1.8` without updating Desktop `RecurringTasksDialog`.
+- **Resolution:** *(fill when fixed)*
 
 <!--
 ### BUG-001 — Short descriptive title

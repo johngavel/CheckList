@@ -34,14 +34,25 @@ import java.util.stream.Collectors;
 /** Full-screen Completed Log screen with Year/Project filters and CSV/JSON SAF export. */
 public final class CompletedLogActivity extends BaseScreenActivity {
 
-  private static final String STATE_EXPORT_PAYLOAD = "completed_log_export_payload";
+  private static final String STATE_SELECTED_YEAR = "completed_log_selected_year";
+  private static final String STATE_SELECTED_PROJECT = "completed_log_selected_project";
+  private static final String STATE_EXPORT_JSON = "completed_log_export_json";
+  private static final String STATE_EXPORT_YEAR = "completed_log_export_year";
+  private static final String STATE_EXPORT_PROJECT = "completed_log_export_project";
+
+  private record ExportRequest(boolean json, int year, String projectId) {}
 
   private Spinner yearSpinner;
   private Spinner projectSpinner;
   private CompletedLogAdapter adapter;
   private boolean updatingFilters;
+  private String lastQueryKey;
+  private int loadedYear = -1;
+  private List<CompletedLogEntry> loadedYearEntries = List.of();
   private List<CompletedLogEntry> currentFiltered = List.of();
-  private String pendingExportPayload;
+  private String restoredYearId;
+  private String restoredProjectId;
+  private ExportRequest pendingExport;
 
   private final ActivityResultLauncher<String> exportCsvLauncher =
       registerForActivityResult(
@@ -55,7 +66,16 @@ public final class CompletedLogActivity extends BaseScreenActivity {
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     if (savedInstanceState != null) {
-      this.pendingExportPayload = savedInstanceState.getString(STATE_EXPORT_PAYLOAD);
+      this.restoredYearId = savedInstanceState.getString(STATE_SELECTED_YEAR);
+      this.restoredProjectId = savedInstanceState.getString(STATE_SELECTED_PROJECT);
+      int exportYear = savedInstanceState.getInt(STATE_EXPORT_YEAR, -1);
+      if (exportYear > 0) {
+        this.pendingExport =
+            new ExportRequest(
+                savedInstanceState.getBoolean(STATE_EXPORT_JSON, false),
+                exportYear,
+                savedInstanceState.getString(STATE_EXPORT_PROJECT, ""));
+      }
     }
     initScreenServices(R.layout.activity_list_screen, getString(R.string.action_completed_log));
     findViewById(R.id.fab_screen_add).setVisibility(View.GONE);
@@ -68,8 +88,18 @@ public final class CompletedLogActivity extends BaseScreenActivity {
   @Override
   protected void onSaveInstanceState(@NonNull Bundle outState) {
     super.onSaveInstanceState(outState);
-    if (pendingExportPayload != null) {
-      outState.putString(STATE_EXPORT_PAYLOAD, pendingExportPayload);
+    String year = DialogUiSupport.selectedChoiceId(yearSpinner);
+    if (year != null) {
+      outState.putString(STATE_SELECTED_YEAR, year);
+    }
+    String proj = DialogUiSupport.selectedChoiceId(projectSpinner);
+    if (proj != null) {
+      outState.putString(STATE_SELECTED_PROJECT, proj);
+    }
+    if (pendingExport != null) {
+      outState.putBoolean(STATE_EXPORT_JSON, pendingExport.json());
+      outState.putInt(STATE_EXPORT_YEAR, pendingExport.year());
+      outState.putString(STATE_EXPORT_PROJECT, pendingExport.projectId());
     }
   }
 
@@ -113,7 +143,7 @@ public final class CompletedLogActivity extends BaseScreenActivity {
           @Override
           public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
             if (!updatingFilters) {
-              loadForSelectedYear();
+              loadForSelectedYear(false);
             }
           }
 
@@ -133,6 +163,8 @@ public final class CompletedLogActivity extends BaseScreenActivity {
 
   @Override
   protected void refreshContent() {
+    this.lastQueryKey = null;
+    this.loadedYear = -1;
     try {
       List<Integer> years = new ArrayList<>(service().listCompletedLogYears());
       if (years.isEmpty()) {
@@ -142,41 +174,36 @@ public final class CompletedLogActivity extends BaseScreenActivity {
       for (int y : years) {
         yearChoices.add(new UiFormatters.ComboChoice(String.valueOf(y), String.valueOf(y)));
       }
+      String selectedYear =
+          restoredYearId != null ? restoredYearId : DialogUiSupport.selectedChoiceId(yearSpinner);
+      this.restoredYearId = null;
       updatingFilters = true;
       try {
-        bindSpinnerChoices(yearSpinner, yearChoices, DialogUiSupport.selectedChoiceId(yearSpinner));
+        bindSpinnerChoices(yearSpinner, yearChoices, selectedYear);
       } finally {
         updatingFilters = false;
       }
-      loadForSelectedYear();
+      loadForSelectedYear(true);
     } catch (IOException ex) {
       DialogUiSupport.showError(this, "Failed to load completed log years", ex);
     }
   }
 
-  private void loadForSelectedYear() {
-    String yearRaw = DialogUiSupport.selectedChoiceId(yearSpinner);
-    int year =
-        yearRaw == null || yearRaw.isBlank()
-            ? LocalDate.now().getYear()
-            : Integer.parseInt(yearRaw);
+  private void loadForSelectedYear(boolean forceReload) {
+    int year = resolveSelectedYear();
+    String requestedProj = nonNull(restoredProjectId != null
+        ? restoredProjectId
+        : DialogUiSupport.selectedChoiceId(projectSpinner));
+    if (!forceReload && (year + ":" + requestedProj).equals(lastQueryKey)) {
+      return;
+    }
     try {
-      List<CompletedLogEntry> yearEntries = service().listCompletedLogs(year);
-      List<Project> activeProjects = service().listProjects();
-      updatingFilters = true;
-      try {
-        bindSpinnerChoices(
-            projectSpinner,
-            CompletedLogDialog.buildProjectChoices(activeProjects, yearEntries),
-            DialogUiSupport.selectedChoiceId(projectSpinner));
-      } finally {
-        updatingFilters = false;
+      if (forceReload || year != loadedYear) {
+        reloadYearEntries(year, requestedProj);
       }
-      String projId = DialogUiSupport.selectedChoiceId(projectSpinner);
-      this.currentFiltered =
-          yearEntries.stream()
-              .filter(e -> projId == null || projId.isEmpty() || projId.equals(e.projectId()))
-              .collect(Collectors.toList());
+      String normalizedProj = nonNull(DialogUiSupport.selectedChoiceId(projectSpinner));
+      this.lastQueryKey = year + ":" + normalizedProj;
+      this.currentFiltered = filterByProject(loadedYearEntries, normalizedProj);
       adapter.submitData(currentFiltered);
       String summary =
           currentFiltered.size() == 1 ? "1 entry" : currentFiltered.size() + " entries";
@@ -188,14 +215,52 @@ public final class CompletedLogActivity extends BaseScreenActivity {
     }
   }
 
+  private void reloadYearEntries(int year, String requestedProj) throws IOException {
+    List<CompletedLogEntry> yearEntries = service().listCompletedLogs(year);
+    List<Project> activeProjects = service().listProjects();
+    this.loadedYear = year;
+    this.loadedYearEntries = yearEntries;
+    updatingFilters = true;
+    try {
+      bindSpinnerChoices(
+          projectSpinner,
+          CompletedLogDialog.buildProjectChoices(activeProjects, yearEntries),
+          requestedProj);
+    } finally {
+      updatingFilters = false;
+    }
+    this.restoredProjectId = null;
+  }
+
+  private static String nonNull(String value) {
+    return value == null ? "" : value;
+  }
+
+  private int resolveSelectedYear() {
+    String yearRaw = DialogUiSupport.selectedChoiceId(yearSpinner);
+    return yearRaw == null || yearRaw.isBlank()
+        ? LocalDate.now().getYear()
+        : Integer.parseInt(yearRaw);
+  }
+
+  private static List<CompletedLogEntry> filterByProject(
+      List<CompletedLogEntry> entries, String projectId) {
+    if (projectId == null || projectId.isEmpty()) {
+      return new ArrayList<>(entries);
+    }
+    return entries.stream()
+        .filter(e -> projectId.equals(e.projectId()))
+        .collect(Collectors.toList());
+  }
+
   private void triggerExport(boolean json) {
     if (currentFiltered.isEmpty()) {
       return;
     }
-    String year = DialogUiSupport.selectedChoiceId(yearSpinner);
+    int year = resolveSelectedYear();
+    String projId = DialogUiSupport.selectedChoiceId(projectSpinner);
+    this.pendingExport = new ExportRequest(json, year, projId == null ? "" : projId);
     String name = "completed-" + year + (json ? ".json" : ".csv");
-    this.pendingExportPayload =
-        json ? LogExporter.toJson(currentFiltered) : LogExporter.toCsv(currentFiltered);
     if (json) {
       exportJsonLauncher.launch(name);
     } else {
@@ -204,8 +269,19 @@ public final class CompletedLogActivity extends BaseScreenActivity {
   }
 
   private void writeExport(android.net.Uri uri) {
-    String payload = pendingExportPayload;
-    this.pendingExportPayload = null;
-    MainActivityDialogRouter.writeExportUri(this, uri, payload);
+    ExportRequest req = pendingExport;
+    this.pendingExport = null;
+    if (req == null || uri == null) {
+      return;
+    }
+    try {
+      List<CompletedLogEntry> entries =
+          req.year() == loadedYear ? loadedYearEntries : service().listCompletedLogs(req.year());
+      List<CompletedLogEntry> filtered = filterByProject(entries, req.projectId());
+      String payload = req.json() ? LogExporter.toJson(filtered) : LogExporter.toCsv(filtered);
+      MainActivityDialogRouter.writeExportUri(this, uri, payload);
+    } catch (IOException ex) {
+      DialogUiSupport.showError(this, "Failed to export completed log", ex);
+    }
   }
 }
