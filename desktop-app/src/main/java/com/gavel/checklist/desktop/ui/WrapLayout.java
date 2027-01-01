@@ -22,7 +22,7 @@ import javax.swing.SwingUtilities;
 /**
  * {@link FlowLayout} subclass that computes wrapped preferred heights as container width shrinks.
  */
-final class WrapLayout extends FlowLayout {
+public final class WrapLayout extends FlowLayout {
 
   WrapLayout(int align, int hgap, int vgap) {
     super(align, hgap, vgap);
@@ -96,7 +96,7 @@ final class WrapLayout extends FlowLayout {
     return dim;
   }
 
-  static JScrollPane createCanvasScrollPane(ViewportTrackingPanel canvas, int pad) {
+  public static JScrollPane createCanvasScrollPane(ViewportTrackingPanel canvas, int pad) {
     canvas.setLayout(new BoxLayout(canvas, BoxLayout.Y_AXIS));
     canvas.setOpaque(true);
     canvas.setBorder(BorderFactory.createEmptyBorder(pad, pad, pad, pad));
@@ -108,7 +108,7 @@ final class WrapLayout extends FlowLayout {
   }
 
   /** Panel that stretches horizontally to match its enclosing {@link JScrollPane} viewport. */
-  static final class ViewportTrackingPanel extends JPanel implements Scrollable {
+  public static final class ViewportTrackingPanel extends JPanel implements Scrollable {
     private static final int UNIT_SCROLL = 16;
 
     @Override

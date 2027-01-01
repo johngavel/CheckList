@@ -30,6 +30,7 @@ import com.gavel.checklist.android.ui.dialogs.DialogUiSupport;
 import com.gavel.checklist.android.ui.dialogs.HelpAboutDialog;
 import com.gavel.checklist.android.ui.dialogs.NotesDialog;
 import com.gavel.checklist.android.ui.dialogs.ProjectsDialog;
+import com.gavel.checklist.android.ui.dialogs.ProjectsDialogSupport;
 import com.gavel.checklist.android.ui.dialogs.RecurringTasksDialog;
 import com.gavel.checklist.android.ui.dialogs.SettingsDialog;
 import com.gavel.checklist.android.ui.dialogs.TaskEditorDialog;
@@ -191,7 +192,7 @@ public final class MainActivityDialogRouter {
   private static void bindChoices(
       Context context, Spinner spinner, List<UiFormatters.ComboChoice> choices, String prevId) {
     ArrayAdapter<UiFormatters.ComboChoice> arr =
-        new ArrayAdapter<>(context, android.R.layout.simple_spinner_item, choices);
+        new ArrayAdapter<>(context, R.layout.spinner_filter_item, choices);
     arr.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
     spinner.setAdapter(arr);
     if (prevId != null) {
@@ -270,6 +271,7 @@ public final class MainActivityDialogRouter {
       Context context, AndroidSyncController syncController, ActivityResult result) {
     Intent data = result.getData();
     if (result.getResultCode() == Activity.RESULT_CANCELED || data == null) {
+      reconcileCancelledSwitchSignIn(context, syncController);
       return;
     }
     try {
@@ -280,9 +282,19 @@ public final class MainActivityDialogRouter {
     } catch (ApiException ex) {
       int code = ex.getStatusCode();
       if (code == GoogleSignInStatusCodes.SIGN_IN_CANCELLED || code == CommonStatusCodes.CANCELED) {
+        reconcileCancelledSwitchSignIn(context, syncController);
         return;
       }
       DialogUiSupport.showError(context, "Google Sign-In failed (" + code + ")", ex);
+    }
+  }
+
+  private static void reconcileCancelledSwitchSignIn(
+      Context context, AndroidSyncController syncController) {
+    if (syncController != null
+        && syncController.isSyncEnabled()
+        && !ChecklistApp.from(context).tokenProvider().isConfigured()) {
+      syncController.disableDriveSync();
     }
   }
 
@@ -301,13 +313,11 @@ public final class MainActivityDialogRouter {
       return;
     }
     if (outcome.isShare() && outcome.shareResult() != null) {
-      ProjectsDialog.showShareResult(
-          context, service, syncController, outcome.shareResult(), onLocalEdit);
+      ProjectsDialogSupport.showStandaloneShareResult(context, outcome.shareResult());
     } else if (!outcome.isShare() && outcome.joinedProject() != null) {
       onRefresh.run();
       Toast.makeText(context, "Joined '" + outcome.joinedProject().name() + "'", Toast.LENGTH_SHORT)
           .show();
-      ProjectsDialog.show(context, service, syncController, onLocalEdit);
     }
   }
 }

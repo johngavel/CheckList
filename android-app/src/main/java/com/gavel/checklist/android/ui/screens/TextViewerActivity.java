@@ -15,19 +15,58 @@ import android.view.MenuItem;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import com.gavel.checklist.R;
+import com.gavel.checklist.android.app.ChecklistApp;
+import com.gavel.checklist.android.app.DiagnosticLogManager;
 import com.gavel.checklist.android.ui.dialogs.DialogUiSupport;
+import com.gavel.checklist.android.ui.dialogs.HelpAboutDialog;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Full-screen scrollable text viewer used by HelpAboutActivity for Help, Licenses, and Logs. */
 public final class TextViewerActivity extends BaseScreenActivity {
 
+  /** Content source loaded by {@link TextViewerActivity}. */
+  public enum Source {
+    QUICK_HELP,
+    LICENSES,
+    DIAGNOSTIC_LOG
+  }
+
   private static final String EXTRA_TITLE = "viewer_title";
   private static final String EXTRA_BODY = "viewer_body";
+  private static final String EXTRA_SOURCE = "viewer_source";
   private static final String EXTRA_MONOSPACE = "viewer_monospace";
   private static final String EXTRA_SHAREABLE = "viewer_shareable";
 
+  private final ExecutorService loaderExecutor = Executors.newSingleThreadExecutor();
   private String titleText = "";
   private String bodyText = "";
   private boolean shareable;
+
+  static void openSource(Context context, Source source) {
+    Intent intent = new Intent(context, TextViewerActivity.class);
+    intent.putExtra(EXTRA_SOURCE, source.name());
+    switch (source) {
+      case QUICK_HELP -> {
+        intent.putExtra(EXTRA_TITLE, "Quick Help");
+        intent.putExtra(EXTRA_MONOSPACE, false);
+        intent.putExtra(EXTRA_SHAREABLE, false);
+      }
+      case LICENSES -> {
+        intent.putExtra(EXTRA_TITLE, "Open Source Licenses");
+        intent.putExtra(EXTRA_MONOSPACE, true);
+        intent.putExtra(EXTRA_SHAREABLE, false);
+      }
+      case DIAGNOSTIC_LOG -> {
+        intent.putExtra(EXTRA_TITLE, "Diagnostic Log");
+        intent.putExtra(EXTRA_MONOSPACE, true);
+        intent.putExtra(EXTRA_SHAREABLE, true);
+      }
+    }
+    context.startActivity(intent);
+  }
 
   static void open(
       Context context, String title, String body, boolean monospace, boolean allowShare) {
@@ -43,14 +82,62 @@ public final class TextViewerActivity extends BaseScreenActivity {
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     this.titleText = nonNull(getIntent().getStringExtra(EXTRA_TITLE));
-    this.bodyText = nonNull(getIntent().getStringExtra(EXTRA_BODY));
     this.shareable = getIntent().getBooleanExtra(EXTRA_SHAREABLE, false);
     initScreenServices(R.layout.activity_text_viewer, titleText);
     TextView body = findViewById(R.id.text_viewer_body);
-    body.setText(bodyText);
     if (getIntent().getBooleanExtra(EXTRA_MONOSPACE, false)) {
       body.setTypeface(Typeface.MONOSPACE);
     }
+    String sourceName = getIntent().getStringExtra(EXTRA_SOURCE);
+    if (sourceName != null) {
+      loadFromSource(Source.valueOf(sourceName), body);
+    } else {
+      this.bodyText = nonNull(getIntent().getStringExtra(EXTRA_BODY));
+      body.setText(bodyText);
+    }
+  }
+
+  private void loadFromSource(Source source, TextView bodyView) {
+    if (source == Source.QUICK_HELP || source == Source.LICENSES) {
+      this.bodyText =
+          source == Source.QUICK_HELP
+              ? HelpAboutDialog.quickHelpText()
+              : HelpAboutDialog.readBundledNotices(this);
+      bodyView.setText(bodyText);
+      return;
+    }
+    this.bodyText = "Loading...";
+    bodyView.setText(bodyText);
+    Path dataDir = ChecklistApp.from(this).dataDir();
+    loaderExecutor.execute(
+        () -> {
+          String loaded = readSourceAsync(source, dataDir);
+          runOnUiThread(
+              () -> {
+                if (isFinishing() || isDestroyed()) {
+                  return;
+                }
+                this.bodyText = loaded;
+                bodyView.setText(loaded);
+              });
+        });
+  }
+
+  private String readSourceAsync(Source source, Path dataDir) {
+    if (source == Source.LICENSES) {
+      return HelpAboutDialog.readBundledNotices(this);
+    }
+    try {
+      return DiagnosticLogManager.readRecentLogTail(dataDir);
+    } catch (IOException ex) {
+      return "Failed to read log: " + ex.getMessage();
+    }
+  }
+
+  @Override
+  protected void onDestroy() {
+    loaderExecutor.shutdownNow();
+    super.onDestroy();
   }
 
   @Override

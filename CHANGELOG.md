@@ -13,6 +13,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.1.9] — 2027-01-01
+
+### Fixed
+- **`:sync-core` (`BUG-CORE-42..43`):** Published session-scoped `lastCreatedProjectId`/`lastCreatedCategoryId` thread-safely via `volatile LastCreatedDefaults`, prioritized active main-screen filters over session defaults (clearing stale IDs on project delete/leave and category delete), and added `SharedProjectRecovery` to copy a shared project and its items into a new private project when the owner leaves or Drive folder access is revoked/trashed.
+- **`:desktop-app` (`BUG-DESK-29..32`, `TEST-UI-01`):** Made the task row Project column responsive (`112px` narrow / `208px` wide) with aligned header widths, cleared legacy `"desktop-user"` OAuth credentials with disconnect-generation guarding and `"Reconnect Google Drive"` UX, fixed `completed-<Year>.json` casing in Quick Help, upgraded `RecurringTasksDialog` to collapsible Category cards + Project/Category filters (`RecurringSectionPanel`), and added `DesktopUiMockupTest` snapshots.
+- **`:android-app` (`BUG-AND-46..57`):** Fixed `ProjectsActivity` Share Result flow & rotation state, `CategoriesCardAdapter` tail Detach + `↑`/`↓` enablement & button padding, `RecurringSectionAdapter` 3-column alignment + card borders + `schedule_count` + orphan bucket + shared collapse state, `TemplateDetailActivity` dirty-state & item-editor rotation, Delete buttons in Recurring/Notes editors, managed `promptInsertDirection` dialog, `TextViewerActivity` background log loading (`MAX_TAIL_CHARS`), `ProjectsCardAdapter` `General` Delete parity, secondary screen `WorkManager`/edit-only sync lifecycle & switch-account cancel reconciliation, Option C portrait task row sub-line layout (`<520dp`) + `layout-w520dp` table layout, and `ChipGroup` pill wrapping.
+- **Documentation (`REQ-01..03`, `DESIGN-08`):** Synchronized `REQUIREMENTS.md`, `DESIGN.md`, `PRIVACY_POLICY.md`, `PLAY_STORE_RELEASE.md`, `TEST_PLAN.md`, `TRACEABILITY_MATRIX.md`, `README.md`, and `BUGS.md` (Play Store publication deferred; GitHub Releases / Testing mode documented).
+
+### Verification
+- Verified `./ci.sh` (`166/166` passing tests: `74` `:sync-core`, `40` `:desktop-app`, `52` `:android-app`; JaCoCo line coverage `63.7%`) with zero Checkstyle, PMD, SpotBugs, `-Werror`, `codespell`, or Android Lint warnings.
+
+---
+
 ## [0.1.8] — 2027-01-01
 
 ### Added

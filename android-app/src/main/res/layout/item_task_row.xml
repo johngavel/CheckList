@@ -17,9 +17,9 @@
       android:gravity="center_vertical"
       android:minHeight="48dp"
       android:orientation="horizontal"
-      android:paddingVertical="4dp"
+      android:paddingVertical="8dp"
       android:paddingStart="4dp"
-      android:paddingEnd="10dp">
+      android:paddingEnd="12dp">
 
     <ImageButton
         android:id="@+id/button_complete_task"
@@ -29,53 +29,59 @@
         android:contentDescription="@string/cd_complete_task"
         android:src="@drawable/ic_check_circle"/>
 
-    <FrameLayout
-        android:layout_width="@dimen/col_due_width"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="6dp">
-
-      <TextView
-          android:id="@+id/text_task_due"
-          android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
-          android:maxLines="1"
-          android:paddingHorizontal="6dp"
-          android:paddingVertical="2dp"
-          android:textSize="11sp"
-          android:textStyle="bold"/>
-    </FrameLayout>
-
-    <FrameLayout
-        android:layout_width="@dimen/col_project_width"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="6dp">
-
-      <TextView
-          android:id="@+id/text_task_project"
-          android:layout_width="wrap_content"
-          android:layout_height="wrap_content"
-          android:background="@drawable/bg_pill"
-          android:drawablePadding="3dp"
-          android:ellipsize="end"
-          android:gravity="center_vertical"
-          android:maxLines="1"
-          android:paddingHorizontal="6dp"
-          android:paddingVertical="2dp"
-          android:textColor="@color/chip_fg"
-          android:textSize="11sp"
-          android:textStyle="bold"
-          app:drawableStartCompat="@drawable/ic_folder_micro"/>
-    </FrameLayout>
-
-    <TextView
-        android:id="@+id/text_task_title"
+    <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:textColor="@color/text_primary"
-        android:textSize="13sp"/>
+        android:orientation="vertical">
+
+      <TextView
+          android:id="@+id/text_task_title"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:ellipsize="end"
+          android:maxLines="2"
+          android:textColor="@color/text_primary"
+          android:textSize="14sp"/>
+
+      <LinearLayout
+          android:id="@+id/container_task_meta"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginTop="4dp"
+          android:gravity="center_vertical"
+          android:orientation="horizontal"
+          tools:ignore="InconsistentLayout">
+
+        <TextView
+            android:id="@+id/text_task_due"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:maxLines="1"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="2dp"
+            android:textSize="11sp"
+            android:textStyle="bold"/>
+
+        <TextView
+            android:id="@+id/text_task_project"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_pill"
+            android:drawablePadding="3dp"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:maxWidth="180dp"
+            android:maxLines="1"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="2dp"
+            android:textColor="@color/chip_fg"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            app:drawableStartCompat="@drawable/ic_folder_micro"/>
+      </LinearLayout>
+    </LinearLayout>
   </LinearLayout>
 
   <View

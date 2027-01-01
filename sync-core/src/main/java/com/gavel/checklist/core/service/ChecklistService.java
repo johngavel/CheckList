@@ -73,6 +73,7 @@ public final class ChecklistService {
     repository.runLocked(
         () -> {
           catalogService.deleteProject(projectId);
+          taskService.clearRememberedProject(projectId);
           return null;
         });
   }
@@ -84,6 +85,7 @@ public final class ChecklistService {
           catalogService.requireActiveSharedProject(projectId);
           taskService.discardReceiptsForProject(projectId);
           catalogService.leaveSharedProject(projectId);
+          taskService.clearRememberedProject(projectId);
           return null;
         });
   }
@@ -161,6 +163,7 @@ public final class ChecklistService {
     repository.runLocked(
         () -> {
           catalogService.deleteCategory(categoryId);
+          taskService.clearRememberedCategory(categoryId);
           return null;
         });
   }
@@ -193,36 +196,42 @@ public final class ChecklistService {
   }
 
   /**
-   * Resolves the initial Project ID for a new task: prefers the session's last created task's
-   * project if still active, then {@code activeFilterProjectId} if active, else {@code null}.
+   * Resolves the initial Project ID for a new task: prefers {@code activeFilterProjectId} if
+   * active, then the session's last created task's project if still active, else {@code null}.
    */
   public String resolveNewTaskProjectId(
       String activeFilterProjectId, List<Project> activeProjects) {
+    if (activeProjects == null || activeProjects.isEmpty()) {
+      return null;
+    }
     return resolveDefaultId(
-        taskService.lastCreatedProjectId(),
         activeFilterProjectId,
+        taskService.lastCreatedProjectId(),
         activeProjects.stream().map(Project::id).toList());
   }
 
   /**
-   * Resolves the initial Category ID for a new task: prefers the session's last created task's
-   * category if still active, then {@code activeFilterCategoryId} if active, else {@code null}.
+   * Resolves the initial Category ID for a new task: prefers {@code activeFilterCategoryId} if
+   * active, then the session's last created task's category if still active, else {@code null}.
    */
   public String resolveNewTaskCategoryId(
       String activeFilterCategoryId, List<Category> activeCategories) {
+    if (activeCategories == null || activeCategories.isEmpty()) {
+      return null;
+    }
     return resolveDefaultId(
-        taskService.lastCreatedCategoryId(),
         activeFilterCategoryId,
+        taskService.lastCreatedCategoryId(),
         activeCategories.stream().map(Category::id).toList());
   }
 
   private static String resolveDefaultId(
-      String sessionId, String filterId, List<String> activeIds) {
-    if (sessionId != null && !sessionId.isBlank() && activeIds.contains(sessionId)) {
-      return sessionId;
-    }
+      String filterId, String sessionId, List<String> activeIds) {
     if (filterId != null && !filterId.isBlank() && activeIds.contains(filterId)) {
       return filterId;
+    }
+    if (sessionId != null && !sessionId.isBlank() && activeIds.contains(sessionId)) {
+      return sessionId;
     }
     return null;
   }

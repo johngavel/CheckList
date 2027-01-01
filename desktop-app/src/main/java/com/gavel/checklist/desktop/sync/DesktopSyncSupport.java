@@ -6,6 +6,7 @@
 package com.gavel.checklist.desktop.sync;
 
 import com.gavel.checklist.core.model.Project;
+import com.gavel.checklist.core.service.ChecklistService;
 import com.gavel.checklist.core.storage.LocalRepository;
 import com.gavel.checklist.core.storage.SchemaVersionException;
 import com.gavel.checklist.core.sync.AuthException;
@@ -61,6 +62,10 @@ final class DesktopSyncSupport {
   interface SyncGateway {
     boolean isOAuthConfigured();
 
+    default boolean hasStoredCredential() {
+      return true;
+    }
+
     void connectInteractive() throws AuthException;
 
     void cancelInteractive();
@@ -74,6 +79,37 @@ final class DesktopSyncSupport {
 
     Project joinSharedProject(String folderLinkOrId)
         throws AuthException, SyncException, SchemaVersionException;
+
+    default void notifyOwnerLeavingSharedProject(String projectId) {}
+  }
+
+  static void persistSyncEnabled(LocalRepository repository, boolean enabled) throws IOException {
+    com.gavel.checklist.core.model.SyncState cur = repository.loadSyncState();
+    repository.saveSyncState(
+        new com.gavel.checklist.core.model.SyncState(
+            enabled, cur.driveFolderId(), cur.lastSyncAt(), cur.sharedLastSyncAt()));
+  }
+
+  static String formatSyncedBanner(SyncResult result) {
+    java.time.Instant at = result.syncedAt() == null ? java.time.Instant.now() : result.syncedAt();
+    return "Synced at "
+        + com.gavel.checklist.desktop.ui.DateFormats.formatLocalTime(
+            at, java.time.ZoneId.systemDefault());
+  }
+
+  static void runMidnightRollover(
+      ChecklistService service, List<SyncStatusListener> listeners, boolean shuttingDown) {
+    if (shuttingDown) {
+      return;
+    }
+    try {
+      service.generateDueRecurringTasks();
+    } catch (IOException ex) {
+      LOGGER.log(Level.WARNING, "Midnight recurring task evaluation failed", ex);
+    }
+    if (!shuttingDown) {
+      dispatchDataUpdated(listeners);
+    }
   }
 
   static SyncGateway createDefaultGateway(
@@ -81,44 +117,64 @@ final class DesktopSyncSupport {
     Objects.requireNonNull(repository, "repository must not be null");
     Objects.requireNonNull(tokenProvider, "tokenProvider must not be null");
     DriveSyncEngine engine = new DriveSyncEngine(repository, new DriveHttpClient(tokenProvider));
-    return new SyncGateway() {
-      @Override
-      public boolean isOAuthConfigured() {
-        return tokenProvider.isConfigured();
-      }
+    return new DefaultSyncGateway(tokenProvider, engine);
+  }
 
-      @Override
-      public void connectInteractive() throws AuthException {
-        tokenProvider.connectInteractive();
-      }
+  private static final class DefaultSyncGateway implements SyncGateway {
+    private final DesktopOAuthTokenProvider tokenProvider;
+    private final DriveSyncEngine engine;
 
-      @Override
-      public void cancelInteractive() {
-        tokenProvider.cancelInteractive();
-      }
+    private DefaultSyncGateway(DesktopOAuthTokenProvider tokenProvider, DriveSyncEngine engine) {
+      this.tokenProvider = tokenProvider;
+      this.engine = engine;
+    }
 
-      @Override
-      public void disconnect() throws IOException {
-        tokenProvider.disconnect();
-      }
+    @Override
+    public boolean isOAuthConfigured() {
+      return tokenProvider.isConfigured();
+    }
 
-      @Override
-      public SyncResult syncNow() throws AuthException, SyncException, SchemaVersionException {
-        return engine.syncNow();
-      }
+    @Override
+    public boolean hasStoredCredential() {
+      return tokenProvider.hasStoredCredential();
+    }
 
-      @Override
-      public ShareProjectResult shareProject(String projectId, String collaboratorEmail)
-          throws AuthException, SyncException, SchemaVersionException {
-        return engine.shareProject(projectId, collaboratorEmail);
-      }
+    @Override
+    public void connectInteractive() throws AuthException {
+      tokenProvider.connectInteractive();
+    }
 
-      @Override
-      public Project joinSharedProject(String folderLinkOrId)
-          throws AuthException, SyncException, SchemaVersionException {
-        return engine.joinSharedProject(folderLinkOrId);
-      }
-    };
+    @Override
+    public void cancelInteractive() {
+      tokenProvider.cancelInteractive();
+    }
+
+    @Override
+    public void disconnect() throws IOException {
+      tokenProvider.disconnect();
+    }
+
+    @Override
+    public SyncResult syncNow() throws AuthException, SyncException, SchemaVersionException {
+      return engine.syncNow();
+    }
+
+    @Override
+    public ShareProjectResult shareProject(String projectId, String collaboratorEmail)
+        throws AuthException, SyncException, SchemaVersionException {
+      return engine.shareProject(projectId, collaboratorEmail);
+    }
+
+    @Override
+    public Project joinSharedProject(String folderLinkOrId)
+        throws AuthException, SyncException, SchemaVersionException {
+      return engine.joinSharedProject(folderLinkOrId);
+    }
+
+    @Override
+    public void notifyOwnerLeavingSharedProject(String projectId) {
+      engine.notifyOwnerLeavingSharedProject(projectId);
+    }
   }
 
   static BannerStatus classifyFailure(

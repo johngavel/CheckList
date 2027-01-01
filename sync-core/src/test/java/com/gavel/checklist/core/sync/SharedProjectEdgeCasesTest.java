@@ -207,6 +207,100 @@ class SharedProjectEdgeCasesTest {
     assertTrue(queries.get(1).contains("includeItemsFromAllDrives=true"));
   }
 
+  @Test
+  void copySharedProjectToPrivate_preservesAllEntitiesAndClearsSharedFolder() throws Exception {
+    LocalRepository repo = new LocalRepository(tempDir.resolve("copy-test"));
+    ChecklistService svc = new ChecklistService(repo, Clock.fixed(T0, ZoneOffset.UTC));
+    svc.initialize();
+    Project shared = seedSharedProjectWithAllEntities(repo, svc);
+
+    Project copied = SharedProjectRecovery.copySharedProjectToPrivate(repo, shared.id(), T1);
+    assertTrue(copied != null && !copied.isShared());
+    assertEquals("Team Space", copied.name());
+    assertTrue(
+        svc.listTasks().stream()
+            .anyMatch(t -> "Shared Task".equals(t.title()) && copied.id().equals(t.projectId())));
+    assertEquals(1, svc.listRecurringTasks().size());
+    assertEquals(copied.id(), svc.listRecurringTasks().get(0).projectId());
+    assertEquals(1, svc.listNotes().size());
+    assertEquals(copied.id(), svc.listNotes().get(0).projectId());
+    assertEquals(1, svc.listTemplates().size());
+    assertEquals(copied.id(), svc.listTemplates().get(0).items().get(0).projectId());
+    assertTrue(repo.loadTasks().stream().noneMatch(t -> shared.id().equals(t.projectId())));
+  }
+
+  private static Project seedSharedProjectWithAllEntities(
+      LocalRepository repo, ChecklistService svc) throws Exception {
+    Project shared = svc.createProject("Team Space");
+    List<Project> withFolder =
+        repo.loadProjects().stream()
+            .map(
+                p ->
+                    p.id().equals(shared.id())
+                        ? new Project(p.id(), p.name(), "shared-folder-99", T0, false)
+                        : p)
+            .toList();
+    repo.saveProjects(withFolder, T0);
+    Category high = svc.listCategories().get(0);
+    Category low = svc.listCategories().get(svc.listCategories().size() - 1);
+    svc.createTask("Shared Task", shared.id(), high.id(), java.time.LocalDate.of(2026, 6, 1));
+    Task doneTask = svc.createTask("Done Task", shared.id(), low.id(), null);
+    svc.completeTask(doneTask.id());
+    svc.createRecurringTask(
+        new com.gavel.checklist.core.service.RecurringTaskInput(
+            "Weekly Sync",
+            shared.id(),
+            high.id(),
+            java.time.LocalDate.of(2026, 6, 1),
+            com.gavel.checklist.core.model.RecurrenceFrequency.WEEKLY,
+            null));
+    svc.createNote("Shared Note", shared.id(), high.id());
+    svc.createTemplate(
+        "Team Template",
+        List.of(
+            new com.gavel.checklist.core.model.TemplateItem("Item 1", shared.id(), high.id(), 0)));
+    return shared;
+  }
+
+  @Test
+  void syncSharedProject_whenRevoked403OrDeletedDescriptor_convertsToPrivate() throws Exception {
+    LocalRepository repo = new LocalRepository(tempDir.resolve("revoked-sync"));
+    ChecklistService svc = new ChecklistService(repo, Clock.fixed(T0, ZoneOffset.UTC));
+    svc.initialize();
+    Project shared = new Project("shared-1", "Shared Work", "folder-revoked", T0, false);
+    List<Project> projs = new java.util.ArrayList<>(repo.loadProjects());
+    projs.add(shared);
+    repo.saveProjects(projs, T0);
+    Category high = svc.listCategories().get(0);
+    svc.createTask("Keep Me", shared.id(), high.id(), null);
+
+    OkHttpClient forbiddenHttp =
+        new OkHttpClient.Builder()
+            .addInterceptor(
+                chain ->
+                    new okhttp3.Response.Builder()
+                        .request(chain.request())
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(403)
+                        .message("Forbidden")
+                        .body(
+                            okhttp3.ResponseBody.create(
+                                "{\"error\":{\"code\":403}}",
+                                okhttp3.MediaType.get("application/json")))
+                        .build())
+            .build();
+    DriveHttpClient client =
+        new DriveHttpClient(forbiddenHttp, () -> "tok", okhttp3.HttpUrl.get("https://drive.test/"));
+    SharedProjectSync sync = new SharedProjectSync(repo, client, new DriveIoSupport(repo, client));
+
+    SharedProjectSync.SyncOutcome outcome = sync.syncSharedProject(shared, T1);
+    assertTrue(outcome.convertedToPrivate());
+    List<Project> active = svc.listProjects();
+    assertTrue(active.stream().anyMatch(p -> "Shared Work".equals(p.name()) && !p.isShared()));
+    assertEquals(1, svc.listTasks().size());
+    assertTrue("Keep Me".equals(svc.listTasks().get(0).title()));
+  }
+
   private static void assertSingleTaskProject(
       List<Task> tasks, String taskId, String expectedProjectId) {
     List<Task> matching = tasks.stream().filter(t -> t.id().equals(taskId)).toList();

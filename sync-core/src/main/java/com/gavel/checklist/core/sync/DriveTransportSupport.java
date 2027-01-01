@@ -75,7 +75,8 @@ final class DriveTransportSupport {
       }
       String raw = readBody(response);
       if (!response.isSuccessful()) {
-        throw new SyncException("Drive API request failed: HTTP " + response.code() + " - " + raw);
+        throw new SyncException(
+            "Drive API request failed: HTTP " + response.code() + " - " + raw, response.code());
       }
       return raw;
     } catch (IOException ex) {
@@ -106,5 +107,54 @@ final class DriveTransportSupport {
 
   static String escapeQuery(String value) {
     return value.replace("\\", "\\\\").replace("'", "\\'");
+  }
+
+  static String extractFolderId(String linkOrId) {
+    if (linkOrId == null || linkOrId.isBlank()) {
+      throw new IllegalArgumentException("Shared Drive folder link or ID must not be blank");
+    }
+    String trimmed = linkOrId.trim();
+    String extracted = parseFolderUrlToken(trimmed);
+    if (extracted.isBlank() || extracted.contains("/") || extracted.contains(" ")) {
+      throw new IllegalArgumentException("Invalid Google Drive folder link or ID: " + trimmed);
+    }
+    return extracted;
+  }
+
+  private static String parseFolderUrlToken(String trimmed) {
+    int foldersIdx = trimmed.indexOf("/folders/");
+    if (foldersIdx >= 0) {
+      return stripUrlDelimiters(trimmed.substring(foldersIdx + "/folders/".length()));
+    }
+    int idParamIdx = findQueryIdParam(trimmed);
+    if (idParamIdx >= 0) {
+      String rest = trimmed.substring(idParamIdx);
+      int amp = rest.indexOf('&');
+      return stripUrlDelimiters(amp >= 0 ? rest.substring(0, amp) : rest);
+    }
+    return stripUrlDelimiters(trimmed);
+  }
+
+  private static int findQueryIdParam(String trimmed) {
+    if (trimmed.startsWith("id=")) {
+      return "id=".length();
+    }
+    int qId = trimmed.indexOf("?id=");
+    if (qId >= 0) {
+      return qId + "?id=".length();
+    }
+    int ampId = trimmed.indexOf("&id=");
+    return ampId >= 0 ? ampId + "&id=".length() : -1;
+  }
+
+  private static String stripUrlDelimiters(String raw) {
+    int cut = raw.length();
+    for (char sep : new char[] {'?', '#', '/'}) {
+      int idx = raw.indexOf(sep);
+      if (idx >= 0) {
+        cut = Math.min(cut, idx);
+      }
+    }
+    return raw.substring(0, cut);
   }
 }

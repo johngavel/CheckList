@@ -10,7 +10,6 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.gavel.checklist.R;
@@ -19,7 +18,6 @@ import com.gavel.checklist.android.ui.dialogs.DialogUiSupport;
 import com.gavel.checklist.android.ui.dialogs.ProjectsDialogSupport;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.sync.ShareProjectResult;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.IOException;
 import java.util.List;
 
@@ -109,7 +107,8 @@ public final class ProjectsActivity extends BaseScreenActivity implements SyncSt
   protected void refreshContent() {
     try {
       List<Project> projects = service().listProjects();
-      adapter.submitData(projects);
+      boolean syncEnabled = syncController() != null && syncController().isSyncEnabled();
+      adapter.submitData(projects, syncEnabled);
       String summary = projects.size() == 1 ? "1 project" : projects.size() + " projects";
       updateEmptyAndSummary(projects.isEmpty(), R.string.projects_empty_title, 0, summary);
       invalidateOptionsMenu();
@@ -132,16 +131,29 @@ public final class ProjectsActivity extends BaseScreenActivity implements SyncSt
     if (draft == null) {
       return;
     }
-    if (draft.containsKey("shareProjectId")) {
+    if (draft.containsKey("shareResultFolderId")) {
+      ProjectsDialogSupport.showStandaloneShareResult(
+          this,
+          draft.getString("shareResultName", ""),
+          draft.getString("shareResultFolderId", ""),
+          draft.getString("shareResultUrl", ""));
+    } else if (draft.containsKey("shareProjectId")) {
       Project target = findProjectSafe(draft.getString("shareProjectId"));
       if (target != null) {
         ProjectsDialogSupport.showSharePromptWithInitial(
             dialogCtx(), target, draft.getString("shareEmail", ""));
+      } else {
+        Toast.makeText(this, "Project was deleted", Toast.LENGTH_SHORT).show();
       }
     } else if (draft.containsKey("joinInput")) {
       ProjectsDialogSupport.showJoinWithInitial(dialogCtx(), draft.getString("joinInput", ""));
     } else if (draft.containsKey("projName")) {
-      Project existing = findProjectSafe(draft.getString("projId"));
+      String projId = draft.getString("projId");
+      Project existing = findProjectSafe(projId);
+      if (projId != null && existing == null) {
+        Toast.makeText(this, "Project was deleted", Toast.LENGTH_SHORT).show();
+        return;
+      }
       ProjectsDialogSupport.showEditorWithDraft(
           dialogCtx(), existing, draft.getString("projName", ""));
     }
@@ -163,7 +175,7 @@ public final class ProjectsActivity extends BaseScreenActivity implements SyncSt
 
   @Override
   public void onSyncStatusChanged(SyncBannerState state, String message) {
-    invalidateOptionsMenu();
+    refreshContent();
   }
 
   @Override
@@ -205,28 +217,6 @@ public final class ProjectsActivity extends BaseScreenActivity implements SyncSt
   }
 
   private void showShareResultDialog(ShareProjectResult result) {
-    String msg = "Folder ID: " + result.folderId() + "\n\nShare Link:\n" + result.shareUrl();
-    AlertDialog dialog =
-        DialogUiSupport.showManaged(
-            this,
-            new MaterialAlertDialogBuilder(this)
-                .setTitle("Shared: " + result.project().name())
-                .setMessage(msg)
-                .setPositiveButton("Done", null)
-                .setNeutralButton("Copy Link", null)
-                .setNegativeButton("Copy ID", null),
-            null,
-            () -> DialogUiSupport.kindBundle("projects"));
-    if (dialog == null) {
-      return;
-    }
-    dialog
-        .getButton(AlertDialog.BUTTON_NEUTRAL)
-        .setOnClickListener(
-            ignored -> DialogUiSupport.copyText(this, "Share Link", result.shareUrl()));
-    dialog
-        .getButton(AlertDialog.BUTTON_NEGATIVE)
-        .setOnClickListener(
-            ignored -> DialogUiSupport.copyText(this, "Folder ID", result.folderId()));
+    ProjectsDialogSupport.showStandaloneShareResult(this, result);
   }
 }

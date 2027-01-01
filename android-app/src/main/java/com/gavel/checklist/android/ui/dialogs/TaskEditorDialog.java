@@ -68,6 +68,12 @@ public final class TaskEditorDialog {
       } catch (IOException ignored) {
         existing = null;
       }
+      if (existing == null) {
+        android.widget.Toast.makeText(
+                context, "Task was deleted", android.widget.Toast.LENGTH_SHORT)
+            .show();
+        return;
+      }
     }
     showWithDraft(new EditorRequest(context, service, existing, null, null, draft, onSaved));
   }

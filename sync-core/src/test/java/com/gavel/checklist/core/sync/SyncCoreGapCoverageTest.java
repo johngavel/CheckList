@@ -100,7 +100,17 @@ class SyncCoreGapCoverageTest {
       throws Exception {
     MockWebServer server = new MockWebServer();
     SharedDriveTestDispatcher dispatcher = new SharedDriveTestDispatcher();
-    server.setDispatcher(dispatcher);
+    server.setDispatcher(
+        new Dispatcher() {
+          @Override
+          public MockResponse dispatch(RecordedRequest req) {
+            String path = req.getPath();
+            if (path != null && path.contains("missing-folder-id")) {
+              return new MockResponse().setResponseCode(500).setBody("{\"error\":\"server\"}");
+            }
+            return dispatcher.dispatch(req);
+          }
+        });
     server.start();
     try {
       LocalRepository repo = new LocalRepository(tempDir.resolve("iso"));

@@ -38,7 +38,6 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
@@ -77,6 +76,7 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
   private SyncBannerState currentSyncState = SyncBannerState.LOCAL_ONLY;
   private Map<String, Task> visibleTasksById = Map.of();
   private String selectedTaskId;
+  private int lastProjectColWidth = TaskRowSupport.PROJECT_COL_WIDTH_WIDE;
   private boolean updatingFilters;
   private boolean exiting;
 
@@ -126,6 +126,10 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
         () -> {
           header.updateWidth(getWidth());
           topHeader.revalidate();
+          int nextColWidth = TaskRowSupport.projectColWidthFor(getWidth());
+          if (nextColWidth != lastProjectColWidth) {
+            refreshBoard(false, canvasScrollPane.getVerticalScrollBar().getValue());
+          }
         });
   }
 
@@ -241,12 +245,20 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
             this::selectTask,
             this::openEditTaskDialog,
             this::completeTaskDirect);
+    int projectColWidth = TaskRowSupport.projectColWidthFor(getWidth());
+    this.lastProjectColWidth = projectColWidth;
     for (TaskFilterHelper.CategoryGroup group :
         TaskFilterHelper.buildCategoryGroups(tasks, categories)) {
       boolean collapsed = settings.collapsedCategoryIds().contains(group.category().id());
       CategorySectionPanel panel =
           new CategorySectionPanel(
-              group.category(), group.tasks(), projectsById, collapsed, selectedTaskId, callbacks);
+              group.category(),
+              group.tasks(),
+              projectsById,
+              collapsed,
+              selectedTaskId,
+              projectColWidth,
+              callbacks);
       sectionPanels.add(panel);
       sectionsContainer.add(panel);
     }
@@ -313,16 +325,7 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
 
   private void deleteSelectedTask() {
     Task selected = selectedTask();
-    if (selected == null) {
-      return;
-    }
-    int confirm =
-        JOptionPane.showConfirmDialog(
-            this,
-            "Delete task '" + selected.title() + "' without logging completion?",
-            "Confirm Delete",
-            JOptionPane.YES_NO_OPTION);
-    if (confirm == JOptionPane.YES_OPTION) {
+    if (selected != null && DialogSupport.confirmDelete(this, "task '" + selected.title() + "'")) {
       try {
         service.deleteTask(selected.id());
         onLocalEdit();

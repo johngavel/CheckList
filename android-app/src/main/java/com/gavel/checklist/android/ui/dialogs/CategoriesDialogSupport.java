@@ -66,6 +66,12 @@ public final class CategoriesDialogSupport {
             catId == null
                 ? null
                 : categories.stream().filter(c -> c.id().equals(catId)).findFirst().orElse(null);
+        if (catId != null && existing == null) {
+          android.widget.Toast.makeText(
+                  context, "Category was deleted", android.widget.Toast.LENGTH_SHORT)
+              .show();
+          return;
+        }
         showCreateOrEdit(
             new EditParams(context, service, existing, categories, draft, onDone), false);
       }

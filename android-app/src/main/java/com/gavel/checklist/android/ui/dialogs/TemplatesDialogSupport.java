@@ -15,7 +15,6 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
-import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import com.gavel.checklist.android.ui.UiFormatters;
 import com.gavel.checklist.core.model.Category;
@@ -26,7 +25,6 @@ import com.gavel.checklist.core.service.ChecklistService;
 import com.gavel.checklist.core.storage.JsonStore;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -66,7 +64,7 @@ public final class TemplatesDialogSupport {
 
   public static void showStandaloneApplyDialog(
       Context context, ChecklistService service, TaskTemplate tpl, Runnable onDataChanged) {
-    showApplyDialog(context, service, tpl, onDataChanged, false);
+    TemplatesApplySupport.showApplyDialog(context, service, tpl, onDataChanged, false);
   }
 
   public static void showStandaloneItemEditor(
@@ -87,78 +85,7 @@ public final class TemplatesDialogSupport {
 
   static void showApplyDialog(
       Context context, ChecklistService service, TaskTemplate tpl, Runnable onDataChanged) {
-    showApplyDialog(context, service, tpl, onDataChanged, true);
-  }
-
-  private static void showApplyDialog(
-      Context context,
-      ChecklistService service,
-      TaskTemplate tpl,
-      Runnable onDataChanged,
-      boolean reopenList) {
-    List<Project> projects;
-    try {
-      projects = service.listProjects();
-    } catch (IOException ex) {
-      DialogUiSupport.showError(context, "Failed to load projects", ex);
-      return;
-    }
-    LinearLayout form = DialogUiSupport.makeFormContainer(context);
-    Spinner overrideSpinner =
-        DialogUiSupport.buildSpinner(context, buildOverrideChoices(projects), "");
-    DialogUiSupport.addLabeledField(context, form, "Override Project (optional)", overrideSpinner);
-    Runnable onDismiss =
-        reopenList ? () -> TemplatesDialog.show(context, service, onDataChanged) : null;
-    DialogUiSupport.showManaged(
-        context,
-        new MaterialAlertDialogBuilder(context)
-            .setTitle("Apply '" + tpl.name() + "'")
-            .setView(DialogUiSupport.wrapInScroll(context, form))
-            .setNegativeButton(
-                "Cancel",
-                (ignored, w) -> {
-                  if (onDismiss != null) onDismiss.run();
-                })
-            .setPositiveButton(
-                "Apply",
-                (ignored, w) ->
-                    applyTemplate(
-                        context,
-                        service,
-                        tpl,
-                        DialogUiSupport.selectedChoiceId(overrideSpinner),
-                        onDataChanged)),
-        onDismiss,
-        () -> DialogUiSupport.kindBundle("templates"));
-  }
-
-  private static List<UiFormatters.ComboChoice> buildOverrideChoices(List<Project> projects) {
-    List<UiFormatters.ComboChoice> choices = new ArrayList<>();
-    choices.add(new UiFormatters.ComboChoice("", "Keep item default projects"));
-    for (Project p : projects) {
-      choices.add(new UiFormatters.ComboChoice(p.id(), p.name()));
-    }
-    return choices;
-  }
-
-  private static void applyTemplate(
-      Context context,
-      ChecklistService service,
-      TaskTemplate tpl,
-      String rawOverrideId,
-      Runnable onDataChanged) {
-    String overrideId = rawOverrideId == null || rawOverrideId.isBlank() ? null : rawOverrideId;
-    try {
-      int created = service.applyTemplate(tpl.id(), overrideId).size();
-      Toast.makeText(
-              context,
-              "Created " + created + (created == 1 ? " task" : " tasks"),
-              Toast.LENGTH_SHORT)
-          .show();
-      onDataChanged.run();
-    } catch (IllegalArgumentException | IOException ex) {
-      DialogUiSupport.showError(context, "Failed to apply template", ex);
-    }
+    TemplatesApplySupport.showApplyDialog(context, service, tpl, onDataChanged, true);
   }
 
   static void addDraftItemRows(
@@ -276,7 +203,46 @@ public final class TemplatesDialogSupport {
     return b;
   }
 
+  private record InitialItem(String title, String projectId, String categoryId, Integer offset) {}
+
+  public static void showStandaloneItemEditorFromDraft(
+      Context context,
+      ChecklistService service,
+      List<TemplateItem> draftItems,
+      Bundle draft,
+      Runnable onItemsChanged) {
+    TemplatesDialog.TemplateDraft tplDraft =
+        new TemplatesDialog.TemplateDraft(null, "", draftItems);
+    int editIndex = draft.getInt("itemEditIndex", -1);
+    Integer offset = draft.containsKey("itemOffset") ? draft.getInt("itemOffset") : null;
+    InitialItem initial =
+        new InitialItem(
+            draft.getString("itemTitle", ""),
+            draft.getString("itemProjectId", ""),
+            draft.getString("itemCategoryId", ""),
+            offset);
+    showItemEditorWithInitial(
+        new TemplateContext(context, service, tplDraft, () -> {}, onItemsChanged),
+        editIndex,
+        initial,
+        editIndex >= 0);
+  }
+
   static void showItemEditor(TemplateContext ctx, int editIndex) {
+    TemplateItem editing = editIndex >= 0 ? ctx.draft.items().get(editIndex) : null;
+    InitialItem initial =
+        editing == null
+            ? new InitialItem("", null, null, null)
+            : new InitialItem(
+                editing.title(),
+                editing.projectId(),
+                editing.categoryId(),
+                editing.dueOffsetDays());
+    showItemEditorWithInitial(ctx, editIndex, initial, editing != null);
+  }
+
+  private static void showItemEditorWithInitial(
+      TemplateContext ctx, int editIndex, InitialItem initial, boolean isExisting) {
     List<Project> projects;
     List<Category> categories;
     try {
@@ -286,15 +252,14 @@ public final class TemplatesDialogSupport {
       DialogUiSupport.showError(ctx.context, "Failed to load metadata", ex);
       return;
     }
-    TemplateItem editing = editIndex >= 0 ? ctx.draft.items().get(editIndex) : null;
-    ItemEditorViews views = buildItemEditorViews(ctx.context, editing, projects, categories);
+    ItemEditorViews views = buildItemEditorViews(ctx.context, initial, projects, categories);
     MaterialAlertDialogBuilder builder =
         new MaterialAlertDialogBuilder(ctx.context)
-            .setTitle(editing == null ? "Add Template Item" : "Edit Template Item")
+            .setTitle(isExisting ? "Edit Template Item" : "Add Template Item")
             .setView(DialogUiSupport.wrapInScroll(ctx.context, views.form))
             .setNegativeButton("Cancel", (ignored, w) -> ctx.reopenEditor())
-            .setPositiveButton(editing == null ? "Add" : "Save", null);
-    if (editing != null) {
+            .setPositiveButton(isExisting ? "Save" : "Add", null);
+    if (isExisting && editIndex >= 0 && editIndex < ctx.draft.items().size()) {
       builder.setNeutralButton(
           "Delete",
           (ignored, w) -> {
@@ -307,10 +272,29 @@ public final class TemplatesDialogSupport {
             ctx.context,
             builder,
             ctx::reopenEditor,
-            () -> buildTemplateDraftBundle(ctx.draft, ctx.draft.name()));
+            () -> buildItemDraftBundle(ctx.draft, editIndex, views));
     if (dialog != null) {
       wireItemSave(dialog, ctx, views, editIndex);
     }
+  }
+
+  private static Bundle buildItemDraftBundle(
+      TemplatesDialog.TemplateDraft draft, int editIndex, ItemEditorViews views) {
+    Bundle b = buildTemplateDraftBundle(draft, draft.name());
+    b.putString("dialogKind", "template_item_editor");
+    b.putInt("itemEditIndex", editIndex);
+    b.putString("itemTitle", views.titleField.getText().toString());
+    b.putString("itemProjectId", DialogUiSupport.selectedChoiceId(views.projSpinner));
+    b.putString("itemCategoryId", DialogUiSupport.selectedChoiceId(views.catSpinner));
+    String rawOffset = views.offsetField.getText().toString().trim();
+    if (!rawOffset.isEmpty()) {
+      try {
+        b.putInt("itemOffset", Integer.parseInt(rawOffset));
+      } catch (NumberFormatException ignored) {
+        // Ignore partial non-numeric input during rotation draft capture.
+      }
+    }
+    return b;
   }
 
   private record ItemEditorViews(
@@ -321,26 +305,21 @@ public final class TemplatesDialogSupport {
       EditText offsetField) {}
 
   private static ItemEditorViews buildItemEditorViews(
-      Context context, TemplateItem editing, List<Project> projects, List<Category> categories) {
+      Context context, InitialItem editing, List<Project> projects, List<Category> categories) {
     LinearLayout form = DialogUiSupport.makeFormContainer(context);
     EditText titleField =
-        DialogUiSupport.singleLineInput(
-            context, "Task item title", editing == null ? "" : editing.title());
+        DialogUiSupport.singleLineInput(context, "Task item title", editing.title());
     Spinner projSpinner =
         DialogUiSupport.buildSpinner(
-            context,
-            UiFormatters.projectChoices(projects),
-            editing == null ? null : editing.projectId());
+            context, UiFormatters.projectChoices(projects), editing.projectId());
     Spinner catSpinner =
         DialogUiSupport.buildSpinner(
-            context,
-            UiFormatters.categoryChoices(categories),
-            editing == null ? null : editing.categoryId());
+            context, UiFormatters.categoryChoices(categories), editing.categoryId());
     EditText offsetField = new EditText(context);
     offsetField.setHint("Optional days offset (e.g. 0 or 7)");
     offsetField.setInputType(InputType.TYPE_CLASS_NUMBER);
-    if (editing != null && editing.dueOffsetDays() != null) {
-      offsetField.setText(String.format(Locale.ROOT, "%d", editing.dueOffsetDays()));
+    if (editing.offset() != null) {
+      offsetField.setText(String.format(Locale.ROOT, "%d", editing.offset()));
     }
     DialogUiSupport.addLabeledField(context, form, "Item Title", titleField);
     DialogUiSupport.addLabeledField(context, form, "Project", projSpinner);

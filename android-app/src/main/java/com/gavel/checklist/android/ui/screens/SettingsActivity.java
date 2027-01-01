@@ -49,7 +49,7 @@ public final class SettingsActivity extends BaseScreenActivity implements SyncSt
         .setOnClickListener(
             ignored ->
                 MainActivityDialogRouter.launchGoogleSignIn(
-                    this, syncController(), signInLauncher, () -> {}));
+                    this, syncController(), signInLauncher, this::reconcileIfSignedOut));
     disconnectBtn.setOnClickListener(
         ignored -> {
           syncController().disableDriveSync();
@@ -70,7 +70,16 @@ public final class SettingsActivity extends BaseScreenActivity implements SyncSt
     if (syncController() != null) {
       syncController().setListener(this);
     }
+    reconcileIfSignedOut();
     refreshContent();
+  }
+
+  private void reconcileIfSignedOut() {
+    if (syncController() != null
+        && syncController().isSyncEnabled()
+        && !ChecklistApp.from(this).tokenProvider().isConfigured()) {
+      syncController().disableDriveSync();
+    }
   }
 
   @Override

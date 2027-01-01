@@ -50,6 +50,7 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
       "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent";
   private static final String TOKEN_URL = "https://oauth2.googleapis.com/token";
   private static final String USER_KEY = "desktop-user-drive";
+  private static final String LEGACY_USER_KEY = "desktop-user";
   private static final String ENV_CLIENT_ID = "CHECKLIST_GOOGLE_CLIENT_ID";
   private static final String ENV_CLIENT_SECRET = "CHECKLIST_GOOGLE_CLIENT_SECRET";
   private static final String BUNDLED_OAUTH_RESOURCE =
@@ -63,6 +64,7 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
   private final Object tokenIoLock = new Object();
   private volatile LocalServerReceiver pendingReceiver;
   private String invalidatedToken;
+  private long disconnectGeneration;
 
   public DesktopOAuthTokenProvider(Path dataDir) {
     this(dataDir, BUNDLED_OAUTH_RESOURCE);
@@ -80,6 +82,21 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
 
   boolean isConfigured(Function<String, String> envLookup) {
     return loadClientCredentials(envLookup) != null;
+  }
+
+  /** Returns {@code true} if a stored credential exists for the current Drive scope key. */
+  public boolean hasStoredCredential() {
+    ClientCredentials creds = loadClientCredentials(System::getenv);
+    if (creds == null) {
+      return false;
+    }
+    synchronized (tokenIoLock) {
+      try {
+        return buildFlow(creds).loadCredential(USER_KEY) != null;
+      } catch (IOException ex) {
+        return false;
+      }
+    }
   }
 
   @Override
@@ -163,12 +180,22 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
       }
       try {
         AuthorizationCodeFlow flow;
+        long startGen;
         synchronized (tokenIoLock) {
+          startGen = disconnectGeneration;
           flow = buildFlow(creds);
         }
         Credential credential = createInstalledApp(flow, receiver).authorize(USER_KEY);
         if (credential == null || credential.getAccessToken() == null) {
           throw new AuthException("OAuth sign-in did not complete");
+        }
+        synchronized (tokenIoLock) {
+          if (disconnectGeneration != startGen) {
+            flow.getCredentialDataStore().delete(USER_KEY);
+            throw new AuthException("Interactive Google Drive sign-in was cancelled");
+          }
+          invalidatedToken = null;
+          flow.getCredentialDataStore().delete(LEGACY_USER_KEY);
         }
       } catch (IOException ex) {
         throw new AuthException("Interactive Google Drive sign-in failed: " + ex.getMessage(), ex);
@@ -224,6 +251,7 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
   /** Clears locally cached OAuth token files from {@code <dataDir>/tokens/}. */
   public void disconnect() throws IOException {
     synchronized (tokenIoLock) {
+      disconnectGeneration++;
       invalidatedToken = null;
       Path tokensDir = AppPaths.tokensDir(dataDir);
       if (!Files.exists(tokensDir)) {

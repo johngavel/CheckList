@@ -301,7 +301,7 @@ class ChecklistServiceTest {
   }
 
   @Test
-  void resolveNewTaskDefaults_fallsBackToActiveFilterThenRemembersLastCreatedInSession()
+  void resolveNewTaskDefaults_prefersActiveFilterThenSessionDefaultAndClearsOnDelete()
       throws IOException {
     Project work = service.createProject("Work");
     Category custom = service.createCategory("Backlog", 99, null);
@@ -311,17 +311,39 @@ class ChecklistServiceTest {
     assertEquals(work.id(), service.resolveNewTaskProjectId(work.id(), projects));
     assertEquals(custom.id(), service.resolveNewTaskCategoryId(custom.id(), categories));
     assertEquals(null, service.resolveNewTaskProjectId("missing-proj", projects));
+    assertEquals(null, service.resolveNewTaskProjectId(null, null));
 
-    service.createTask("First", work.id(), custom.id(), null);
+    Task first = service.createTask("First", work.id(), custom.id(), null);
     assertEquals(work.id(), service.lastCreatedProjectId());
     assertEquals(custom.id(), service.lastCreatedCategoryId());
-    assertEquals(work.id(), service.resolveNewTaskProjectId(SeedData.GENERAL_PROJECT_ID, projects));
-    assertEquals(
-        custom.id(), service.resolveNewTaskCategoryId(SeedData.HIGH_PRIORITY_ID, categories));
-
-    List<Project> withoutWork = projects.stream().filter(p -> !p.id().equals(work.id())).toList();
     assertEquals(
         SeedData.GENERAL_PROJECT_ID,
-        service.resolveNewTaskProjectId(SeedData.GENERAL_PROJECT_ID, withoutWork));
+        service.resolveNewTaskProjectId(SeedData.GENERAL_PROJECT_ID, projects));
+    assertEquals(
+        SeedData.HIGH_PRIORITY_ID,
+        service.resolveNewTaskCategoryId(SeedData.HIGH_PRIORITY_ID, categories));
+    assertEquals(work.id(), service.resolveNewTaskProjectId(null, projects));
+    assertEquals(custom.id(), service.resolveNewTaskCategoryId(null, categories));
+
+    service.updateTask(
+        first.id(), "First Edited", SeedData.GENERAL_PROJECT_ID, SeedData.HIGH_PRIORITY_ID, null);
+    var tpl =
+        service.createTemplate(
+            "Tpl",
+            List.of(
+                new com.gavel.checklist.core.model.TemplateItem(
+                    "From Tpl", SeedData.GENERAL_PROJECT_ID, SeedData.HIGH_PRIORITY_ID, 0)));
+    service.applyTemplate(tpl.id());
+    service.deleteTask(first.id());
+    assertEquals(work.id(), service.lastCreatedProjectId());
+    assertEquals(custom.id(), service.lastCreatedCategoryId());
+
+    service.deleteProject(work.id());
+    assertEquals(null, service.lastCreatedProjectId());
+    assertEquals(custom.id(), service.lastCreatedCategoryId());
+    assertEquals(
+        null,
+        service.resolveNewTaskProjectId(
+            null, projects.stream().filter(p -> !p.id().equals(work.id())).toList()));
   }
 }

@@ -14,7 +14,7 @@ All tasks, projects, categories, recurring schedules, templates, notes, and year
 ## 2. Google Drive Synchronization (Optional)
 If you choose to connect your Google account to enable synchronization:
 - **Scope Requested:** The App requests the **`https://www.googleapis.com/auth/drive`** OAuth scope so it can sync your personal `/GavelChecklistData/` folder and also read/write shared project folders created by collaborators. The App never reads, modifies, or deletes any other files in your Google Drive.
-- **Data Transmitted:** Only your Checklist JSON data files (`projects.json`, `categories.json`, `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`, and `completed-<YYYY>.json`) are synced directly between your device and your personal Google Drive account.
+- **Data Transmitted:** Only your Checklist JSON data files (`projects.json`, `categories.json`, `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`, and `completed-<YYYY>.json` in your personal folder, plus `project.json`, `categories.json`, `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`, and `completed-<YYYY>.json` inside collaborator-shared project folders) are synced directly between your device and Google Drive.
 - **Authentication Tokens:** OAuth tokens are stored locally on your device solely to maintain Google Drive access and are never shared with third parties.
 
 ## 3. Data Sharing & Third Parties
@@ -23,7 +23,7 @@ The App does **not** sell, rent, or share your data with any third parties.
 ## 4. Data Retention & Deletion
 You are in full control of your data:
 - Disconnect Google Drive in **Settings** at any time to stop syncing and clear local OAuth tokens.
-- Delete `/GavelChecklistData/` from your Google Drive or uninstall the App to remove your data.
+- Delete `/GavelChecklistData/` (and any shared `CascadeChecklist - <ProjectName>` folders you created) from your Google Drive, or uninstall the App, to remove your data.
 
 ## 5. Contact
 Questions about this Privacy Policy can be directed to **John J. Gavel** via [https://github.com/johngavel/CheckList](https://github.com/johngavel/CheckList).

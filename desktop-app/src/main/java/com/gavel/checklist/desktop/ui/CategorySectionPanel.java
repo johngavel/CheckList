@@ -62,6 +62,25 @@ public final class CategorySectionPanel extends JPanel {
       boolean collapsed,
       String selectedTaskId,
       SectionCallbacks callbacks) {
+    this(
+        category,
+        tasks,
+        projectsById,
+        collapsed,
+        selectedTaskId,
+        TaskRowSupport.PROJECT_COL_WIDTH_WIDE,
+        callbacks);
+  }
+
+  /** Builds a rounded card section with an explicit {@code projectColWidth}. */
+  public CategorySectionPanel(
+      Category category,
+      List<Task> tasks,
+      Map<String, Project> projectsById,
+      boolean collapsed,
+      String selectedTaskId,
+      int projectColWidth,
+      SectionCallbacks callbacks) {
     super(new BorderLayout());
     this.category = category;
     this.activeSelectedTaskId = selectedTaskId;
@@ -71,7 +90,8 @@ public final class CategorySectionPanel extends JPanel {
     JPanel card = TaskRowSupport.createCardContainer();
     card.add(createHeaderPanel(tasks.size(), collapsed, callbacks), BorderLayout.NORTH);
     if (!collapsed) {
-      card.add(buildTasksBody(tasks, projectsById, callbacks), BorderLayout.CENTER);
+      card.add(
+          buildTasksBody(tasks, projectsById, projectColWidth, callbacks), BorderLayout.CENTER);
     }
     add(card, BorderLayout.CENTER);
     setMaximumSize(new Dimension(Integer.MAX_VALUE, getPreferredSize().height));
@@ -127,17 +147,20 @@ public final class CategorySectionPanel extends JPanel {
   }
 
   private JPanel buildTasksBody(
-      List<Task> tasks, Map<String, Project> projectsById, SectionCallbacks callbacks) {
+      List<Task> tasks,
+      Map<String, Project> projectsById,
+      int projectColWidth,
+      SectionCallbacks callbacks) {
     JPanel body = new JPanel();
     body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
     body.setOpaque(false);
-    body.add(TaskRowSupport.buildColumnHeader());
+    body.add(TaskRowSupport.buildColumnHeader(projectColWidth));
 
     LocalDate today = LocalDate.now();
     for (Task task : tasks) {
       Project project = projectsById.get(task.projectId());
       String projectName = project == null ? "Unknown" : project.name();
-      JPanel row = createTaskRow(task, projectName, today, callbacks);
+      JPanel row = createTaskRow(task, projectName, today, projectColWidth, callbacks);
       rowPanels.put(task.id(), row);
       body.add(row);
     }
@@ -145,7 +168,11 @@ public final class CategorySectionPanel extends JPanel {
   }
 
   private JPanel createTaskRow(
-      Task task, String projectName, LocalDate today, SectionCallbacks callbacks) {
+      Task task,
+      String projectName,
+      LocalDate today,
+      int projectColWidth,
+      SectionCallbacks callbacks) {
     JPanel row = new JPanel();
     row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
     row.setOpaque(true);
@@ -166,7 +193,7 @@ public final class CategorySectionPanel extends JPanel {
             ThemeManager.neutralChipForeground());
     projPill.setIcon(NavIcons.folderMicro(ThemeManager.neutralChipForeground()));
     projPill.setToolTipText(projectName);
-    row.add(TaskRowSupport.wrapFixedCell(projPill, TaskRowSupport.PROJECT_COL_WIDTH));
+    row.add(TaskRowSupport.wrapFixedCell(projPill, projectColWidth));
     row.add(Box.createHorizontalStrut(TaskRowSupport.HEADER_GAP));
 
     JLabel titleLabel = new JLabel(task.title());

@@ -269,7 +269,8 @@ public final class CompletedLogDialog {
       List<Project> activeProjects, List<CompletedLogEntry> entries) {
     Map<String, String> byId = new LinkedHashMap<>();
     for (Project p : activeProjects) {
-      byId.put(p.id(), p.name());
+      String label = p.isShared() ? p.name() + " [Shared]" : p.name();
+      byId.put(p.id(), label);
     }
     for (CompletedLogEntry e : entries) {
       if (e.projectId() != null && !e.projectId().isBlank()) {

@@ -147,11 +147,12 @@ public final class HelpAboutDialog extends JDialog {
     return new JScrollPane(area);
   }
 
-  private static String quickHelpText() {
+  /** Returns the Quick Help summary text. */
+  public static String quickHelpText() {
     return """
         Cascade Checklist Quick Help
 
-        - Waterfall Progression: Completing a task logs the step into Completed-<Year>.json and
+        - Waterfall Progression: Completing a task logs the step into completed-<Year>.json and
           moves the task to its Category's configured Next Category (or marks it done if none).
         - Undo (Ctrl+Z): Reverts the most recent completion (up to 50 steps) and removes its log entry.
         - Due Date Cues: Red = overdue or due today; Yellow = due within 7 days.

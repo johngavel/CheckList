@@ -97,15 +97,18 @@ public final class CategoriesActivity extends BaseScreenActivity {
   }
 
   private void promptInsertDirection(Category anchor) {
-    new MaterialAlertDialogBuilder(this)
-        .setTitle("Insert Relative to '" + anchor.name() + "'")
-        .setItems(
-            new String[] {"Insert Before", "Insert After"},
-            (ignored, which) ->
-                CategoriesDialogSupport.showStandaloneInsert(
-                    this, service(), anchor, which == 0, this::onLocalEdit))
-        .setNegativeButton("Cancel", null)
-        .show();
+    DialogUiSupport.showManaged(
+        this,
+        new MaterialAlertDialogBuilder(this)
+            .setTitle("Insert Relative to '" + anchor.name() + "'")
+            .setItems(
+                new String[] {"Insert Before", "Insert After"},
+                (ignored, which) ->
+                    CategoriesDialogSupport.showStandaloneInsert(
+                        this, service(), anchor, which == 0, this::onLocalEdit))
+            .setNegativeButton("Cancel", null),
+        null,
+        () -> DialogUiSupport.kindBundle("categories"));
   }
 
   private void confirmDelete(Category category) {

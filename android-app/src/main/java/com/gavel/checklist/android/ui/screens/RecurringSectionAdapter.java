@@ -19,6 +19,7 @@ import com.gavel.checklist.android.ui.UiFormatters;
 import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.RecurringTask;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,8 +32,6 @@ final class RecurringSectionAdapter extends RecyclerView.Adapter<RecyclerView.Vi
 
   private static final int TYPE_HEADER = 0;
   private static final int TYPE_ROW = 1;
-  private static final int HEADER_CHILD_COUNT = 4;
-  private static final int COL_SCHEDULE_INDEX = 3;
 
   private sealed interface RowItem permits HeaderRow, ScheduleRow {}
 
@@ -67,14 +66,23 @@ final class RecurringSectionAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     for (Category c : categories) {
       byCat.put(c.id(), new ArrayList<>());
     }
+    List<RecurringTask> orphans = new ArrayList<>();
     for (RecurringTask r : schedules) {
       List<RecurringTask> bucket = byCat.get(r.categoryId());
       if (bucket != null) {
         bucket.add(r);
+      } else {
+        orphans.add(r);
       }
     }
     for (Category c : categories) {
       appendCategoryRows(c, byCat.get(c.id()), projectsById, collapsedIds);
+    }
+    if (!orphans.isEmpty()) {
+      Category uncat =
+          new Category(
+              "__uncategorized__", "Uncategorized", Integer.MAX_VALUE, null, Instant.EPOCH, false);
+      appendCategoryRows(uncat, orphans, projectsById, collapsedIds);
     }
     notifyDataSetChanged();
   }
@@ -110,7 +118,7 @@ final class RecurringSectionAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     LayoutInflater inflater = LayoutInflater.from(parent.getContext());
     if (viewType == TYPE_HEADER) {
       return new HeaderViewHolder(
-          inflater.inflate(R.layout.item_category_header, parent, false),
+          inflater.inflate(R.layout.item_recurring_header, parent, false),
           callbacks::onToggleCollapse);
     }
     return new ScheduleViewHolder(
@@ -160,21 +168,11 @@ final class RecurringSectionAdapter extends RecyclerView.Adapter<RecyclerView.Vi
       Context ctx = itemView.getContext();
       title.setText(row.category.name());
       count.setText(
-          ctx.getResources().getQuantityString(R.plurals.task_count, row.count, row.count));
+          ctx.getResources().getQuantityString(R.plurals.schedule_count, row.count, row.count));
       chevron.setImageResource(
           row.collapsed ? R.drawable.ic_chevron_right : R.drawable.ic_chevron_down);
       columnHeader.setVisibility(row.collapsed ? View.GONE : View.VISIBLE);
-      updateColumnLabels(ctx);
-    }
-
-    private void updateColumnLabels(Context ctx) {
-      ViewGroup row = (ViewGroup) ((ViewGroup) columnHeader).getChildAt(1);
-      if (row != null && row.getChildCount() >= HEADER_CHILD_COUNT) {
-        ((TextView) row.getChildAt(1)).setText(ctx.getString(R.string.col_next_run));
-        ((TextView) row.getChildAt(2)).setText(ctx.getString(R.string.col_frequency));
-        ((TextView) row.getChildAt(COL_SCHEDULE_INDEX))
-            .setText(ctx.getString(R.string.col_schedule));
-      }
+      itemView.setBackgroundResource(row.collapsed ? R.drawable.bg_card : R.drawable.bg_card_top);
     }
   }
 
@@ -215,6 +213,8 @@ final class RecurringSectionAdapter extends RecyclerView.Adapter<RecyclerView.Vi
       frequency.setText(UiFormatters.formatFrequencyLabel(row.schedule));
       project.setText(row.projectName);
       title.setText(row.schedule.title());
+      itemView.setBackgroundResource(
+          row.isLast ? R.drawable.bg_card_bottom : R.drawable.bg_card_middle);
       divider.setVisibility(row.isLast ? View.GONE : View.VISIBLE);
     }
   }

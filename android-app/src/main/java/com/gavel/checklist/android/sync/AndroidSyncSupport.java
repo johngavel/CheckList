@@ -42,6 +42,105 @@ final class AndroidSyncSupport {
 
   private AndroidSyncSupport() {}
 
+  static void dispatchStatus(
+      SyncStatusListener primary,
+      SyncStatusListener secondary,
+      SyncStatusListener.SyncBannerState state,
+      String message) {
+    if (primary != null) {
+      primary.onSyncStatusChanged(state, message);
+    }
+    if (secondary != null) {
+      secondary.onSyncStatusChanged(state, message);
+    }
+  }
+
+  static void dispatchDataUpdated(SyncStatusListener primary, SyncStatusListener secondary) {
+    if (primary != null) {
+      primary.onDataUpdated();
+    }
+    if (secondary != null) {
+      secondary.onDataUpdated();
+    }
+  }
+
+  record SharedTaskHost(
+      com.gavel.checklist.core.service.ChecklistService service,
+      Object engineLock,
+      Handler mainHandler,
+      java.util.function.BooleanSupplier isSyncEnabled,
+      java.util.function.BiConsumer<SyncStatusListener.SyncBannerState, String> publishStatus,
+      Runnable notifyDataUpdated,
+      java.util.function.Consumer<Exception> onFailure,
+      Runnable finishSlot) {}
+
+  static <T> void executeSharedTask(
+      SharedTaskHost host,
+      java.util.concurrent.Callable<T> action,
+      String errorPrefix,
+      java.util.function.Consumer<T> onSuccess,
+      java.util.function.Consumer<String> onError) {
+    try {
+      T result;
+      synchronized (host.engineLock()) {
+        result = action.call();
+      }
+      host.service().generateDueRecurringTasks();
+      boolean enabled = host.isSyncEnabled().getAsBoolean();
+      host.publishStatus()
+          .accept(
+              enabled
+                  ? SyncStatusListener.SyncBannerState.SYNCED
+                  : SyncStatusListener.SyncBannerState.LOCAL_ONLY,
+              enabled ? formatSyncedLabel(Instant.now()) : "Local-only");
+      host.notifyDataUpdated().run();
+      if (onSuccess != null) {
+        host.mainHandler().post(() -> onSuccess.accept(result));
+      }
+    } catch (Exception ex) {
+      LOGGER.log(Level.WARNING, errorPrefix, ex);
+      host.onFailure().accept(ex);
+      if (onError != null) {
+        String msg = ex.getMessage() == null ? errorPrefix : ex.getMessage();
+        host.mainHandler().post(() -> onError.accept(msg));
+      }
+    } finally {
+      host.finishSlot().run();
+    }
+  }
+
+  record LeaveSharedRequest(
+      com.gavel.checklist.core.service.ChecklistService service,
+      com.gavel.checklist.core.sync.DriveSyncEngine syncEngine,
+      Object engineLock,
+      boolean syncEnabled,
+      String projectId) {}
+
+  static void runLeaveShared(
+      LeaveSharedRequest req,
+      Handler mainHandler,
+      Runnable onDataUpdated,
+      Runnable onSuccess,
+      java.util.function.Consumer<String> onError) {
+    try {
+      if (req.syncEnabled()) {
+        synchronized (req.engineLock()) {
+          req.syncEngine().notifyOwnerLeavingSharedProject(req.projectId());
+        }
+      }
+      req.service().leaveSharedProject(req.projectId());
+      onDataUpdated.run();
+      if (onSuccess != null) {
+        mainHandler.post(onSuccess);
+      }
+    } catch (Exception ex) {
+      if (onError != null) {
+        String msg = ex.getMessage() == null ? "Leave failed" : ex.getMessage();
+        mainHandler.post(() -> onError.accept(msg));
+      }
+    }
+  }
+
   static Constraints networkConstraints() {
     return new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
   }
@@ -81,6 +180,30 @@ final class AndroidSyncSupport {
     } catch (IllegalStateException ex) {
       LOGGER.log(Level.FINE, "WorkManager unavailable in test context", ex);
     }
+  }
+
+  static void publishSyncSuccess(
+      com.gavel.checklist.core.sync.SyncResult result,
+      boolean syncEnabled,
+      java.util.function.BiConsumer<SyncStatusListener.SyncBannerState, String> publish) {
+    if (!syncEnabled || !result.syncEnabled()) {
+      publish.accept(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
+    } else {
+      publish.accept(
+          SyncStatusListener.SyncBannerState.SYNCED, formatSyncedLabel(result.syncedAt()));
+    }
+  }
+
+  static FailureBanner publishFailureBanner(
+      Exception ex,
+      String fallback,
+      boolean syncEnabled,
+      java.util.function.BiConsumer<SyncStatusListener.SyncBannerState, String> publish) {
+    FailureBanner banner = classifyFailure(ex, fallback);
+    publish.accept(
+        syncEnabled ? banner.state() : SyncStatusListener.SyncBannerState.LOCAL_ONLY,
+        syncEnabled ? banner.message() : "Local-only");
+    return banner;
   }
 
   static void scheduleNextMidnightTick(Handler mainHandler, Runnable midnightTask) {

@@ -322,7 +322,11 @@ public final class ProjectsDialog extends JDialog {
       return;
     }
     try {
-      service.leaveSharedProject(selected.project().id());
+      if (syncController != null) {
+        syncController.leaveSharedProject(selected.project().id());
+      } else {
+        service.leaveSharedProject(selected.project().id());
+      }
       nameField.setText("");
       onChanged.run();
       refreshList();

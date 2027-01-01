@@ -69,6 +69,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   private String lastSelectedProjectFilter = "";
   private String lastSelectedCategoryFilter = "";
   private String pendingExportPayload;
+  private boolean skipNextStartRefresh;
   private Menu toolbarMenu;
 
   private final ActivityResultLauncher<Intent> signInLauncher =
@@ -100,6 +101,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     setupRecycler();
     setupListeners();
     refreshAll();
+    this.skipNextStartRefresh = true;
     if (savedInstanceState != null) {
       dialogRouter().restoreDraft(savedInstanceState.getBundle(STATE_DIALOG_DRAFT));
     }
@@ -108,12 +110,16 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   @Override
   protected void onStart() {
     super.onStart();
-    refreshAll();
+    if (skipNextStartRefresh) {
+      skipNextStartRefresh = false;
+    } else {
+      refreshAll();
+    }
     if (syncController != null) {
       syncController.setListener(this);
-      boolean syncIfEnabled = !suppressStartSyncOnce;
+      boolean syncIfColdStart = !suppressStartSyncOnce;
       suppressStartSyncOnce = false;
-      syncController.onForegroundStart(syncIfEnabled);
+      syncController.onActivityStart(true, syncIfColdStart);
       dialogRouter().deliverPendingShareJoinOutcome(this::refreshAll);
     }
   }
@@ -121,7 +127,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   @Override
   protected void onStop() {
     if (syncController != null) {
-      syncController.onForegroundStop();
+      syncController.onActivityStop();
       syncController.setListener(null);
     }
     super.onStop();
@@ -337,14 +343,13 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   }
 
   private void performUndo() {
-    if (!service.canUndo()) {
-      return;
-    }
-    try {
-      service.undoLastCompletion();
-      onLocalEdit();
-    } catch (IOException | IllegalStateException ex) {
-      DialogUiSupport.showError(this, "Cannot undo last completion", ex);
+    if (service.canUndo()) {
+      try {
+        service.undoLastCompletion();
+        onLocalEdit();
+      } catch (IOException | IllegalStateException ex) {
+        DialogUiSupport.showError(this, "Cannot undo last completion", ex);
+      }
     }
   }
 
@@ -381,16 +386,10 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   }
 
   private MainActivityDialogRouter dialogRouter() {
-    return new MainActivityDialogRouter(
-        this,
-        service,
-        preferences,
-        syncController,
+    var callbacks =
         new MainActivityDialogRouter.Callbacks(
-            this::onLocalEdit,
-            this::performUndo,
-            this::launchGoogleSignIn,
-            this::requestSafExport));
+            this::onLocalEdit, this::performUndo, this::launchGoogleSignIn, this::requestSafExport);
+    return new MainActivityDialogRouter(this, service, preferences, syncController, callbacks);
   }
 
   private static String nonNullFilter(String value) {

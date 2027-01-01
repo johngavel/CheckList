@@ -13,35 +13,44 @@ import com.gavel.checklist.core.service.ChecklistService;
 import com.gavel.checklist.core.service.RecurringTaskInput;
 import com.gavel.checklist.desktop.theme.ThemeManager;
 import com.gavel.checklist.desktop.ui.DateFormats;
+import com.gavel.checklist.desktop.ui.RecurringSectionPanel;
+import com.gavel.checklist.desktop.ui.WrapLayout;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Frame;
 import java.awt.GridBagLayout;
 import java.io.IOException;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import javax.swing.BorderFactory;
-import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
-import javax.swing.JList;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerNumberModel;
 
-/** Modal dialog for managing recurring task schedules across all 10 frequency options. */
+/** Modal dialog for managing recurring task schedules across collapsible Category cards. */
 public final class RecurringTasksDialog extends JDialog {
 
   private static final int PAD = 14;
   private static final int SMALL_GAP = 4;
-  private static final int WIDTH = 820;
-  private static final int HEIGHT = 480;
-  private static final int LIST_WIDTH = 280;
+  private static final int WIDTH = 920;
+  private static final int HEIGHT = 540;
+  private static final int LEFT_WIDTH = 440;
+  private static final int CANVAS_PAD = 8;
+  private static final double SPLIT_WEIGHT = 0.5;
   private static final int TITLE_COLS = 22;
   private static final int DATE_COLS = 12;
   private static final int DEFAULT_CUSTOM_DAYS = 14;
@@ -50,8 +59,14 @@ public final class RecurringTasksDialog extends JDialog {
   private final ChecklistService service;
   private final Runnable onChanged;
 
-  private final DefaultListModel<RecurringRow> model = new DefaultListModel<>();
-  private final JList<RecurringRow> scheduleList = new JList<>(model);
+  private final JComboBox<DialogSupport.ComboChoice> projectFilter = new JComboBox<>();
+  private final JComboBox<DialogSupport.ComboChoice> categoryFilter = new JComboBox<>();
+  private final JLabel summaryLabel = new JLabel("0 schedules");
+  private final WrapLayout.ViewportTrackingPanel sectionsContainer =
+      new WrapLayout.ViewportTrackingPanel();
+  private final List<RecurringSectionPanel> sectionPanels = new ArrayList<>();
+  private final Set<String> collapsedCategoryIds = new HashSet<>();
+
   private final JTextField titleField = new JTextField(TITLE_COLS);
   private final JComboBox<DialogSupport.ComboChoice> projectCombo = new JComboBox<>();
   private final JComboBox<DialogSupport.ComboChoice> categoryCombo = new JComboBox<>();
@@ -61,6 +76,9 @@ public final class RecurringTasksDialog extends JDialog {
       new JComboBox<>(RecurrenceFrequency.values());
   private final JSpinner customDaysSpinner =
       new JSpinner(new SpinnerNumberModel(DEFAULT_CUSTOM_DAYS, 1, MAX_CUSTOM_DAYS, 1));
+
+  private String selectedScheduleId;
+  private boolean updatingFilters;
 
   /** Creates and displays the Recurring Tasks dialog. */
   public RecurringTasksDialog(Frame owner, ChecklistService service, Runnable onChanged) {
@@ -79,15 +97,31 @@ public final class RecurringTasksDialog extends JDialog {
     DialogSupport.setPlaceholder(startDateField, "MM/DD/YYYY");
     JPanel root = new JPanel(new BorderLayout(PAD, PAD));
     root.setBorder(BorderFactory.createEmptyBorder(PAD, PAD, PAD, PAD));
+    root.add(buildFilterBar(), BorderLayout.NORTH);
 
-    scheduleList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-    scheduleList.addListSelectionListener(ignored -> loadSelected());
-    JScrollPane left = new JScrollPane(scheduleList);
-    left.setPreferredSize(new Dimension(LIST_WIDTH, HEIGHT));
+    JScrollPane leftScroll = WrapLayout.createCanvasScrollPane(sectionsContainer, CANVAS_PAD);
+    sectionsContainer.setBackground(ThemeManager.canvasBackground());
+    leftScroll.getViewport().setBackground(ThemeManager.canvasBackground());
+    leftScroll.setPreferredSize(new Dimension(LEFT_WIDTH, HEIGHT));
 
-    JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, buildEditor());
+    JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftScroll, buildEditor());
+    split.setResizeWeight(SPLIT_WEIGHT);
     root.add(split, BorderLayout.CENTER);
     setContentPane(root);
+  }
+
+  private JPanel buildFilterBar() {
+    JPanel bar = new JPanel(new BorderLayout(PAD, 0));
+    JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, SMALL_GAP * 2, 0));
+    filters.add(new JLabel("Project:"));
+    projectFilter.addActionListener(ignored -> onFilterChanged());
+    filters.add(projectFilter);
+    filters.add(new JLabel("Category:"));
+    categoryFilter.addActionListener(ignored -> onFilterChanged());
+    filters.add(categoryFilter);
+    bar.add(filters, BorderLayout.WEST);
+    bar.add(summaryLabel, BorderLayout.EAST);
+    return bar;
   }
 
   private JPanel buildEditor() {
@@ -135,44 +169,129 @@ public final class RecurringTasksDialog extends JDialog {
 
   private void loadData() {
     try {
-      projectCombo.removeAllItems();
-      for (Project project : service.listProjects()) {
-        projectCombo.addItem(new DialogSupport.ComboChoice(project.id(), project.name()));
-      }
-      categoryCombo.removeAllItems();
-      for (Category category : service.listCategories()) {
-        categoryCombo.addItem(new DialogSupport.ComboChoice(category.id(), category.name()));
-      }
-      refreshList();
+      List<Project> projects = service.listProjects();
+      List<Category> categories = service.listCategories();
+      populateCombos(projects, categories);
+      refreshList(selectedScheduleId);
     } catch (IOException ex) {
       DialogSupport.showError(this, "Failed to load recurring tasks", ex);
     }
   }
 
-  private void refreshList(String selectId) throws IOException {
-    model.clear();
-    int selectIdx = -1;
-    for (RecurringTask rt : service.listRecurringTasks()) {
-      model.addElement(new RecurringRow(rt));
-      if (rt.id().equals(selectId)) {
-        selectIdx = model.size() - 1;
+  private void populateCombos(List<Project> projects, List<Category> categories) {
+    updatingFilters = true;
+    try {
+      String prevProjFilter = selectedChoiceId(projectFilter);
+      String prevCatFilter = selectedChoiceId(categoryFilter);
+      projectCombo.removeAllItems();
+      projectFilter.removeAllItems();
+      projectFilter.addItem(new DialogSupport.ComboChoice("", "All Projects"));
+      for (Project project : projects) {
+        String label = project.isShared() ? project.name() + " [Shared]" : project.name();
+        projectCombo.addItem(new DialogSupport.ComboChoice(project.id(), project.name()));
+        projectFilter.addItem(new DialogSupport.ComboChoice(project.id(), label));
       }
-    }
-    if (selectIdx >= 0) {
-      scheduleList.setSelectedIndex(selectIdx);
+      categoryCombo.removeAllItems();
+      categoryFilter.removeAllItems();
+      categoryFilter.addItem(new DialogSupport.ComboChoice("", "All Categories"));
+      for (Category category : categories) {
+        categoryCombo.addItem(new DialogSupport.ComboChoice(category.id(), category.name()));
+        categoryFilter.addItem(new DialogSupport.ComboChoice(category.id(), category.name()));
+      }
+      DialogSupport.selectChoice(projectFilter, prevProjFilter == null ? "" : prevProjFilter);
+      DialogSupport.selectChoice(categoryFilter, prevCatFilter == null ? "" : prevCatFilter);
+    } finally {
+      updatingFilters = false;
     }
   }
 
-  private void refreshList() throws IOException {
-    refreshList(null);
-  }
-
-  private void loadSelected() {
-    RecurringRow selected = scheduleList.getSelectedValue();
-    if (selected == null) {
+  private void onFilterChanged() {
+    if (updatingFilters) {
       return;
     }
-    RecurringTask rt = selected.task();
+    try {
+      refreshList(selectedScheduleId);
+    } catch (IOException ex) {
+      DialogSupport.showError(this, "Failed to filter recurring tasks", ex);
+    }
+  }
+
+  private void refreshList(String selectId) throws IOException {
+    this.selectedScheduleId = selectId;
+    List<Project> projects = service.listProjects();
+    List<Category> categories = service.listCategories();
+    String projId = selectedChoiceId(projectFilter);
+    String catId = selectedChoiceId(categoryFilter);
+    List<RecurringTask> filtered =
+        service.listRecurringTasks().stream()
+            .filter(rt -> projId == null || projId.isEmpty() || projId.equals(rt.projectId()))
+            .filter(rt -> catId == null || catId.isEmpty() || catId.equals(rt.categoryId()))
+            .toList();
+    renderCards(filtered, projects, categories);
+    summaryLabel.setText(filtered.size() + (filtered.size() == 1 ? " schedule" : " schedules"));
+  }
+
+  private void renderCards(
+      List<RecurringTask> schedules, List<Project> projects, List<Category> categories) {
+    sectionsContainer.removeAll();
+    sectionPanels.clear();
+    Map<String, Project> projectsById = new HashMap<>();
+    for (Project p : projects) {
+      projectsById.put(p.id(), p);
+    }
+    Map<String, List<RecurringTask>> grouped =
+        RecurringSectionPanel.groupByCategory(schedules, categories);
+    RecurringSectionPanel.Callbacks callbacks =
+        new RecurringSectionPanel.Callbacks(this::toggleCollapse, this::selectSchedule);
+    for (Category cat : categories) {
+      addSectionIfNonEmpty(cat, grouped.get(cat.id()), projectsById, callbacks);
+    }
+    List<RecurringTask> orphans = RecurringSectionPanel.collectOrphans(grouped, categories);
+    if (!orphans.isEmpty()) {
+      Category uncat =
+          new Category(
+              "__uncategorized__", "Uncategorized", Integer.MAX_VALUE, null, Instant.EPOCH, false);
+      addSectionIfNonEmpty(uncat, orphans, projectsById, callbacks);
+    }
+    if (sectionPanels.isEmpty()) {
+      sectionsContainer.add(new JLabel("No recurring tasks match the current filters."));
+    }
+    sectionsContainer.revalidate();
+    sectionsContainer.repaint();
+  }
+
+  private void addSectionIfNonEmpty(
+      Category cat,
+      List<RecurringTask> group,
+      Map<String, Project> projectsById,
+      RecurringSectionPanel.Callbacks callbacks) {
+    if (group == null || group.isEmpty()) {
+      return;
+    }
+    RecurringSectionPanel panel =
+        new RecurringSectionPanel(
+            cat,
+            group,
+            projectsById,
+            collapsedCategoryIds.contains(cat.id()),
+            selectedScheduleId,
+            callbacks);
+    sectionPanels.add(panel);
+    sectionsContainer.add(panel);
+  }
+
+  private void toggleCollapse(Category category) {
+    if (!collapsedCategoryIds.remove(category.id())) {
+      collapsedCategoryIds.add(category.id());
+    }
+    onFilterChanged();
+  }
+
+  private void selectSchedule(RecurringTask rt) {
+    this.selectedScheduleId = rt.id();
+    for (RecurringSectionPanel panel : sectionPanels) {
+      panel.updateSelection(selectedScheduleId);
+    }
     titleField.setText(rt.title());
     DialogSupport.selectChoice(projectCombo, rt.projectId());
     DialogSupport.selectChoice(categoryCombo, rt.categoryId());
@@ -218,27 +337,26 @@ public final class RecurringTasksDialog extends JDialog {
     if (!updateExisting) {
       return service.createRecurringTask(input).id();
     }
-    RecurringRow selected = scheduleList.getSelectedValue();
-    if (selected == null) {
+    if (selectedScheduleId == null) {
       throw new IllegalArgumentException("Select a recurring task to update");
     }
-    return service.updateRecurringTask(selected.task().id(), input).id();
+    return service.updateRecurringTask(selectedScheduleId, input).id();
   }
 
   private void deleteSelected() {
-    RecurringRow selected = scheduleList.getSelectedValue();
-    if (selected == null) {
+    if (selectedScheduleId == null) {
       DialogSupport.showError(
           this,
           "Select recurring task",
           new IllegalArgumentException("Select a recurring task to delete"));
       return;
     }
-    if (!DialogSupport.confirmDelete(this, "recurring task '" + selected.task().title() + "'")) {
+    if (!DialogSupport.confirmDelete(
+        this, "recurring task '" + titleField.getText().trim() + "'")) {
       return;
     }
     try {
-      service.deleteRecurringTask(selected.task().id());
+      service.deleteRecurringTask(selectedScheduleId);
       clearEditor();
       onChanged.run();
       refreshList(null);
@@ -248,8 +366,11 @@ public final class RecurringTasksDialog extends JDialog {
   }
 
   private void clearEditor() {
+    this.selectedScheduleId = null;
+    for (RecurringSectionPanel panel : sectionPanels) {
+      panel.updateSelection(null);
+    }
     titleField.setText("");
-    scheduleList.clearSelection();
     if (projectCombo.getItemCount() > 0) {
       projectCombo.setSelectedIndex(0);
     }
@@ -262,15 +383,8 @@ public final class RecurringTasksDialog extends JDialog {
     syncCustomDaysEnablement();
   }
 
-  private record RecurringRow(RecurringTask task) {
-    @Override
-    public String toString() {
-      return task.title()
-          + " ("
-          + task.frequency()
-          + ", next "
-          + DateFormats.formatUsDate(task.nextRunDate())
-          + ")";
-    }
+  private static String selectedChoiceId(JComboBox<DialogSupport.ComboChoice> combo) {
+    DialogSupport.ComboChoice choice = (DialogSupport.ComboChoice) combo.getSelectedItem();
+    return choice == null ? "" : choice.id();
   }
 }

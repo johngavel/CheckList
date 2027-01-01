@@ -44,6 +44,7 @@ final class CategoriesCardAdapter extends RecyclerView.Adapter<RecyclerView.View
   private final Callbacks callbacks;
   private final List<Category> categories = new ArrayList<>();
   private Map<String, Category> byId = Map.of();
+  private java.util.Set<String> incomingIds = java.util.Set.of();
   private String chainsText = "";
 
   CategoriesCardAdapter(Callbacks callbacks) {
@@ -55,6 +56,13 @@ final class CategoriesCardAdapter extends RecyclerView.Adapter<RecyclerView.View
     categories.clear();
     categories.addAll(items);
     this.byId = map;
+    java.util.Set<String> incoming = new java.util.HashSet<>();
+    for (Category c : items) {
+      if (c.nextCategoryId() != null) {
+        incoming.add(c.nextCategoryId());
+      }
+    }
+    this.incomingIds = incoming;
     this.chainsText = buildChainsSummary(items);
     notifyDataSetChanged();
   }
@@ -96,7 +104,7 @@ final class CategoriesCardAdapter extends RecyclerView.Adapter<RecyclerView.View
     if (position == 0 && holder instanceof HeaderHolder hh) {
       hh.chains.setText(chainsText);
     } else if (position > 0 && holder instanceof CategoryHolder ch) {
-      ch.bind(categories.get(position - 1), byId);
+      ch.bind(categories.get(position - 1), byId, incomingIds);
     }
   }
 
@@ -118,6 +126,8 @@ final class CategoriesCardAdapter extends RecyclerView.Adapter<RecyclerView.View
     private final TextView name;
     private final TextView order;
     private final TextView next;
+    private final Button upBtn;
+    private final Button downBtn;
     private final Button detachBtn;
     private Category bound;
 
@@ -126,16 +136,14 @@ final class CategoriesCardAdapter extends RecyclerView.Adapter<RecyclerView.View
       this.name = itemView.findViewById(R.id.text_cat_manage_name);
       this.order = itemView.findViewById(R.id.text_cat_manage_order);
       this.next = itemView.findViewById(R.id.text_cat_manage_next);
+      this.upBtn = itemView.findViewById(R.id.button_cat_up);
+      this.downBtn = itemView.findViewById(R.id.button_cat_down);
       this.detachBtn = itemView.findViewById(R.id.button_cat_detach);
       itemView
           .findViewById(R.id.button_cat_edit)
           .setOnClickListener(ignored -> run(callbacks::onEdit));
-      itemView
-          .findViewById(R.id.button_cat_up)
-          .setOnClickListener(ignored -> run(callbacks::onMoveEarlier));
-      itemView
-          .findViewById(R.id.button_cat_down)
-          .setOnClickListener(ignored -> run(callbacks::onMoveLater));
+      upBtn.setOnClickListener(ignored -> run(callbacks::onMoveEarlier));
+      downBtn.setOnClickListener(ignored -> run(callbacks::onMoveLater));
       itemView
           .findViewById(R.id.button_cat_insert)
           .setOnClickListener(ignored -> run(callbacks::onInsert));
@@ -151,13 +159,16 @@ final class CategoriesCardAdapter extends RecyclerView.Adapter<RecyclerView.View
       }
     }
 
-    void bind(Category cat, Map<String, Category> byId) {
+    void bind(Category cat, Map<String, Category> byId, java.util.Set<String> incomingIds) {
       this.bound = cat;
       name.setText(cat.name());
       order.setText(itemView.getContext().getString(R.string.label_order_num, cat.sortOrder()));
       Category nextCat = cat.nextCategoryId() != null ? byId.get(cat.nextCategoryId()) : null;
+      boolean hasIncoming = incomingIds.contains(cat.id());
       next.setText(nextCat == null ? "Final stage" : "Next → " + nextCat.name());
-      detachBtn.setVisibility(nextCat == null ? View.GONE : View.VISIBLE);
+      upBtn.setEnabled(hasIncoming);
+      downBtn.setEnabled(nextCat != null);
+      detachBtn.setVisibility(nextCat != null || hasIncoming ? View.VISIBLE : View.GONE);
     }
   }
 }

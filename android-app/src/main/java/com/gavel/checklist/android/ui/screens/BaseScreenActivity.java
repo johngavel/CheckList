@@ -16,6 +16,7 @@ import com.gavel.checklist.R;
 import com.gavel.checklist.android.app.AndroidPreferences;
 import com.gavel.checklist.android.app.ChecklistApp;
 import com.gavel.checklist.android.sync.AndroidSyncController;
+import com.gavel.checklist.android.sync.SyncStatusListener;
 import com.gavel.checklist.android.ui.UiFormatters;
 import com.gavel.checklist.android.ui.dialogs.DialogUiSupport;
 import com.gavel.checklist.core.service.ChecklistService;
@@ -23,7 +24,7 @@ import com.google.android.material.appbar.MaterialToolbar;
 import java.util.List;
 
 /** Base Activity for full-screen Android management views with Back navigation and sync hooks. */
-abstract class BaseScreenActivity extends AppCompatActivity {
+abstract class BaseScreenActivity extends AppCompatActivity implements SyncStatusListener {
 
   private static final String STATE_DIALOG_DRAFT = "screen_dialog_draft";
 
@@ -69,6 +70,32 @@ abstract class BaseScreenActivity extends AppCompatActivity {
   }
 
   @Override
+  protected void onStart() {
+    super.onStart();
+    if (syncController != null) {
+      syncController.setSecondaryListener(this);
+      syncController.onActivityStart(false, false);
+    }
+  }
+
+  @Override
+  protected void onStop() {
+    if (syncController != null) {
+      syncController.setSecondaryListener(null);
+      syncController.onActivityStop();
+    }
+    super.onStop();
+  }
+
+  @Override
+  public void onSyncStatusChanged(SyncBannerState state, String message) {}
+
+  @Override
+  public void onDataUpdated() {
+    refreshContent();
+  }
+
+  @Override
   protected void onDestroy() {
     DialogUiSupport.dismissAll(this);
     super.onDestroy();
@@ -89,6 +116,7 @@ abstract class BaseScreenActivity extends AppCompatActivity {
   protected final void onLocalEdit() {
     refreshContent();
     if (syncController != null) {
+      syncController.markSecondaryEdit();
       syncController.scheduleDebouncedSync();
     }
   }
@@ -98,7 +126,7 @@ abstract class BaseScreenActivity extends AppCompatActivity {
   protected final void bindSpinnerChoices(
       Spinner spinner, List<UiFormatters.ComboChoice> choices, String prevId) {
     ArrayAdapter<UiFormatters.ComboChoice> arr =
-        new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, choices);
+        new ArrayAdapter<>(this, R.layout.spinner_filter_item, choices);
     arr.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
     spinner.setAdapter(arr);
     if (prevId != null) {
@@ -132,8 +160,13 @@ abstract class BaseScreenActivity extends AppCompatActivity {
 
   private void setTextIfPresent(int viewId, int textRes) {
     TextView tv = findViewById(viewId);
-    if (tv != null && textRes != 0) {
-      tv.setText(textRes);
+    if (tv != null) {
+      if (textRes == 0) {
+        tv.setVisibility(View.GONE);
+      } else {
+        tv.setVisibility(View.VISIBLE);
+        tv.setText(textRes);
+      }
     }
   }
 }

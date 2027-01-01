@@ -2,7 +2,7 @@
 
 # Checklist — Architecture & Design
 
-> Status: **v0.1.6 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified (including Two-User Shared Project Spaces, full entity add/edit/delete parity, and bundled Desktop OAuth); Phase 5 physical Android device & cross-device live Drive verification in progress.
+> Status: **v0.1.9 Active (Phase 5 Acceptance)** — `sync-core`, `desktop-app`, and `android-app` implemented & verified (including Two-User Shared Project Spaces, full entity add/edit/delete parity, and bundled Desktop OAuth); Phase 5 physical Android device & cross-device live Drive verification in progress.
 
 ---
 
@@ -73,6 +73,7 @@ Checklist/
 │   ├── ci.yml                  # Mirrors local ./ci.sh checks on every push to main
 │   └── release.yml             # Tag-triggered (v*) build for .deb, .exe, .jar, .apk
 ├── docs/
+│   ├── BUGS.md                 # Tracked bugs, design mismatches, and resolved audit findings
 │   ├── CHEATSHEET.md
 │   ├── CODING_STANDARDS.md
 │   ├── DESIGN.md
@@ -99,7 +100,7 @@ Checklist/
 │       │   ├── model/          # Project, Category, Task, RecurringTask, TaskTemplate, Note, CompletedLogEntry
 │       │   ├── service/        # ChecklistService, CatalogAndWaterfallService, TaskLifecycleService, WaterfallValidator, RecurrenceEngine, LogExporter (CSV/JSON/Markdown)
 │       │   ├── storage/        # JsonStore (atomic writes), LocalRepository, SeedData
-│       │   └── sync/           # DriveSyncEngine, PersonalSyncSupport, SharedProjectSync, SharedCategorySync, SharedPartitionSync, DriveHttpClient, DriveTransportSupport, DriveIoSupport, SyncMerger, AuthTokenProvider
+│       │   └── sync/           # DriveSyncEngine, PersonalSyncSupport, SharedProjectSync, SharedProjectRecovery, SharedCategorySync, SharedPartitionSync, DriveHttpClient, DriveTransportSupport, DriveIoSupport, SyncMerger, AuthTokenProvider
 │       └── test/java/com/gavel/checklist/core/   # Unit + integration tests (JUnit 6 + ArchUnit)
 ├── desktop-app/
 │   ├── build.gradle            # Application + Shadow fat-JAR + jpackage config
@@ -109,7 +110,7 @@ Checklist/
 │       │   ├── app/            # AppPaths, DesktopSettings, DesktopSettingsStore, DiagnosticLogManager, SingleInstanceLock
 │       │   ├── sync/           # DesktopOAuthTokenProvider, DesktopSyncController, DesktopSyncSupport, DesktopSyncWorkers, SyncStatusListener
 │       │   ├── theme/          # ThemeManager (FlatLaf Light/Dark + ACCENT_HEX), VectorIcons, NavIcons
-│       │   └── ui/             # MainFrame, MainFrameChrome, CategorySectionPanel, TaskRowSupport, TaskFilterHelper, WrapLayout, DateFormats
+│       │   └── ui/             # MainFrame, MainFrameChrome, CategorySectionPanel, RecurringSectionPanel, TaskRowSupport, TaskFilterHelper, WrapLayout, DateFormats
 │       │       └── dialogs/    # Task, Notes, Templates, RecurringTasks, Projects, Categories, CompletedLog, Settings, HelpAbout, DialogSupport
 │       ├── main/packaging/linux/  # Linux jpackage desktop entry (cascade-checklist.desktop)
 │       ├── main/resources/icons/  # SteelBlue app icons (icon-64.png, icon.png, icon.ico)
@@ -122,7 +123,7 @@ Checklist/
 │       │   ├── MainActivity.java
 │       │   ├── app/            # ChecklistApp, AndroidPaths, AndroidPreferences, DiagnosticLogManager
 │       │   ├── sync/           # AndroidOAuthTokenProvider (Google Sign-In), AndroidSyncController, DriveSyncWorker, SyncStatusListener
-│       │   └── ui/             # ChecklistSectionAdapter, UiFormatters, dialogs/ (TaskEditor, Notes, Templates, RecurringTasks, Projects, Categories, CompletedLog, Settings, HelpAbout, DialogUiSupport)
+│       │   └── ui/             # ChecklistSectionAdapter, UiFormatters, screens/ (RecurringTasksActivity, NotesActivity, CompletedLogActivity, TemplatesActivity, TemplateDetailActivity, CategoriesActivity, ProjectsActivity, SettingsActivity, HelpAboutActivity, TextViewerActivity, BaseScreenActivity), dialogs/ (TaskEditor, Notes, Templates, RecurringTasks, Projects, Categories, CompletedLog, Settings, HelpAbout, DialogUiSupport)
 │       ├── main/res/           # layouts, menus, vector drawables, dimens.xml, xml/*, values/ + values-night/ colors & DayNight theme (#4682B4), mipmap-* adaptive icons
 │       └── test/java/com/gavel/checklist/android/  # Robolectric MainActivity, adapter, dialogs, sync, storage, and formatter tests
 ├── build.gradle                # Root Gradle config (Spotless, SpotBugs, shared Java 21 toolchain)
@@ -297,7 +298,7 @@ When the user completes a task `T` currently in category `C`:
 ### 3.5 Recurring Task Evaluation
 - Evaluated on app launch, after sync, and automatically at **local midnight** (via a lightweight timer/check while the app is running, which also refreshes due-date highlighting for the new day):
   - `while (!nextRunDate.isAfter(today))`:
-  - For **each** missed recurrence (`nextRunDate`), generates a normal `Task` with **no due date** (`dueDate = null`) and deterministic `id = UUID.nameUUIDFromBytes(recurringTaskId + ":" + nextRunDate)` so if two devices trigger offline before syncing, they merge cleanly without creating duplicate tasks.
+  - For **each** missed recurrence (`nextRunDate`), generates a normal `Task` with **no due date** (`dueDate = null`) and deterministic `id = UUID.nameUUIDFromBytes(recurringTaskId + ":" + nextRunDate)` (capped at `MAX_CATCH_UP_OCCURRENCES = 2,000` per evaluation) so if two devices trigger offline before syncing, they merge cleanly without creating duplicate tasks.
   - Advances `nextRunDate` by the configured `RecurrenceFrequency` after each generated occurrence, and updates `updatedAt = now`. For `WEEKDAYS`, advance to the next Monday–Friday (skipping Saturday/Sunday; if `startDate` is on a weekend, the first occurrence is the following Monday). For month-based frequencies (`MONTHLY` +1m, `BIMONTHLY` +2m, `QUARTERLY` +3m, `SEMI_ANNUAL` +6m, `ANNUAL` +12m), compute the target day-of-month from `startDate` clamped to the target month's length (so `Jan 31 → Feb 28 → Mar 31`, and `Feb 29 → Feb 28` in non-leap years). For `CUSTOM_DAYS`, advance by `customIntervalDays`.
 
 ### 3.6 Initial Seed Data
@@ -362,7 +363,7 @@ Data is stored as UTF-8 JSON files wrapped with a `schemaVersion` (`{ "schemaVer
 Sync runs automatically (when `syncEnabled` and Drive is reachable) on:
 - **App launch / resume**
 - **Debounced local edits** (~5–10 seconds after the last local write)
-- **Periodic background check** every **5 minutes** while open (plus optional **15-minute `WorkManager`** sync on Android)
+- **Periodic background check** every **5 minutes** while open (plus **15-minute `WorkManager`** sync on Android)
 - **Manual `Sync Now` button**
 
 **Single-flight coalescing:** Only one sync runs at a time; if a trigger fires while a sync is already in flight, at most **one** follow-up sync is queued.
@@ -406,7 +407,7 @@ To support sharing tasks between two separate Google accounts without standing u
 2. **Drive Permissions & Join Flow (`SharedProjectSync`, `DriveHttpClient`):**
    - **Owner (`Share Project` / `prepareShare`):** Creates a dedicated Drive folder (`CascadeChecklist - <ProjectName>`), grants writer permission to the collaborator email via `POST /drive/v3/files/{folderId}/permissions` (`grantFolderWriterPermission`), updates `project.sharedFolderId`, and returns the shareable folder link/ID (`ShareProjectResult`). Partitioned files sync into that shared folder on the next sync pass.
    - **Collaborator (`Join Shared Project` / `prepareJoin`):** Accepts the shared Drive folder URL or ID pasted by User B, validates access via `getFileMetadata(folderId)` (with `supportsAllDrives=true` / `includeItemsFromAllDrives=true` across `DriveHttpClient` endpoints and `drive` OAuth scope), reads `project.json`, disambiguates local project naming collisions if needed, and registers the shared `Project` locally.
-   - **`Leave Shared Project`:** Removes the shared `Project` and its local tasks/recurring tasks/templates/notes/logs from User B's local repository without deleting or trashing User A's Drive folder.
+   - **`Leave Shared Project` & Owner-Leave Recovery (`SharedProjectRecovery`):** Removes the shared `Project` and its local tasks/recurring tasks/templates/notes/logs from User B's local repository without deleting or trashing User A's Drive folder. If the owner leaves or revokes/trashes the shared Drive folder (HTTP 403/404 or trashed/deleted folder), `SharedProjectRecovery.copySharedProjectToPrivate` atomically converts the collaborator's local copy into a new private project so no local items are lost.
 3. **Category & Waterfall Reconciliation (`SharedProjectSync`, `SyncMerger`):**
    - When importing a shared project's `categories.json`, resolve each category ID in order: (a) deterministic `SeedData` UUID match (`High Priority`, `Medium Priority`, `Low Priority`), (b) case-insensitive category `name` match via `SyncMerger` `categoryId` remapping to User B's local category, or (c) auto-import the missing category at the bottom `sortOrder` with `nextCategoryId = null` so shared imports never overwrite or introduce conflicts into User B's existing local waterfall chains.
 4. **Optimistic Concurrency on Upload (`DriveHttpClient`):**
@@ -436,19 +437,19 @@ To support sharing tasks between two separate Google accounts without standing u
   - Bottom status bar: visible task count summary + sync status indicator (`Local-only`, `Syncing...`, `Synced`, `Offline`, `Auth Required`, `Update app required`) + `Sync` trigger button.
 - **Main Panel (`CategorySectionPanel`, `TaskRowSupport`):**
   - Scrollable rounded **Category cards** (ordered by `Category.sortOrder`, then name), each header displaying a collapse chevron, category layers icon, `<Category Name>`, and a pill `<N> tasks` count (collapse state persisted in `desktop-settings.json`).
-  - Inside each expanded card: `DUE | PROJECT | TASK` column headers and fixed-height rows (`MM/DD/YYYY` due dates with **Red** pill for due today/overdue and **Amber/Yellow** pill for due within 7 days; neutral pill with micro folder icon for Project).
+  - Inside each expanded card: `DUE | PROJECT | TASK` column headers and fixed-height rows (`MM/DD/YYYY` due dates with **Red** pill for due today/overdue and **Amber/Yellow** pill for due within 7 days; neutral pill with micro folder icon for Project, using responsive width `projectColWidthFor(int)` — `112px` narrow / `208px` wide).
   - **Row interactions & highlighting:** Single-clicking anywhere on a row (title, due pill, project chip, or blank space, excluding the Complete circle) selects and highlights the entire row (`#D6E6F7` light / `#2B4661` dark fill + `4px` left `SteelBlue` bar + accent top/bottom borders) while keeping the highlight intact when the mouse leaves toward toolbar actions; clicking an already-selected row again, clicking the empty canvas/viewport background, or pressing `Esc` clears selection; hovering highlights unselected rows; double-clicking ensures selection and opens **Edit**; clicking the check circle completes/advances directly; **Delete** prompts for confirmation.
 - **Graceful shutdown:** Closing the window persists window geometry/settings, flushes any pending debounced sync (or briefly awaits an in-flight `SyncWorker` up to `2.5s`), stops background timers, and releases `.lock`.
 - **Keyboard shortcuts:** `Ctrl+N` (New Task), `Ctrl+Z` (Undo), `F5` (Sync Now), `Enter` (Edit selected / Save dialog), `Esc` (Close dialog / Unselect task), `Delete` (Delete selected task with confirmation).
 - **Dialogs:**
-  - **Task Dialog:** Title, Project dropdown, Category dropdown (pre-selecting the session's last created task's Project/Category, or active filter before the first task), Due Date (`MM/DD/YYYY` with quick **Today**, **+7 Days**, and **Clear** buttons)
+  - **Task Dialog:** Title, Project dropdown, Category dropdown (active main-screen filter takes precedence, otherwise pre-selecting the session's last created task's Project/Category), Due Date (`MM/DD/YYYY` with quick **Today**, **+7 Days**, and **Clear** buttons)
   - **Notes Dialog:** View short notes sorted by **Category → Project → Content** (with Project/Category filters including `None` / stand-alone), plus Add / Edit / Delete note (multi-line input with `X / 500` character counter; optional Project dropdown (`None`) and Category dropdown (`None`, enabled when Project is selected))
   - **Templates Dialog:** Add / Edit / Delete templates and their items (**Add Item**, **Update Item**, **Move Up**, **Move Down**, **Remove Item**), plus **Apply Template** (with an optional **Override Project** dropdown) to spawn all its tasks into the open list
-  - **Recurring Tasks Dialog:** Add / Edit / Delete recurring tasks (`Title`, `Project`, `Category`, `Start Date` in `MM/DD/YYYY` with **Today** button, `Frequency`, and `Every N days` input when `Custom` is selected)
+  - **Recurring Tasks Dialog:** Collapsible Category cards (`RecurringSectionPanel`, sharing collapsed state with the main view) with Project and Category filters, `NEXT RUN | FREQUENCY | SCHEDULE` columns, and Add / Edit / Delete recurring tasks (`Title`, `Project`, `Category`, `Start Date` in `MM/DD/YYYY` with **Today** button, `Frequency`, and `Every N days` input when `Custom` is selected)
   - **Projects Dialog:** Add / Rename / Delete projects, **Share Project** (collaborator email + copyable folder link/ID), **Join Shared Project** (paste folder link/ID), **Leave Shared Project**, and `[Shared]` badge display
   - **Categories Dialog:** Add / Rename / Delete categories, set `Sort Order`, set `Next Category` dropdown (waterfall/sort-order validated), **Insert into Waterfall** (before/after an existing category), **Move Earlier / Later** in waterfall, **Detach** from waterfall, and view live **Waterfall Progression** chains (e.g., `Design → Implement → Test`)
   - **Completed Log Dialog:** Year selector + **Project filter** (`All` or specific) + read-only table (`Timestamp | Category | Project | Task`) + **Export / Download** button (`JFileChooser` to save CSV or JSON to a user-chosen path)
-  - **Settings Dialog:** Connect / Disconnect Google Drive, view sync status, and toggle **Light / Dark theme** (FlatLaf)
+  - **Settings Dialog:** Connect / Disconnect / Reconnect Google Drive (with disconnect-generation guard in `DesktopOAuthTokenProvider`), view sync status, and toggle **Light / Dark theme** (FlatLaf)
   - **Help / About Dialog:** Displays app name (`Cascade Checklist`), `v<appVersion>+<buildNumber>`, copyright & MIT License, GitHub link, **"Get Android App"** link (`https://github.com/johngavel/CheckList/releases/latest`, plus Play Store once published), **Open Source Licenses** (`Gson`, `OkHttp`, `FlatLaf`, `google-oauth-client-jetty`), **Quick Help** (waterfall behavior, `Upcoming (7d)` filter behavior, due-date color cues, two-user project sharing guide, keyboard shortcuts), and **Open / Copy Diagnostic Log** (`logs/checklist.log`)
 
 ### 6.2 Android App (`android-app`)
@@ -457,12 +458,12 @@ To support sharing tasks between two separate Google accounts without standing u
   - Crisp vector drawables matching Desktop's icons (`note`, `template`, `repeat`, `folder`, `layers`, `history`, `gear`, `info`, `pencil`, `trash`, check circle) plus adaptive launcher icon (`mipmap-*`).
 - **Main Screen (`MainActivity`):**
   - **Filters:** **Project** dropdown/chip, **Category** dropdown/chip, and **`Upcoming (7d)`** toggle.
-  - **Main List:** `RecyclerView` displaying rounded **Category cards** ordered by `Category.sortOrder`, then name (`▼ / ▶` chevron + layers glyph + `<Category Name>` + `<N> tasks` pill badge; collapse state persisted in `SharedPreferences`), with a `DUE | PROJECT | TASK` column subheader when expanded. Task rows match Desktop horizontally (`Check Circle | Due | Project | Task`), displaying a clickable check-circle button, `MM/DD/YYYY` due date (**Red** pill for `Today`/overdue, **Amber/Yellow** pill for `<= 7d`, `—` when none), neutral Project chip with folder glyph, and task title.
+  - **Main List:** `RecyclerView` displaying rounded **Category cards** ordered by `Category.sortOrder`, then name (`▼ / ▶` chevron + layers glyph + `<Category Name>` + `<N> tasks` pill badge; collapse state persisted in `SharedPreferences`), with a `DUE | PROJECT | TASK` column subheader when expanded. On widths `>= 520dp` (`layout-w520dp`), task rows match Desktop horizontally (`Check Circle | Due | Project | Task`); on portrait `< 520dp`, rows use a metadata sub-line below the full-width task title for Due + Project pills, displaying a clickable check-circle button, `MM/DD/YYYY` due date (**Red** pill for `Today`/overdue, **Amber/Yellow** pill for `<= 7d`, `—` when none), and neutral Project chip with folder glyph.
   - **Touch Interactions:** Tap check circle to **Complete/Advance**; tap row to **Edit**; **Delete Task** (with confirmation prompt) via long-press row action or **Delete** button inside the Task Editor.
   - **Chrome & Sync Banner:** Friendly empty states, task count summary, `+` FloatingActionButton, top-bar **Undo** and **Sync Now** actions, clear sync status indicator (`Local-only`, `Syncing...`, `Synced`, `Offline`, `Auth Required`, `Update app required`), and overflow menu.
 - **Secondary Full-Screen Screens (`ui.screens.*` — Full Desktop Feature Parity):**
-  - **Task Editor (`TaskEditorDialog`):** Title, Project, Category (pre-selecting the session's last created task's Project/Category, or active filter before the first task), Due Date (`MM/DD/YYYY` + date picker with quick **Today**, **+7 Days**, and **Clear** buttons), plus **Delete** (with confirmation when editing).
-  - **Recurring Tasks (`RecurringTasksActivity`):** Full-screen view grouped into collapsible Category cards with top Project/Category filters, Next Run Date, Frequency pill, Project chip, `+` FAB, and popup Add/Edit Schedule dialog.
+  - **Task Editor (`TaskEditorDialog`):** Title, Project, Category (active main-screen filter takes precedence, otherwise pre-selecting the session's last created task's Project/Category), Due Date (`MM/DD/YYYY` + date picker with quick **Today**, **+7 Days**, and **Clear** buttons), plus **Delete** (with confirmation when editing).
+  - **Recurring Tasks (`RecurringTasksActivity`):** Full-screen view grouped into collapsible Category cards (sharing persisted collapsed state with `MainActivity`) with top Project/Category filters, aligned `NEXT RUN | FREQUENCY | SCHEDULE` columns (with Project pill), `[Shared]` badge, `+` FAB, and popup Add/Edit/Delete Schedule dialog. Returning to `MainActivity` from secondary screens triggers a full Drive sync only if edits were made (`markSecondaryEdit()`).
   - **Notes (`NotesActivity`):** Full-screen card list with inline Project/Category/`None` filter bar at top, scope pills, `+` FAB, and popup Add/Edit Note dialog (`X / 500` counter).
   - **Templates (`TemplatesActivity` + `TemplateDetailActivity`):** Full-screen template cards with one-tap **Apply** (optional Project override), **Delete**, and a full-screen `TemplateDetailActivity` for naming, adding/editing/reordering/deleting items, and saving.
   - **Categories & Waterfall (`CategoriesActivity`):** Full-screen screen showing live **Waterfall Progression** chains at top and Category cards with inline Edit, Move Earlier/Later (`↑`/`↓`), Insert, Detach, Delete, and `+` FAB.

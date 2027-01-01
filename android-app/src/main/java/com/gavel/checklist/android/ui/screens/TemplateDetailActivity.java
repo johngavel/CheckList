@@ -10,6 +10,7 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.EditText;
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -20,6 +21,8 @@ import com.gavel.checklist.android.ui.dialogs.TemplatesDialogSupport;
 import com.gavel.checklist.core.model.TaskTemplate;
 import com.gavel.checklist.core.model.TemplateItem;
 import com.gavel.checklist.core.storage.JsonStore;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -43,11 +46,31 @@ public final class TemplateDetailActivity extends BaseScreenActivity {
     String tplId = getIntent().getStringExtra(EXTRA_TEMPLATE_ID);
     initScreenServices(
         R.layout.activity_template_detail, tplId == null ? "New Template" : "Edit Template");
+    MaterialToolbar toolbar = findViewById(R.id.toolbar_screen);
+    if (toolbar != null) {
+      toolbar.setNavigationOnClickListener(ignored -> handleBackNavigation());
+    }
+    getOnBackPressedDispatcher()
+        .addCallback(
+            this,
+            new OnBackPressedCallback(true) {
+              @Override
+              public void handleOnBackPressed() {
+                handleBackNavigation();
+              }
+            });
     this.nameField = findViewById(R.id.edit_template_name);
     setupRecycler();
     loadInitialTemplate(tplId, savedInstanceState);
     findViewById(R.id.fab_add_template_item).setOnClickListener(ignored -> openItemEditor(-1));
     refreshContent();
+    restoreDraftIfAny(savedDialogDraft(savedInstanceState));
+  }
+
+  @Override
+  public boolean onSupportNavigateUp() {
+    handleBackNavigation();
+    return true;
   }
 
   private void setupRecycler() {
@@ -114,7 +137,7 @@ public final class TemplateDetailActivity extends BaseScreenActivity {
     getMenuInflater().inflate(R.menu.menu_template_detail, menu);
     MenuItem apply = menu.findItem(R.id.menu_template_apply);
     if (apply != null) {
-      apply.setVisible(existing != null);
+      apply.setVisible(existing != null || !draftItems.isEmpty());
     }
     return true;
   }
@@ -122,12 +145,11 @@ public final class TemplateDetailActivity extends BaseScreenActivity {
   @Override
   public boolean onOptionsItemSelected(@NonNull MenuItem item) {
     if (item.getItemId() == R.id.menu_template_save) {
-      saveTemplate();
+      saveTemplate(true);
       return true;
     }
-    if (item.getItemId() == R.id.menu_template_apply && existing != null) {
-      TemplatesDialogSupport.showStandaloneApplyDialog(
-          this, service(), existing, this::onLocalEdit);
+    if (item.getItemId() == R.id.menu_template_apply) {
+      applyTemplate();
       return true;
     }
     return super.onOptionsItemSelected(item);
@@ -143,6 +165,7 @@ public final class TemplateDetailActivity extends BaseScreenActivity {
       boolean empty = draftItems.isEmpty();
       findViewById(R.id.recycler_template_items).setVisibility(empty ? View.GONE : View.VISIBLE);
       findViewById(R.id.empty_state_container).setVisibility(empty ? View.VISIBLE : View.GONE);
+      invalidateOptionsMenu();
     } catch (IOException ex) {
       DialogUiSupport.showError(this, "Failed to load template metadata", ex);
     }
@@ -153,20 +176,67 @@ public final class TemplateDetailActivity extends BaseScreenActivity {
         this, service(), draftItems, index, this::refreshContent);
   }
 
-  private void saveTemplate() {
+  private void restoreDraftIfAny(Bundle draft) {
+    if (draft == null) {
+      return;
+    }
+    if ("template_item_editor".equals(draft.getString("dialogKind"))) {
+      TemplatesDialogSupport.showStandaloneItemEditorFromDraft(
+          this, service(), draftItems, draft, this::refreshContent);
+    }
+  }
+
+  private boolean hasUnsavedChanges() {
+    String currentName = nameField.getText().toString().trim();
+    if (existing == null) {
+      return !currentName.isEmpty() || !draftItems.isEmpty();
+    }
+    return !existing.name().equals(currentName) || !existing.items().equals(draftItems);
+  }
+
+  private void handleBackNavigation() {
+    if (!hasUnsavedChanges()) {
+      finish();
+      return;
+    }
+    DialogUiSupport.showManaged(
+        this,
+        new MaterialAlertDialogBuilder(this)
+            .setTitle("Discard Changes?")
+            .setMessage("You have unsaved template changes. Discard them?")
+            .setNegativeButton("Keep Editing", null)
+            .setPositiveButton("Discard", (ignored, w) -> finish()),
+        null,
+        null);
+  }
+
+  private void applyTemplate() {
+    TaskTemplate target =
+        (existing == null || hasUnsavedChanges()) ? saveTemplate(false) : existing;
+    if (target != null) {
+      TemplatesDialogSupport.showStandaloneApplyDialog(this, service(), target, this::onLocalEdit);
+    }
+  }
+
+  private TaskTemplate saveTemplate(boolean finishAfterSave) {
     try {
       String name = nameField.getText().toString();
-      if (existing == null) {
-        service().createTemplate(name, draftItems);
-      } else {
-        service().updateTemplate(existing.id(), name, draftItems);
-      }
+      TaskTemplate saved =
+          existing == null
+              ? service().createTemplate(name, draftItems)
+              : service().updateTemplate(existing.id(), name, draftItems);
+      this.existing = saved;
       if (syncController() != null) {
+        syncController().markSecondaryEdit();
         syncController().scheduleDebouncedSync();
       }
-      finish();
+      if (finishAfterSave) {
+        finish();
+      }
+      return saved;
     } catch (IllegalArgumentException | IOException ex) {
       DialogUiSupport.showError(this, "Could not save template", ex);
+      return null;
     }
   }
 }

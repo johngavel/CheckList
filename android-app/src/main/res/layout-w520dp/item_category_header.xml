@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="10dp"
+    android:background="@drawable/bg_card"
+    android:orientation="vertical">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingStart="0dp"
+      android:paddingEnd="12dp">
+
+    <View
+        android:layout_width="3dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="6dp"
+        android:layout_marginVertical="8dp"
+        android:background="@color/accent"/>
+
+    <ImageView
+        android:id="@+id/image_category_chevron"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="6dp"
+        android:layout_marginEnd="6dp"
+        android:layout_marginVertical="10dp"
+        android:contentDescription="@string/cd_toggle_category"
+        android:src="@drawable/ic_chevron_down"/>
+
+    <ImageView
+        android:layout_width="16dp"
+        android:layout_height="16dp"
+        android:layout_marginEnd="8dp"
+        android:contentDescription="@string/filter_category"
+        android:src="@drawable/ic_layers"
+        app:tint="@color/accent_text"/>
+
+    <TextView
+        android:id="@+id/text_category_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/text_primary"
+        android:textSize="15sp"
+        android:textStyle="bold"/>
+
+    <TextView
+        android:id="@+id/text_category_count"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_accent_pill"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="3dp"
+        android:textColor="@color/accent_pill_fg"
+        android:textSize="11sp"
+        android:textStyle="bold"/>
+  </LinearLayout>
+
+  <LinearLayout
+      android:id="@+id/container_column_header"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical">
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="1dp"
+        android:background="@color/card_border"/>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingVertical="5dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="10dp">
+
+      <Space
+          android:layout_width="@dimen/col_done_width"
+          android:layout_height="1dp"/>
+
+      <TextView
+          android:layout_width="@dimen/col_due_width"
+          android:layout_height="wrap_content"
+          android:layout_marginEnd="6dp"
+          android:text="@string/col_due"
+          android:textColor="@color/text_muted"
+          android:textSize="11sp"
+          android:textStyle="bold"/>
+
+      <TextView
+          android:layout_width="@dimen/col_project_width"
+          android:layout_height="wrap_content"
+          android:layout_marginEnd="6dp"
+          android:text="@string/col_project"
+          android:textColor="@color/text_muted"
+          android:textSize="11sp"
+          android:textStyle="bold"/>
+
+      <TextView
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:text="@string/col_task"
+          android:textColor="@color/text_muted"
+          android:textSize="11sp"
+          android:textStyle="bold"/>
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="1dp"
+        android:background="@color/card_border"/>
+  </LinearLayout>
+</LinearLayout>

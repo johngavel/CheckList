@@ -254,7 +254,13 @@ public final class NotesDialog {
     if (draft == null || !draft.containsKey("noteContent")) {
       return;
     }
-    Note existing = findNoteSafe(service, draft.getString("noteId"));
+    String noteId = draft.getString("noteId");
+    Note existing = findNoteSafe(service, noteId);
+    if (noteId != null && existing == null) {
+      android.widget.Toast.makeText(context, "Note was deleted", android.widget.Toast.LENGTH_SHORT)
+          .show();
+      return;
+    }
     showEditorWithDraft(
         new EditorParams(
             context,
@@ -322,15 +328,43 @@ public final class NotesDialog {
 
   private static androidx.appcompat.app.AlertDialog showEditorDialog(
       EditorParams params, NotesDialogSupport.EditorViews views) {
-    return DialogUiSupport.showManaged(
-        params.context,
+    MaterialAlertDialogBuilder builder =
         new MaterialAlertDialogBuilder(params.context)
             .setTitle(params.existing == null ? "Add Note" : "Edit Note")
             .setView(DialogUiSupport.wrapInScroll(params.context, views.form()))
             .setNegativeButton("Cancel", (ignored, w) -> params.reopenList.run())
-            .setPositiveButton("Save", null),
-        params.reopenList,
-        () -> NotesDialogSupport.buildNoteDraft(params.existing, views));
+            .setPositiveButton("Save", null);
+    if (params.existing != null) {
+      builder.setNeutralButton("Delete", null);
+    }
+    var dialog =
+        DialogUiSupport.showManaged(
+            params.context,
+            builder,
+            params.reopenList,
+            () -> NotesDialogSupport.buildNoteDraft(params.existing, views));
+    if (dialog != null && params.existing != null) {
+      dialog
+          .getButton(android.content.DialogInterface.BUTTON_NEUTRAL)
+          .setOnClickListener(
+              ignored ->
+                  DialogUiSupport.confirmDelete(
+                      params.context,
+                      "Delete Note",
+                      "Delete this note?",
+                      () -> {
+                        try {
+                          params.service.deleteNote(params.existing.id());
+                          dialog.dismiss();
+                          params.onDataChanged.run();
+                          params.reopenList.run();
+                        } catch (IOException ex) {
+                          DialogUiSupport.showError(params.context, "Failed to delete note", ex);
+                        }
+                      },
+                      null));
+    }
+    return dialog;
   }
 
   private static void wireEditorSaveButton(

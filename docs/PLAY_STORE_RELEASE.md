@@ -2,6 +2,8 @@
 
 # Checklist — Google Play Store Release Guide
 
+> **Note:** Public Google Play Store publication is currently **deferred**. Android test and production-preview builds are distributed via GitHub Releases, and Google Drive sync operates in Google Cloud OAuth Testing mode.
+
 Step-by-step guide for publishing `android-app` to the **Google Play Store** (Phase 6, after v1 GitHub Releases are stable).
 
 ---

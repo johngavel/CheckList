@@ -87,6 +87,18 @@ public final class ProjectsDialogSupport {
   }
 
   private static void executeLeave(DialogContext ctx, Project project) {
+    if (ctx.syncController != null) {
+      ctx.syncController.leaveSharedProject(
+          project.id(),
+          () -> {
+            ctx.onDataChanged.run();
+            ctx.reopenList();
+          },
+          err ->
+              DialogUiSupport.showError(
+                  ctx.context, "Cannot leave shared project: " + err, null, ctx::reopenList));
+      return;
+    }
     try {
       ctx.service.leaveSharedProject(project.id());
       ctx.onDataChanged.run();
@@ -166,8 +178,50 @@ public final class ProjectsDialogSupport {
     if (dialog.isShowing()) {
       dialog.dismiss();
     }
-    ProjectsDialog.showShareResult(
-        ctx.context, ctx.service, ctx.syncController, result, ctx.onDataChanged);
+    if (ctx.reopen) {
+      ProjectsDialog.showShareResult(
+          ctx.context, ctx.service, ctx.syncController, result, ctx.onDataChanged);
+    } else {
+      ctx.onDataChanged.run();
+      showStandaloneShareResult(ctx.context, result);
+    }
+  }
+
+  public static void showStandaloneShareResult(
+      Context context, com.gavel.checklist.core.sync.ShareProjectResult result) {
+    showStandaloneShareResult(
+        context, result.project().name(), result.folderId(), result.shareUrl());
+  }
+
+  public static void showStandaloneShareResult(
+      Context context, String projectName, String folderId, String shareUrl) {
+    String msg = "Folder ID: " + folderId + "\n\nShare Link:\n" + shareUrl;
+    AlertDialog dialog =
+        DialogUiSupport.showManaged(
+            context,
+            new MaterialAlertDialogBuilder(context)
+                .setTitle("Shared: " + projectName)
+                .setMessage(msg)
+                .setPositiveButton("Done", null)
+                .setNeutralButton("Copy Link", null)
+                .setNegativeButton("Copy ID", null),
+            null,
+            () -> {
+              Bundle b = DialogUiSupport.kindBundle("projects");
+              b.putString("shareResultName", projectName);
+              b.putString("shareResultFolderId", folderId);
+              b.putString("shareResultUrl", shareUrl);
+              return b;
+            });
+    if (dialog == null) {
+      return;
+    }
+    dialog
+        .getButton(DialogInterface.BUTTON_NEUTRAL)
+        .setOnClickListener(ignored -> DialogUiSupport.copyText(context, "Share Link", shareUrl));
+    dialog
+        .getButton(DialogInterface.BUTTON_NEGATIVE)
+        .setOnClickListener(ignored -> DialogUiSupport.copyText(context, "Folder ID", folderId));
   }
 
   public static void showJoinWithInitial(DialogContext ctx, String initialLinkOrId) {

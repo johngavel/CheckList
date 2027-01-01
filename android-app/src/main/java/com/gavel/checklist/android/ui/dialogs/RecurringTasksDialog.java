@@ -23,7 +23,6 @@ import com.gavel.checklist.core.service.RecurringTaskInput;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.IOException;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -90,7 +89,8 @@ public final class RecurringTasksDialog {
       show(context, service, onDataChanged);
       return;
     }
-    RecurringTask existing = findRecurringById(service, draft.getString("recId"));
+    RecurringTask existing =
+        RecurringDialogSupport.findRecurringById(service, draft.getString("recId"));
     showEditorWithDraft(new EditorRequest(context, service, existing, draft, onDataChanged, true));
   }
 
@@ -102,23 +102,16 @@ public final class RecurringTasksDialog {
   public static void showStandaloneFromDraft(
       Context context, ChecklistService service, Bundle draft, Runnable onDataChanged) {
     if (draft != null && draft.containsKey("recTitle")) {
-      RecurringTask existing = findRecurringById(service, draft.getString("recId"));
+      String recId = draft.getString("recId");
+      RecurringTask existing = RecurringDialogSupport.findRecurringById(service, recId);
+      if (recId != null && existing == null) {
+        android.widget.Toast.makeText(
+                context, "Schedule was deleted", android.widget.Toast.LENGTH_SHORT)
+            .show();
+        return;
+      }
       showEditorWithDraft(
           new EditorRequest(context, service, existing, draft, onDataChanged, false));
-    }
-  }
-
-  private static RecurringTask findRecurringById(ChecklistService service, String recId) {
-    if (recId == null) {
-      return null;
-    }
-    try {
-      return service.listRecurringTasks().stream()
-          .filter(rt -> rt.id().equals(recId))
-          .findFirst()
-          .orElse(null);
-    } catch (IOException ignored) {
-      return null;
     }
   }
 
@@ -187,20 +180,38 @@ public final class RecurringTasksDialog {
         buildFormViews(req.context, req.existing, req.draft, projects, categories);
     Runnable onDismiss =
         req.reopenList ? () -> show(req.context, req.service, req.onDataChanged) : null;
+    String title = req.existing == null ? "New Recurring Schedule" : "Edit Recurring Schedule";
+    var builder =
+        new MaterialAlertDialogBuilder(req.context)
+            .setTitle(title)
+            .setView(DialogUiSupport.wrapInScroll(req.context, views.form))
+            .setNegativeButton("Cancel", (ignored, w) -> runIfPresent(onDismiss))
+            .setPositiveButton("Save", null);
+    if (req.existing != null) {
+      builder.setNeutralButton("Delete", null);
+    }
     var dialog =
         DialogUiSupport.showManaged(
-            req.context,
-            new MaterialAlertDialogBuilder(req.context)
-                .setTitle(
-                    req.existing == null ? "New Recurring Schedule" : "Edit Recurring Schedule")
-                .setView(DialogUiSupport.wrapInScroll(req.context, views.form))
-                .setNegativeButton("Cancel", (ignored, w) -> runIfPresent(onDismiss))
-                .setPositiveButton("Save", null),
-            onDismiss,
-            () -> buildRecurringDraft(req.existing, views));
-    if (dialog == null) {
-      return;
+            req.context, builder, onDismiss, () -> buildRecurringDraft(req.existing, views));
+    if (dialog != null) {
+      RecurringDialogSupport.wireDeleteButton(
+          dialog,
+          req.context,
+          req.service,
+          req.existing,
+          () -> {
+            req.onDataChanged.run();
+            runIfPresent(onDismiss);
+          });
+      wireSaveButton(dialog, req, views, onDismiss);
     }
+  }
+
+  private static void wireSaveButton(
+      androidx.appcompat.app.AlertDialog dialog,
+      EditorRequest req,
+      RecurringFormViews views,
+      Runnable onDismiss) {
     dialog
         .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
         .setOnClickListener(
@@ -263,9 +274,11 @@ public final class RecurringTasksDialog {
     LinearLayout form = DialogUiSupport.makeFormContainer(context);
     EditText titleField = DialogUiSupport.singleLineInput(context, "Task title", init.title);
     Spinner projSpinner =
-        DialogUiSupport.buildSpinner(context, projectChoices(projects), init.projectId);
+        DialogUiSupport.buildSpinner(
+            context, UiFormatters.projectChoices(projects), init.projectId);
     Spinner catSpinner =
-        DialogUiSupport.buildSpinner(context, categoryChoices(categories), init.categoryId);
+        DialogUiSupport.buildSpinner(
+            context, UiFormatters.categoryChoices(categories), init.categoryId);
     EditText startField = new EditText(context);
     startField.setText(init.startDate);
     Spinner freqSpinner =
@@ -332,7 +345,8 @@ public final class RecurringTasksDialog {
     try {
       RecurrenceFrequency freq =
           RecurrenceFrequency.valueOf(DialogUiSupport.selectedChoiceId(views.freqSpinner));
-      Integer customDays = parseCustomDaysIfNeeded(freq, views.customDaysField);
+      Integer customDays =
+          RecurringDialogSupport.parseCustomDaysIfNeeded(freq, views.customDaysField);
       RecurringTaskInput input =
           new RecurringTaskInput(
               views.titleField.getText().toString(),
@@ -362,32 +376,4 @@ public final class RecurringTasksDialog {
       EditText startField,
       Spinner freqSpinner,
       EditText customDaysField) {}
-
-  private static Integer parseCustomDaysIfNeeded(
-      RecurrenceFrequency freq, EditText customDaysField) {
-    if (freq != RecurrenceFrequency.CUSTOM_DAYS) {
-      return null;
-    }
-    try {
-      return Integer.parseInt(customDaysField.getText().toString().trim());
-    } catch (NumberFormatException ex) {
-      throw new IllegalArgumentException("Every N Days must be a positive integer", ex);
-    }
-  }
-
-  private static List<UiFormatters.ComboChoice> projectChoices(List<Project> projects) {
-    List<UiFormatters.ComboChoice> list = new ArrayList<>();
-    for (Project p : projects) {
-      list.add(new UiFormatters.ComboChoice(p.id(), p.name()));
-    }
-    return list;
-  }
-
-  private static List<UiFormatters.ComboChoice> categoryChoices(List<Category> categories) {
-    List<UiFormatters.ComboChoice> list = new ArrayList<>();
-    for (Category c : categories) {
-      list.add(new UiFormatters.ComboChoice(c.id(), c.name()));
-    }
-    return list;
-  }
 }

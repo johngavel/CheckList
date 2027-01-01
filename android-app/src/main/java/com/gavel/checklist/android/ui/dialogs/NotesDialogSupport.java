@@ -214,7 +214,8 @@ public final class NotesDialogSupport {
     choices.add(new UiFormatters.ComboChoice("", "All Projects"));
     choices.add(new UiFormatters.ComboChoice(FILTER_NONE, "None (Stand-alone)"));
     for (Project p : projects) {
-      choices.add(new UiFormatters.ComboChoice(p.id(), p.name()));
+      String label = p.isShared() ? p.name() + " [Shared]" : p.name();
+      choices.add(new UiFormatters.ComboChoice(p.id(), label));
     }
     return choices;
   }

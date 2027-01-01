@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/card_bg"
+    android:orientation="vertical"
+    tools:ignore="Overdraw">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:background="?attr/selectableItemBackground"
+      android:gravity="center_vertical"
+      android:minHeight="48dp"
+      android:orientation="horizontal"
+      android:paddingVertical="4dp"
+      android:paddingStart="4dp"
+      android:paddingEnd="10dp">
+
+    <ImageButton
+        android:id="@+id/button_complete_task"
+        android:layout_width="@dimen/col_done_width"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_complete_task"
+        android:src="@drawable/ic_check_circle"/>
+
+    <FrameLayout
+        android:layout_width="@dimen/col_due_width"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp">
+
+      <TextView
+          android:id="@+id/text_task_due"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:maxLines="1"
+          android:paddingHorizontal="6dp"
+          android:paddingVertical="2dp"
+          android:textSize="11sp"
+          android:textStyle="bold"/>
+    </FrameLayout>
+
+    <FrameLayout
+        android:layout_width="@dimen/col_project_width"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="6dp">
+
+      <TextView
+          android:id="@+id/text_task_project"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:background="@drawable/bg_pill"
+          android:drawablePadding="3dp"
+          android:ellipsize="end"
+          android:gravity="center_vertical"
+          android:maxLines="1"
+          android:paddingHorizontal="6dp"
+          android:paddingVertical="2dp"
+          android:textColor="@color/chip_fg"
+          android:textSize="11sp"
+          android:textStyle="bold"
+          app:drawableStartCompat="@drawable/ic_folder_micro"/>
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/text_task_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="@color/text_primary"
+        android:textSize="13sp"/>
+  </LinearLayout>
+
+  <View
+      android:id="@+id/view_row_divider"
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:layout_marginHorizontal="1dp"
+      android:background="@color/card_border"/>
+</LinearLayout>

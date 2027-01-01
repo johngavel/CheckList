@@ -30,6 +30,7 @@ public final class DriveHttpClient {
   private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
   private static final MediaType MULTIPART_RELATED = MediaType.get("multipart/related");
   private static final int HTTP_UNAUTHORIZED = 401;
+  private static final int HTTP_FORBIDDEN = 403;
   private static final int HTTP_NOT_FOUND = 404;
   private static final int PAGE_SIZE = 1000;
 
@@ -256,40 +257,51 @@ public final class DriveHttpClient {
     executeText(new Request.Builder().url(url).post(RequestBody.create(body, JSON_MEDIA)));
   }
 
-  /** Checks whether {@code cachedFolderId} exists and is not trashed in Google Drive. */
-  private boolean isFolderAlive(String folderId) throws AuthException, SyncException {
+  /** Accessibility and ownership status of a Drive folder. */
+  public record FolderStatus(boolean accessible, boolean ownedByMe) {}
+
+  /** Checks whether {@code folderId} is accessible, untrashed, and owned by the current user. */
+  public FolderStatus inspectFolder(String folderId) throws AuthException, SyncException {
     HttpUrl url =
         baseUrl
             .newBuilder()
             .addPathSegments("drive/v3/files")
             .addPathSegment(folderId)
             .addQueryParameter("supportsAllDrives", "true")
-            .addQueryParameter("fields", "id,name,trashed")
+            .addQueryParameter("fields", "id,name,trashed,ownedByMe")
             .build();
     Request request =
         DriveTransportSupport.authorizedRequest(
             tokenProvider, new Request.Builder().url(url).get());
     try (Response response = httpClient.newCall(request).execute()) {
-      if (response.code() == HTTP_NOT_FOUND) {
-        return false;
+      int code = response.code();
+      if (code == HTTP_NOT_FOUND || code == HTTP_FORBIDDEN) {
+        return new FolderStatus(false, false);
       }
-      if (response.code() == HTTP_UNAUTHORIZED) {
+      if (code == HTTP_UNAUTHORIZED) {
         DriveTransportSupport.invalidateBearer(tokenProvider, request);
         throw new AuthException("Google Drive authorization expired (HTTP 401)");
       }
       if (!response.isSuccessful()) {
-        throw new SyncException("Failed to verify Drive folder: HTTP " + response.code());
+        throw new SyncException("Failed to verify Drive folder: HTTP " + code, code);
       }
-      return parseAliveFolder(DriveTransportSupport.readBody(response));
+      return parseFolderStatus(DriveTransportSupport.readBody(response));
     } catch (IOException ex) {
       throw new SyncException("Network error verifying Drive folder", ex);
     }
   }
 
-  private boolean parseAliveFolder(String raw) throws SyncException {
+  /** Checks whether {@code cachedFolderId} exists and is not trashed in Google Drive. */
+  private boolean isFolderAlive(String folderId) throws AuthException, SyncException {
+    return inspectFolder(folderId).accessible();
+  }
+
+  private FolderStatus parseFolderStatus(String raw) throws SyncException {
     try {
-      RemoteFile ref = gson.fromJson(raw, RemoteFile.class);
-      return ref != null && ref.id() != null && !Boolean.TRUE.equals(ref.trashed());
+      FolderMeta ref = gson.fromJson(raw, FolderMeta.class);
+      boolean alive = ref != null && ref.id() != null && !Boolean.TRUE.equals(ref.trashed());
+      boolean owned = alive && Boolean.TRUE.equals(ref.ownedByMe());
+      return new FolderStatus(alive, owned);
     } catch (JsonParseException ex) {
       throw new SyncException("Malformed Drive folder response", ex);
     }
@@ -359,6 +371,8 @@ public final class DriveHttpClient {
   private String executeText(Request.Builder builder) throws AuthException, SyncException {
     return DriveTransportSupport.executeText(httpClient, tokenProvider, builder);
   }
+
+  private record FolderMeta(String id, Boolean trashed, Boolean ownedByMe) {}
 
   private record DriveFileList(List<RemoteFile> files, String nextPageToken) {}
 

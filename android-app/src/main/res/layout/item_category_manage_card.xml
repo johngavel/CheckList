@@ -68,6 +68,10 @@
         android:layout_width="48dp"
         android:layout_height="wrap_content"
         android:contentDescription="@string/cd_move_up"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:minWidth="0dp"
+        android:padding="0dp"
         android:text="@string/symbol_up"
         app:cornerRadius="8dp"/>
 
@@ -77,6 +81,10 @@
         android:layout_width="48dp"
         android:layout_height="wrap_content"
         android:contentDescription="@string/cd_move_down"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:minWidth="0dp"
+        android:padding="0dp"
         android:text="@string/symbol_down"
         app:cornerRadius="8dp"/>
 

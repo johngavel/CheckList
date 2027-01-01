@@ -15,10 +15,7 @@ import com.gavel.checklist.desktop.sync.DesktopSyncSupport.BackgroundTask;
 import com.gavel.checklist.desktop.sync.DesktopSyncSupport.BannerStatus;
 import com.gavel.checklist.desktop.sync.DesktopSyncSupport.SyncGateway;
 import com.gavel.checklist.desktop.sync.DesktopSyncSupport.TaskCallbacks;
-import com.gavel.checklist.desktop.ui.DateFormats;
 import java.io.IOException;
-import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -56,6 +53,8 @@ public final class DesktopSyncController {
   private volatile boolean followUpSyncPending;
   private volatile boolean shuttingDown;
   private volatile Boolean cachedSyncEnabled;
+  private volatile SyncStatusListener.SyncBannerState lastBannerState =
+      SyncStatusListener.SyncBannerState.LOCAL_ONLY;
 
   public DesktopSyncController(
       LocalRepository repository,
@@ -112,6 +111,21 @@ public final class DesktopSyncController {
       LOGGER.log(Level.WARNING, "Failed to read initial sync state", ex);
       notifyStatus(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
     }
+  }
+
+  /** Returns {@code true} if sync is enabled but requires Drive OAuth re-authentication. */
+  public boolean needsReauthentication() {
+    return isSyncEnabled()
+        && (!gateway.hasStoredCredential()
+            || lastBannerState == SyncStatusListener.SyncBannerState.AUTH_REQUIRED);
+  }
+
+  /** Best-effort owner-leave notification followed by local shared project removal. */
+  public void leaveSharedProject(String projectId) throws IOException {
+    if (isSyncEnabled()) {
+      gateway.notifyOwnerLeavingSharedProject(projectId);
+    }
+    service.leaveSharedProject(projectId);
   }
 
   /** Returns {@code true} if OAuth client credentials exist. */
@@ -203,13 +217,10 @@ public final class DesktopSyncController {
 
   private Void performConnect(long startedEpoch) throws Exception {
     gateway.connectInteractive();
-    if (shuttingDown || syncEpoch.get() != startedEpoch) {
-      return null;
+    if (!shuttingDown && syncEpoch.get() == startedEpoch) {
+      DesktopSyncSupport.persistSyncEnabled(repository, true);
+      cachedSyncEnabled = true;
     }
-    SyncState cur = repository.loadSyncState();
-    repository.saveSyncState(
-        new SyncState(true, cur.driveFolderId(), cur.lastSyncAt(), cur.sharedLastSyncAt()));
-    cachedSyncEnabled = true;
     return null;
   }
 
@@ -267,9 +278,7 @@ public final class DesktopSyncController {
     followUpSyncPending = false;
     gateway.cancelInteractive();
     gateway.disconnect();
-    SyncState ex = repository.loadSyncState();
-    repository.saveSyncState(
-        new SyncState(false, ex.driveFolderId(), ex.lastSyncAt(), ex.sharedLastSyncAt()));
+    DesktopSyncSupport.persistSyncEnabled(repository, false);
     cachedSyncEnabled = false;
     notifyStatus(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
   }
@@ -305,19 +314,11 @@ public final class DesktopSyncController {
   }
 
   private void handleMidnightRollover() {
-    if (shuttingDown) {
-      return;
-    }
-    try {
-      service.generateDueRecurringTasks();
-    } catch (IOException ex) {
-      LOGGER.log(Level.WARNING, "Midnight recurring task evaluation failed", ex);
-    }
+    DesktopSyncSupport.runMidnightRollover(service, statusListeners, shuttingDown);
     if (!shuttingDown) {
-      DesktopSyncSupport.dispatchDataUpdated(statusListeners);
+      triggerSyncIfEnabled();
+      scheduleNextMidnightTimer();
     }
-    triggerSyncIfEnabled();
-    scheduleNextMidnightTimer();
   }
 
   void triggerMidnightRolloverForTest() {
@@ -325,6 +326,7 @@ public final class DesktopSyncController {
   }
 
   private void notifyStatus(SyncStatusListener.SyncBannerState state, String message) {
+    lastBannerState = state;
     if (!shuttingDown) {
       DesktopSyncSupport.dispatchStatus(statusListeners, state, message);
     }
@@ -362,9 +364,8 @@ public final class DesktopSyncController {
         notifyStatus(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
         return;
       }
-      Instant at = result.syncedAt() == null ? Instant.now() : result.syncedAt();
-      String timeText = DateFormats.formatLocalTime(at, ZoneId.systemDefault());
-      notifyStatus(SyncStatusListener.SyncBannerState.SYNCED, "Synced at " + timeText);
+      notifyStatus(
+          SyncStatusListener.SyncBannerState.SYNCED, DesktopSyncSupport.formatSyncedBanner(result));
       notifyDataUpdated();
     }
 

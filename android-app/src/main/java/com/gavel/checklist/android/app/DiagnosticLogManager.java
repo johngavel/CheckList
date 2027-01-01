@@ -22,6 +22,7 @@ public final class DiagnosticLogManager {
   public static final int MAX_BYTES_PER_FILE = 1_048_576;
   public static final int MAX_ROTATING_FILES = 3;
   private static final int MAX_TAIL_LINES = 200;
+  private static final int MAX_TAIL_CHARS = 32_768;
   private static final Logger APP_LOGGER = Logger.getLogger("com.gavel.checklist");
 
   private DiagnosticLogManager() {}
@@ -55,6 +56,10 @@ public final class DiagnosticLogManager {
     }
     List<String> lines = Files.readAllLines(target, StandardCharsets.UTF_8);
     int fromIndex = Math.max(0, lines.size() - MAX_TAIL_LINES);
-    return String.join(System.lineSeparator(), lines.subList(fromIndex, lines.size()));
+    String joined = String.join(System.lineSeparator(), lines.subList(fromIndex, lines.size()));
+    if (joined.length() > MAX_TAIL_CHARS) {
+      return "... (truncated)\n" + joined.substring(joined.length() - MAX_TAIL_CHARS);
+    }
+    return joined;
   }
 }

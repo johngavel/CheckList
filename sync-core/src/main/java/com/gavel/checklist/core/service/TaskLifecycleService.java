@@ -27,11 +27,12 @@ import java.util.Set;
 /** Internal service handling open tasks, completions, completion logs, and undo history. */
 final class TaskLifecycleService {
 
+  private record LastCreatedDefaults(String projectId, String categoryId) {}
+
   private final LocalRepository repository;
   private final Clock clock;
   private final Deque<CompletionReceipt> undoStack = new ArrayDeque<>();
-  private String lastCreatedProjectId;
-  private String lastCreatedCategoryId;
+  private volatile LastCreatedDefaults lastCreated = new LastCreatedDefaults(null, null);
 
   TaskLifecycleService(LocalRepository repository, Clock clock) {
     this.repository = repository;
@@ -68,17 +69,30 @@ final class TaskLifecycleService {
     Task created =
         new Task(CatalogSupport.newId(), title, projectId, categoryId, dueDate, now, false);
     repository.saveTasks(CatalogSupport.append(repository.loadTasks(), created), now);
-    this.lastCreatedProjectId = projectId;
-    this.lastCreatedCategoryId = categoryId;
+    this.lastCreated = new LastCreatedDefaults(projectId, categoryId);
     return created;
   }
 
   String lastCreatedProjectId() {
-    return lastCreatedProjectId;
+    return lastCreated.projectId();
   }
 
   String lastCreatedCategoryId() {
-    return lastCreatedCategoryId;
+    return lastCreated.categoryId();
+  }
+
+  synchronized void clearRememberedProject(String projectId) {
+    LastCreatedDefaults current = lastCreated;
+    if (projectId != null && projectId.equals(current.projectId())) {
+      lastCreated = new LastCreatedDefaults(null, current.categoryId());
+    }
+  }
+
+  synchronized void clearRememberedCategory(String categoryId) {
+    LastCreatedDefaults current = lastCreated;
+    if (categoryId != null && categoryId.equals(current.categoryId())) {
+      lastCreated = new LastCreatedDefaults(current.projectId(), null);
+    }
   }
 
   Task updateTask(

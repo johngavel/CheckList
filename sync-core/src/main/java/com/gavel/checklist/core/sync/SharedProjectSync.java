@@ -26,6 +26,10 @@ final class SharedProjectSync {
 
   private static final int MAX_RENAME_SUFFIX = 99;
   private static final int SHORT_ID_PREFIX_LEN = 4;
+  private static final int HTTP_FORBIDDEN = 403;
+  private static final int HTTP_NOT_FOUND = 404;
+
+  record SyncOutcome(int filesSynced, boolean convertedToPrivate) {}
 
   private final LocalRepository repository;
   private final DriveHttpClient driveClient;
@@ -132,22 +136,30 @@ final class SharedProjectSync {
     return latest;
   }
 
-  int syncSharedProject(Project sharedProject, Instant now)
+  SyncOutcome syncSharedProject(Project sharedProject, Instant now)
       throws AuthException, SyncException, SchemaVersionException {
     String folderId = sharedProject.sharedFolderId();
     if (folderId == null) {
-      return 0;
+      return new SyncOutcome(0, false);
     }
-    Map<String, DriveHttpClient.RemoteFile> remoteFiles =
-        new HashMap<>(driveClient.listFileEntries(folderId));
+    Map<String, DriveHttpClient.RemoteFile> remoteFiles;
+    try {
+      remoteFiles = new HashMap<>(driveClient.listFileEntries(folderId));
+    } catch (SyncException ex) {
+      if (ex.httpStatus() == HTTP_FORBIDDEN || ex.httpStatus() == HTTP_NOT_FOUND) {
+        SharedProjectRecovery.convertToPrivate(repository, sharedProject.id(), now);
+        return new SyncOutcome(1, true);
+      }
+      throw ex;
+    }
+    if (remoteFiles.isEmpty() && !driveClient.inspectFolder(folderId).accessible()) {
+      SharedProjectRecovery.convertToPrivate(repository, sharedProject.id(), now);
+      return new SyncOutcome(1, true);
+    }
     Project syncedProject = syncProjectDescriptor(folderId, remoteFiles, sharedProject, now);
     if (syncedProject.deleted()) {
-      io.runLocked(
-          () -> {
-            repository.removeProjectEntities(syncedProject.id(), now);
-            return null;
-          });
-      return 1;
+      SharedProjectRecovery.convertToPrivate(repository, syncedProject.id(), now);
+      return new SyncOutcome(1, true);
     }
     SharedCategorySync.CategoryRemaps catRemaps =
         categorySync.syncSharedCategories(folderId, remoteFiles, syncedProject, now);
@@ -156,56 +168,16 @@ final class SharedProjectSync {
         partitionSync.syncAll(
             new SharedPartitionSync.SharedTarget(
                 folderId, remoteFiles, syncedProject.id(), catRemaps, now));
-    return files;
+    return new SyncOutcome(files, false);
+  }
+
+  void notifyOwnerLeaving(String projectId, Instant now)
+      throws AuthException, SyncException, SchemaVersionException {
+    SharedProjectRecovery.notifyOwnerLeaving(repository, driveClient, io, projectId, now);
   }
 
   static String extractFolderId(String linkOrId) {
-    if (linkOrId == null || linkOrId.isBlank()) {
-      throw new IllegalArgumentException("Shared Drive folder link or ID must not be blank");
-    }
-    String trimmed = linkOrId.trim();
-    String extracted = parseFolderUrlToken(trimmed);
-    if (extracted.isBlank() || extracted.contains("/") || extracted.contains(" ")) {
-      throw new IllegalArgumentException("Invalid Google Drive folder link or ID: " + trimmed);
-    }
-    return extracted;
-  }
-
-  private static String parseFolderUrlToken(String trimmed) {
-    int foldersIdx = trimmed.indexOf("/folders/");
-    if (foldersIdx >= 0) {
-      return stripUrlDelimiters(trimmed.substring(foldersIdx + "/folders/".length()));
-    }
-    int idParamIdx = findQueryIdParam(trimmed);
-    if (idParamIdx >= 0) {
-      String rest = trimmed.substring(idParamIdx);
-      int amp = rest.indexOf('&');
-      return stripUrlDelimiters(amp >= 0 ? rest.substring(0, amp) : rest);
-    }
-    return stripUrlDelimiters(trimmed);
-  }
-
-  private static int findQueryIdParam(String trimmed) {
-    if (trimmed.startsWith("id=")) {
-      return "id=".length();
-    }
-    int qId = trimmed.indexOf("?id=");
-    if (qId >= 0) {
-      return qId + "?id=".length();
-    }
-    int ampId = trimmed.indexOf("&id=");
-    return ampId >= 0 ? ampId + "&id=".length() : -1;
-  }
-
-  private static String stripUrlDelimiters(String raw) {
-    int cut = raw.length();
-    for (char sep : new char[] {'?', '#', '/'}) {
-      int idx = raw.indexOf(sep);
-      if (idx >= 0) {
-        cut = Math.min(cut, idx);
-      }
-    }
-    return raw.substring(0, cut);
+    return DriveTransportSupport.extractFolderId(linkOrId);
   }
 
   private Project syncProjectDescriptor(
@@ -271,8 +243,11 @@ final class SharedProjectSync {
     return normalized.updatedAt();
   }
 
-  private void uploadDescriptor(
-      String folderId, Map<String, DriveHttpClient.RemoteFile> remoteFiles, Project normalized)
+  static void uploadProjectDescriptor(
+      DriveIoSupport io,
+      String folderId,
+      Map<String, DriveHttpClient.RemoteFile> remoteFiles,
+      Project normalized)
       throws AuthException, SyncException, SchemaVersionException {
     SyncCollections.UploadSpec<Project> upload =
         new SyncCollections.UploadSpec<>(
@@ -292,6 +267,12 @@ final class SharedProjectSync {
                     .map(p -> p.withSharedFolderId(folderId, p.updatedAt()))
                     .toList());
     io.uploadJsonWithRetry(upload);
+  }
+
+  private void uploadDescriptor(
+      String folderId, Map<String, DriveHttpClient.RemoteFile> remoteFiles, Project normalized)
+      throws AuthException, SyncException, SchemaVersionException {
+    uploadProjectDescriptor(io, folderId, remoteFiles, normalized);
   }
 
   private static Project canonicalizeDescriptorName(Project localProject, Project remoteCanonical) {

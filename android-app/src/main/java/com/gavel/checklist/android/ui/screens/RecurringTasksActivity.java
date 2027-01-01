@@ -21,16 +21,13 @@ import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.RecurringTask;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Full-screen Recurring Tasks screen grouped into Category cards with Project/Category filters. */
 public final class RecurringTasksActivity extends BaseScreenActivity {
 
-  private final Set<String> collapsedIds = new HashSet<>();
   private Spinner projectSpinner;
   private Spinner categorySpinner;
   private RecurringSectionAdapter adapter;
@@ -82,9 +79,7 @@ public final class RecurringTasksActivity extends BaseScreenActivity {
             new RecurringSectionAdapter.Callbacks() {
               @Override
               public void onToggleCollapse(Category category) {
-                if (!collapsedIds.add(category.id())) {
-                  collapsedIds.remove(category.id());
-                }
+                preferences().toggleCategoryCollapsed(category.id());
                 applyFilterAndBind();
               }
 
@@ -121,7 +116,8 @@ public final class RecurringTasksActivity extends BaseScreenActivity {
       List<UiFormatters.ComboChoice> projChoices = new ArrayList<>();
       projChoices.add(new UiFormatters.ComboChoice("", "All Projects"));
       for (Project p : projects) {
-        projChoices.add(new UiFormatters.ComboChoice(p.id(), p.name()));
+        String label = p.isShared() ? p.name() + " [Shared]" : p.name();
+        projChoices.add(new UiFormatters.ComboChoice(p.id(), label));
       }
       bindSpinnerChoices(projectSpinner, projChoices, prevProj);
 
@@ -148,7 +144,7 @@ public final class RecurringTasksActivity extends BaseScreenActivity {
               .collect(Collectors.toList());
       List<Category> categories = service().listCategories();
       Map<String, Project> projectMap = UiFormatters.mapProjectsById(service().listProjects());
-      adapter.submitData(filtered, categories, projectMap, collapsedIds);
+      adapter.submitData(filtered, categories, projectMap, preferences().collapsedCategoryIds());
       String summary = filtered.size() == 1 ? "1 schedule" : filtered.size() + " schedules";
       updateEmptyAndSummary(
           filtered.isEmpty(),

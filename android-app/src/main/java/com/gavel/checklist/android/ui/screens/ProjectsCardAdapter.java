@@ -37,15 +37,21 @@ final class ProjectsCardAdapter extends RecyclerView.Adapter<ProjectsCardAdapter
 
   private final Callbacks callbacks;
   private final List<Project> projects = new ArrayList<>();
+  private boolean syncEnabled = true;
 
   ProjectsCardAdapter(Callbacks callbacks) {
     this.callbacks = callbacks;
   }
 
-  @SuppressLint("NotifyDataSetChanged")
   void submitData(List<Project> items) {
+    submitData(items, true);
+  }
+
+  @SuppressLint("NotifyDataSetChanged")
+  void submitData(List<Project> items, boolean driveSyncEnabled) {
     projects.clear();
     projects.addAll(items);
+    this.syncEnabled = driveSyncEnabled;
     notifyDataSetChanged();
   }
 
@@ -59,7 +65,7 @@ final class ProjectsCardAdapter extends RecyclerView.Adapter<ProjectsCardAdapter
 
   @Override
   public void onBindViewHolder(@NonNull ProjectHolder holder, int position) {
-    holder.bind(projects.get(position));
+    holder.bind(projects.get(position), syncEnabled);
   }
 
   @Override
@@ -96,7 +102,7 @@ final class ProjectsCardAdapter extends RecyclerView.Adapter<ProjectsCardAdapter
       }
     }
 
-    void bind(Project project) {
+    void bind(Project project, boolean syncEnabled) {
       this.bound = project;
       name.setText(project.name());
       boolean shared = project.isShared();
@@ -104,8 +110,9 @@ final class ProjectsCardAdapter extends RecyclerView.Adapter<ProjectsCardAdapter
       sharedBadge.setText(R.string.badge_shared);
       sharedBadge.setVisibility(shared ? View.VISIBLE : View.GONE);
       shareBtn.setVisibility(isDefault ? View.GONE : View.VISIBLE);
+      shareBtn.setEnabled(syncEnabled);
       leaveBtn.setVisibility(shared ? View.VISIBLE : View.GONE);
-      deleteBtn.setVisibility(shared || isDefault ? View.GONE : View.VISIBLE);
+      deleteBtn.setVisibility(shared ? View.GONE : View.VISIBLE);
     }
   }
 }

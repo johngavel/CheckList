@@ -191,9 +191,11 @@ public final class CompletedLogActivity extends BaseScreenActivity {
 
   private void loadForSelectedYear(boolean forceReload) {
     int year = resolveSelectedYear();
-    String requestedProj = nonNull(restoredProjectId != null
-        ? restoredProjectId
-        : DialogUiSupport.selectedChoiceId(projectSpinner));
+    String requestedProj =
+        nonNull(
+            restoredProjectId != null
+                ? restoredProjectId
+                : DialogUiSupport.selectedChoiceId(projectSpinner));
     if (!forceReload && (year + ":" + requestedProj).equals(lastQueryKey)) {
       return;
     }

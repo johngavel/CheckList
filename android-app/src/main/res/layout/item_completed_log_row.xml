@@ -2,6 +2,7 @@
 <!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -19,18 +20,17 @@
       android:textSize="14sp"
       android:textStyle="bold"/>
 
-  <LinearLayout
+  <com.google.android.material.chip.ChipGroup
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_marginTop="6dp"
-      android:gravity="center_vertical"
-      android:orientation="horizontal">
+      app:chipSpacingHorizontal="6dp"
+      app:chipSpacingVertical="4dp">
 
     <TextView
         android:id="@+id/text_log_timestamp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="8dp"
         android:textColor="@color/text_muted"
         android:textSize="11sp"/>
 
@@ -38,8 +38,10 @@
         android:id="@+id/text_log_project"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="6dp"
         android:background="@drawable/bg_pill"
+        android:ellipsize="end"
+        android:maxWidth="180dp"
+        android:maxLines="1"
         android:paddingHorizontal="6dp"
         android:paddingVertical="2dp"
         android:textColor="@color/chip_fg"
@@ -51,10 +53,13 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_accent_pill"
+        android:ellipsize="end"
+        android:maxWidth="180dp"
+        android:maxLines="1"
         android:paddingHorizontal="6dp"
         android:paddingVertical="2dp"
         android:textColor="@color/accent_pill_fg"
         android:textSize="11sp"
         android:textStyle="bold"/>
-  </LinearLayout>
+  </com.google.android.material.chip.ChipGroup>
 </LinearLayout>

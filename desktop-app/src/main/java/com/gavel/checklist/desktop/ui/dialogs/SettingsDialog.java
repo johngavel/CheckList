@@ -147,17 +147,24 @@ public final class SettingsDialog extends JDialog {
 
   private void refreshState() {
     boolean enabled = syncController.isSyncEnabled();
+    boolean needsReauth = syncController.needsReauthentication();
     boolean configured = syncController.isOAuthConfigured();
-    if (enabled) {
+    if (needsReauth) {
+      driveStatusLabel.setText("Sign-in expired — click Reconnect Google Drive");
+      connectBtn.setText("Reconnect Google Drive");
+    } else if (enabled) {
       driveStatusLabel.setText("Connected (/GavelChecklistData/)");
+      connectBtn.setText("Connect Google Drive");
     } else if (configured) {
       driveStatusLabel.setText("Disconnected (Local-only)");
+      connectBtn.setText("Connect Google Drive");
     } else {
       driveStatusLabel.setText("Needs oauth-client.json in " + AppPaths.oauthClientFile(dataDir));
+      connectBtn.setText("Connect Google Drive");
     }
-    connectBtn.setEnabled(!enabled && !connectInProgress);
+    connectBtn.setEnabled((!enabled || needsReauth) && !connectInProgress);
     disconnectBtn.setEnabled(enabled && !connectInProgress);
-    syncNowBtn.setEnabled(enabled && !syncingNow && !connectInProgress);
+    syncNowBtn.setEnabled(enabled && !needsReauth && !syncingNow && !connectInProgress);
   }
 
   private void connectDrive() {

@@ -54,6 +54,9 @@ final class TaskRowSupport {
   static final int DONE_COL_WIDTH = 28;
   static final int DUE_COL_WIDTH = 88;
   static final int PROJECT_COL_WIDTH = 208;
+  static final int PROJECT_COL_WIDTH_WIDE = PROJECT_COL_WIDTH;
+  static final int PROJECT_COL_WIDTH_NARROW = 112;
+  private static final int NARROW_BREAKPOINT = 560;
 
   private static final int CARD_ARC = 12;
   private static final int PILL_ARC = 10;
@@ -88,7 +91,13 @@ final class TaskRowSupport {
     return card;
   }
 
-  static JPanel buildColumnHeader() {
+  static int projectColWidthFor(int availableWidth) {
+    return availableWidth > 0 && availableWidth < NARROW_BREAKPOINT
+        ? PROJECT_COL_WIDTH_NARROW
+        : PROJECT_COL_WIDTH_WIDE;
+  }
+
+  static JPanel buildColumnHeader(int projectColWidth) {
     JPanel row = new JPanel();
     row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
     row.setOpaque(false);
@@ -103,7 +112,7 @@ final class TaskRowSupport {
     row.add(Box.createHorizontalStrut(HEADER_GAP));
     row.add(headerColLabel("DUE", DUE_COL_WIDTH));
     row.add(Box.createHorizontalStrut(HEADER_GAP));
-    row.add(headerColLabel("PROJECT", PROJECT_COL_WIDTH));
+    row.add(headerColLabel("PROJECT", projectColWidth));
     row.add(Box.createHorizontalStrut(HEADER_GAP));
     JLabel taskHeader = headerColLabel("TASK", 0);
     taskHeader.setMaximumSize(new Dimension(Integer.MAX_VALUE, SUBHEADER_HEIGHT));
@@ -120,7 +129,7 @@ final class TaskRowSupport {
     }
     Dimension dim = new Dimension(width, SUBHEADER_HEIGHT);
     label.setPreferredSize(dim);
-    label.setMinimumSize(new Dimension(0, SUBHEADER_HEIGHT));
+    label.setMinimumSize(width > 0 ? dim : new Dimension(0, SUBHEADER_HEIGHT));
     label.setMaximumSize(dim);
     return label;
   }

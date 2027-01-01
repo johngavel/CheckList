@@ -234,6 +234,7 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
     private final TextView dueView;
     private final TextView projectView;
     private final View dividerView;
+    private final boolean compactMeta;
 
     TaskHolder(@NonNull View itemView) {
       super(itemView);
@@ -242,6 +243,7 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
       this.dueView = itemView.findViewById(R.id.text_task_due);
       this.projectView = itemView.findViewById(R.id.text_task_project);
       this.dividerView = itemView.findViewById(R.id.view_row_divider);
+      this.compactMeta = itemView.findViewById(R.id.container_task_meta) != null;
     }
 
     void bind(TaskItem item, RowCallbacks callbacks) {
@@ -253,7 +255,7 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
       }
       titleView.setText(task.title());
       projectView.setText(item.projectName());
-      bindDueBadge(dueView, task.dueDate(), item.renderDate());
+      bindDueBadge(dueView, task.dueDate(), item.renderDate(), compactMeta);
       completeButton.setOnClickListener(ignored -> callbacks.onCompleteTask().accept(task));
       itemView.setOnClickListener(ignored -> callbacks.onEditTask().accept(task));
       itemView.setOnLongClickListener(
@@ -263,26 +265,35 @@ public final class ChecklistSectionAdapter extends RecyclerView.Adapter<Recycler
           });
     }
 
-    private static void bindDueBadge(TextView view, LocalDate dueDate, LocalDate today) {
+    private static void bindDueBadge(
+        TextView view, LocalDate dueDate, LocalDate today, boolean compactMeta) {
       Context ctx = view.getContext();
       UiFormatters.DueUrgency urgency = UiFormatters.urgencyFor(dueDate, today);
       if (urgency == UiFormatters.DueUrgency.NONE) {
+        if (compactMeta) {
+          view.setVisibility(View.GONE);
+          return;
+        }
+        view.setVisibility(View.VISIBLE);
         view.setText("—");
         view.setBackground(null);
         view.setTextColor(ContextCompat.getColor(ctx, R.color.text_muted));
       } else if (urgency == UiFormatters.DueUrgency.OVERDUE_OR_TODAY) {
+        view.setVisibility(View.VISIBLE);
         view.setText(dueDate.equals(today) ? "Today" : UiFormatters.formatUsDate(dueDate));
         applyBadgeStyle(
             view,
             ContextCompat.getColor(ctx, R.color.overdue_bg),
             ContextCompat.getColor(ctx, R.color.overdue_fg));
       } else if (urgency == UiFormatters.DueUrgency.DUE_SOON) {
+        view.setVisibility(View.VISIBLE);
         view.setText(UiFormatters.formatUsDate(dueDate));
         applyBadgeStyle(
             view,
             ContextCompat.getColor(ctx, R.color.soon_bg),
             ContextCompat.getColor(ctx, R.color.soon_fg));
       } else {
+        view.setVisibility(View.VISIBLE);
         view.setText(UiFormatters.formatUsDate(dueDate));
         view.setBackground(null);
         view.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary));

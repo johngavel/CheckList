@@ -178,10 +178,12 @@ class DesktopPanelsTest {
 
     svc.createTask("Batch 1", home.id(), medium.id(), null);
     assertEquals(
-        home.id(),
+        com.gavel.checklist.core.storage.SeedData.GENERAL_PROJECT_ID,
         svc.resolveNewTaskProjectId(
             com.gavel.checklist.core.storage.SeedData.GENERAL_PROJECT_ID, svc.listProjects()));
-    assertEquals(medium.id(), svc.resolveNewTaskCategoryId(cats.get(0).id(), cats));
+    assertEquals(cats.get(0).id(), svc.resolveNewTaskCategoryId(cats.get(0).id(), cats));
+    assertEquals(home.id(), svc.resolveNewTaskProjectId(null, svc.listProjects()));
+    assertEquals(medium.id(), svc.resolveNewTaskCategoryId(null, cats));
   }
 
   private static void dispatchHover(Component comp, int eventId, int x) {

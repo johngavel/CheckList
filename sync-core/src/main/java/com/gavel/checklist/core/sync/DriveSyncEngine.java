@@ -105,6 +105,21 @@ public final class DriveSyncEngine {
     return prepared;
   }
 
+  /**
+   * Best-effort notification to collaborators when the owner leaves a shared project so they
+   * convert their local copies to private projects on next sync.
+   */
+  public void notifyOwnerLeavingSharedProject(String projectId) {
+    try {
+      if (!io.loadSyncState().syncEnabled()) {
+        return;
+      }
+      sharedProjectSync.notifyOwnerLeaving(projectId, clock.instant());
+    } catch (AuthException | SyncException | SchemaVersionException ignored) {
+      // Best-effort remote notification; local leave must still succeed if offline.
+    }
+  }
+
   /** Joins a shared project from a Google Drive folder link or ID and syncs immediately. */
   public Project joinSharedProject(String folderLinkOrId)
       throws AuthException, SyncException, SchemaVersionException {
@@ -132,14 +147,11 @@ public final class DriveSyncEngine {
       throws AuthException, SyncException, SchemaVersionException {
     if (failure instanceof AuthException authEx) {
       throw authEx;
-    }
-    if (failure instanceof SchemaVersionException schemaEx) {
+    } else if (failure instanceof SchemaVersionException schemaEx) {
       throw schemaEx;
-    }
-    if (failure instanceof SyncException syncEx) {
+    } else if (failure instanceof SyncException syncEx) {
       throw syncEx;
-    }
-    if (failure != null) {
+    } else if (failure != null) {
       throw new SyncException("Active sync failed", failure);
     }
   }
@@ -159,8 +171,9 @@ public final class DriveSyncEngine {
         new HashMap<>(driveClient.listFileEntries(folderId));
 
     SyncMerger.DedupResult<Project> projectSync = syncProjects(folderId, remoteFiles, now);
-    cleanupDeletedSharedProjects(projectSync.items(), now);
-    Set<String> sharedProjectIds = allSharedProjectIds(projectSync.items());
+    SharedProjectRecovery.cleanupDeletedSharedProjects(repository, io, projectSync.items(), now);
+    Set<String> sharedProjectIds =
+        SharedProjectRecovery.sharedProjectIds(projectSync.items(), false);
     SyncMerger.DedupResult<Category> categorySync = syncCategories(folderId, remoteFiles, now);
     SyncCollections.SyncScope scope =
         new SyncCollections.SyncScope(
@@ -174,6 +187,7 @@ public final class DriveSyncEngine {
         personalSync.runRecurrenceAndUpload(
             folderId, remoteFiles, sharedProjectIds, personalOutcome.incompatibleFiles(), now);
     sharedOutcome = syncPostRecurrenceShared(recOutcome, sharedTimes, sharedOutcome, now);
+    markSyncPendingIfConverted(sharedOutcome, coalescedRetry);
     filesSynced += sharedOutcome.filesSynced();
     Instant finishedAt = clock.instant();
     Instant nextPersonalSyncAt =
@@ -183,6 +197,15 @@ public final class DriveSyncEngine {
     rethrowIfFailed(sharedOutcome.firstFailure());
     return new SyncResult(
         stillEnabled, finishedAt, filesSynced, recOutcome.generatedCount(), coalescedRetry);
+  }
+
+  private void markSyncPendingIfConverted(
+      SharedBatchOutcome sharedOutcome, boolean coalescedRetry) {
+    if (sharedOutcome.convertedToPrivate() && !coalescedRetry) {
+      synchronized (syncMonitor) {
+        syncPending = true;
+      }
+    }
   }
 
   private SharedBatchOutcome syncPostRecurrenceShared(
@@ -199,7 +222,10 @@ public final class DriveSyncEngine {
         sharedOutcome.firstFailure() != null
             ? sharedOutcome.firstFailure()
             : postRec.firstFailure();
-    return new SharedBatchOutcome(sharedOutcome.filesSynced() + postRec.filesSynced(), failure);
+    return new SharedBatchOutcome(
+        sharedOutcome.filesSynced() + postRec.filesSynced(),
+        failure,
+        sharedOutcome.convertedToPrivate() || postRec.convertedToPrivate());
   }
 
   private boolean persistFinishedSyncState(
@@ -211,7 +237,8 @@ public final class DriveSyncEngine {
           if (!current.syncEnabled()) {
             return false;
           }
-          Set<String> activeFolders = activeSharedFolderIds(repository.loadProjects());
+          Set<String> activeFolders =
+              SharedProjectRecovery.sharedProjectIds(repository.loadProjects(), true);
           Map<String, Instant> retainedShared = new HashMap<>();
           for (Map.Entry<String, Instant> entry : sharedTimes.entrySet()) {
             if (activeFolders.contains(entry.getKey())) {
@@ -221,19 +248,6 @@ public final class DriveSyncEngine {
           repository.saveSyncState(new SyncState(true, folderId, finishedAt, retainedShared));
           return true;
         });
-  }
-
-  private void cleanupDeletedSharedProjects(List<Project> projects, Instant now)
-      throws SyncException, SchemaVersionException {
-    for (Project project : projects) {
-      if (project.deleted() && project.isShared()) {
-        io.runLocked(
-            () -> {
-              repository.removeProjectEntities(project.id(), now);
-              return null;
-            });
-      }
-    }
   }
 
   private PersonalBatchOutcome syncPersonalEntities(
@@ -263,17 +277,23 @@ public final class DriveSyncEngine {
   private record PersonalBatchOutcome(
       int filesSynced, Throwable firstFailure, Set<String> incompatibleFiles) {}
 
-  private record SharedBatchOutcome(int filesSynced, Throwable firstFailure) {}
+  private record SharedBatchOutcome(
+      int filesSynced, Throwable firstFailure, boolean convertedToPrivate) {}
 
   private SharedBatchOutcome syncAllSharedProjects(
       List<Project> projects, Map<String, Instant> sharedTimes, Instant now) throws AuthException {
     int count = 0;
     Throwable firstFailure = null;
+    boolean converted = false;
     for (Project project : projects) {
       if (!project.deleted() && project.isShared()) {
         try {
-          count += sharedProjectSync.syncSharedProject(project, now);
-          sharedTimes.put(project.sharedFolderId(), clock.instant());
+          SharedProjectSync.SyncOutcome outcome = sharedProjectSync.syncSharedProject(project, now);
+          count += outcome.filesSynced();
+          converted |= outcome.convertedToPrivate();
+          if (!outcome.convertedToPrivate()) {
+            sharedTimes.put(project.sharedFolderId(), clock.instant());
+          }
         } catch (SyncException | SchemaVersionException ex) {
           if (firstFailure == null) {
             firstFailure = ex;
@@ -281,27 +301,7 @@ public final class DriveSyncEngine {
         }
       }
     }
-    return new SharedBatchOutcome(count, firstFailure);
-  }
-
-  private static Set<String> allSharedProjectIds(List<Project> projects) {
-    Set<String> ids = new HashSet<>();
-    for (Project project : projects) {
-      if (project.isShared()) {
-        ids.add(project.id());
-      }
-    }
-    return ids;
-  }
-
-  private static Set<String> activeSharedFolderIds(List<Project> projects) {
-    Set<String> ids = new HashSet<>();
-    for (Project project : projects) {
-      if (!project.deleted() && project.isShared()) {
-        ids.add(project.sharedFolderId());
-      }
-    }
-    return ids;
+    return new SharedBatchOutcome(count, firstFailure, converted);
   }
 
   private SyncMerger.DedupResult<Project> syncProjects(
@@ -309,7 +309,7 @@ public final class DriveSyncEngine {
       throws AuthException, SyncException, SchemaVersionException {
     List<Project> remote =
         io.downloadList(remoteFiles, ChecklistConstants.PROJECTS_FILE, Project.class);
-    AtomicReference<SyncMerger.DedupResult<Project>> resultRef =
+    AtomicReference<SyncMerger.DedupResult<Project>> ref =
         new AtomicReference<>(
             io.runLocked(() -> mergeAndSaveProjects(repository.loadProjects(), remote, now)));
     io.uploadJsonWithRetry(
@@ -318,9 +318,9 @@ public final class DriveSyncEngine {
             remoteFiles,
             ChecklistConstants.PROJECTS_FILE,
             Project.class,
-            resultRef.get().items(),
-            latestRemote -> reconcileProjectsOnConflict(resultRef, latestRemote, now)));
-    return resultRef.get();
+            ref.get().items(),
+            r -> reconcileProjectsOnConflict(ref, r, now)));
+    return ref.get();
   }
 
   private SyncMerger.DedupResult<Project> mergeAndSaveProjects(
@@ -333,14 +333,12 @@ public final class DriveSyncEngine {
   }
 
   private List<Project> reconcileProjectsOnConflict(
-      AtomicReference<SyncMerger.DedupResult<Project>> resultRef,
-      List<Project> latestRemote,
-      Instant now)
+      AtomicReference<SyncMerger.DedupResult<Project>> ref, List<Project> remote, Instant now)
       throws SyncException {
     try {
       SyncMerger.DedupResult<Project> next =
-          io.runLocked(() -> mergeAndSaveProjects(repository.loadProjects(), latestRemote, now));
-      resultRef.set(next);
+          io.runLocked(() -> mergeAndSaveProjects(repository.loadProjects(), remote, now));
+      ref.set(next);
       return next.items();
     } catch (SchemaVersionException ex) {
       throw new SyncException("Incompatible local schema version", ex);
@@ -352,7 +350,7 @@ public final class DriveSyncEngine {
       throws AuthException, SyncException, SchemaVersionException {
     List<Category> remote =
         io.downloadList(remoteFiles, ChecklistConstants.CATEGORIES_FILE, Category.class);
-    AtomicReference<SyncMerger.DedupResult<Category>> resultRef =
+    AtomicReference<SyncMerger.DedupResult<Category>> ref =
         new AtomicReference<>(
             io.runLocked(() -> mergeAndSaveCategories(repository.loadCategories(), remote, now)));
     io.uploadJsonWithRetry(
@@ -361,9 +359,9 @@ public final class DriveSyncEngine {
             remoteFiles,
             ChecklistConstants.CATEGORIES_FILE,
             Category.class,
-            resultRef.get().items(),
-            latestRemote -> reconcileCategoriesOnConflict(resultRef, latestRemote, now)));
-    return resultRef.get();
+            ref.get().items(),
+            r -> reconcileCategoriesOnConflict(ref, r, now)));
+    return ref.get();
   }
 
   private SyncMerger.DedupResult<Category> mergeAndSaveCategories(
@@ -376,15 +374,12 @@ public final class DriveSyncEngine {
   }
 
   private List<Category> reconcileCategoriesOnConflict(
-      AtomicReference<SyncMerger.DedupResult<Category>> resultRef,
-      List<Category> latestRemote,
-      Instant now)
+      AtomicReference<SyncMerger.DedupResult<Category>> ref, List<Category> remote, Instant now)
       throws SyncException {
     try {
       SyncMerger.DedupResult<Category> next =
-          io.runLocked(
-              () -> mergeAndSaveCategories(repository.loadCategories(), latestRemote, now));
-      resultRef.set(next);
+          io.runLocked(() -> mergeAndSaveCategories(repository.loadCategories(), remote, now));
+      ref.set(next);
       return next.items();
     } catch (SchemaVersionException ex) {
       throw new SyncException("Incompatible local schema version", ex);
