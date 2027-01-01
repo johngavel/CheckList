@@ -13,7 +13,7 @@ All tasks, projects, categories, recurring schedules, templates, notes, and year
 
 ## 2. Google Drive Synchronization (Optional)
 If you choose to connect your Google account to enable synchronization:
-- **Scope Requested:** The App requests only the **`drive.file`** OAuth scope, which restricts access strictly to the `/GavelChecklistData/` folder and files created by the App. The App cannot read, modify, or delete any other files in your Google Drive.
+- **Scope Requested:** The App requests the **`https://www.googleapis.com/auth/drive`** OAuth scope so it can sync your personal `/GavelChecklistData/` folder and also read/write shared project folders created by collaborators. The App never reads, modifies, or deletes any other files in your Google Drive.
 - **Data Transmitted:** Only your Checklist JSON data files (`projects.json`, `categories.json`, `tasks.json`, `recurring-tasks.json`, `templates.json`, `notes.json`, and `completed-<YYYY>.json`) are synced directly between your device and your personal Google Drive account.
 - **Authentication Tokens:** OAuth tokens are stored locally on your device solely to maintain Google Drive access and are never shared with third parties.
 

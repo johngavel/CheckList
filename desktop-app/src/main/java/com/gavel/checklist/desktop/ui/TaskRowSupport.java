@@ -53,7 +53,7 @@ final class TaskRowSupport {
   static final int ROW_HEIGHT = 38;
   static final int DONE_COL_WIDTH = 28;
   static final int DUE_COL_WIDTH = 88;
-  static final int PROJECT_COL_WIDTH = 104;
+  static final int PROJECT_COL_WIDTH = 208;
 
   private static final int CARD_ARC = 12;
   private static final int PILL_ARC = 10;
@@ -150,6 +150,10 @@ final class TaskRowSupport {
   static JPanel wrapFixedCell(JLabel content, int width) {
     JPanel cell = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, HEADER_GAP));
     cell.setOpaque(false);
+    Dimension pref = content.getPreferredSize();
+    if (pref.width > width) {
+      content.setPreferredSize(new Dimension(width, pref.height));
+    }
     Dimension dim = new Dimension(width, ROW_HEIGHT);
     cell.setPreferredSize(dim);
     cell.setMinimumSize(dim);

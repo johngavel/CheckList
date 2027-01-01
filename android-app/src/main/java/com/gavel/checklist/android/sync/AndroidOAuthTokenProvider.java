@@ -25,12 +25,12 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/** Google Sign-In OAuth token provider using {@code drive.file} scope on Android. */
+/** Google Sign-In OAuth token provider using {@code drive} scope on Android. */
 @SuppressWarnings("deprecation")
 public final class AndroidOAuthTokenProvider implements AuthTokenProvider {
 
   private static final Logger LOGGER = Logger.getLogger(AndroidOAuthTokenProvider.class.getName());
-  private static final String OAUTH_SCOPE = "oauth2:" + ChecklistConstants.DRIVE_FILE_SCOPE;
+  private static final String OAUTH_SCOPE = "oauth2:" + ChecklistConstants.DRIVE_SCOPE;
 
   record AccountSnapshot(Account account, String email, boolean hasDriveScope) {
     AccountSnapshot(Account account, String email) {
@@ -84,11 +84,11 @@ public final class AndroidOAuthTokenProvider implements AuthTokenProvider {
     return new AccountSnapshot(
         account.getAccount(),
         account.getEmail(),
-        GoogleSignIn.hasPermissions(account, new Scope(ChecklistConstants.DRIVE_FILE_SCOPE)));
+        GoogleSignIn.hasPermissions(account, new Scope(ChecklistConstants.DRIVE_SCOPE)));
   }
 
   public static GoogleSignInClient buildSignInClient(Context context) {
-    Scope driveScope = new Scope(ChecklistConstants.DRIVE_FILE_SCOPE);
+    Scope driveScope = new Scope(ChecklistConstants.DRIVE_SCOPE);
     GoogleSignInOptions options =
         new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestEmail()

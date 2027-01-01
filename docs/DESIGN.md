@@ -13,7 +13,7 @@ Cascade Checklist follows an **offline-first, shared-core multi-module architect
 
 - **Platform UI & Shell (`desktop-app`, `android-app`):** Handle UI rendering (`Swing` + FlatLaf on Linux/Windows; Material 3 Android Views on Android), platform-specific theme/UI state (`desktop-settings.json` / `SharedPreferences`), file-system paths (`AppPaths` / `AndroidPaths`), rotating diagnostic logs, background timers (launch, 6s edit debounce, 5-minute periodic, midnight rollover, and early-close flush), and OAuth 2.0 sign-in (`DesktopOAuthTokenProvider` loopback flow vs. `AndroidOAuthTokenProvider` Google Sign-In).
 - **Shared Core (`sync-core`):** Pure Java 21 library shared identically by Desktop and Android with zero Swing, AWT UI, or Android imports (enforced by ArchUnit). Owns all domain models, validation, waterfall rules (`WaterfallValidator`), recurring evaluation (`RecurrenceEngine`), completion log export (`LogExporter`), facade orchestration (`ChecklistService`), atomic local JSON persistence (`LocalRepository`, `JsonStore`, `SeedData`), and Google Drive REST v3 merge/sync (`DriveSyncEngine`, `DriveHttpClient`).
-- **Local-First Storage & Optional Cloud Sync:** All mutations commit immediately and atomically (`*.tmp` + `.bak`) to local JSON files under `<app-data-dir>`. Google Drive sync is optional; when connected via `AuthTokenProvider` (`drive.file` scope), `DriveSyncEngine` synchronizes `/GavelChecklistData/` using newer-`updatedAt`-wins conflict resolution and automatic case-insensitive catalog deduplication.
+- **Local-First Storage & Optional Cloud Sync:** All mutations commit immediately and atomically (`*.tmp` + `.bak`) to local JSON files under `<app-data-dir>`. Google Drive sync is optional; when connected via `AuthTokenProvider` (`drive` scope), `DriveSyncEngine` synchronizes `/GavelChecklistData/` using newer-`updatedAt`-wins conflict resolution and automatic case-insensitive catalog deduplication.
 
 ### 1.2 System Architecture Diagram
 
@@ -63,7 +63,7 @@ flowchart TB
     Engine --> Client
     Client --> AuthIF
     Repo <--> LocalDisk
-    Client <-->|drive.file HTTPS| GDrive
+    Client <-->|drive HTTPS| GDrive
 ```
 
 ### 1.3 Repository Layout
@@ -393,8 +393,8 @@ public interface AuthTokenProvider {
     default boolean isConfigured() { return true; }
 }
 ```
-- **`desktop-app`:** Loopback OAuth 2.0 (`google-oauth-client-jetty`) requesting the `drive.file` scope, storing refresh tokens in `<desktop-data-dir>/tokens/` (outside the repo). Credentials resolve in order: runtime `<dataDir>/oauth-client.json`, `CHECKLIST_GOOGLE_CLIENT_ID`/`CHECKLIST_GOOGLE_CLIENT_SECRET` env vars, or the build-time bundled `/com/gavel/checklist/desktop/oauth-client.json` resource (injected from `DESKTOP_OAUTH_CLIENT_JSON`, gitignored `desktop-oauth-client.json`, or the developer's local `oauth-client.json`).
-- **`android-app`:** Google Sign-In requesting the `drive.file` scope (both Desktop and Android OAuth Client IDs live in the same Google Cloud Project so both can access `/GavelChecklistData/`).
+- **`desktop-app`:** Loopback OAuth 2.0 (`google-oauth-client-jetty`) requesting the `drive` scope (`ChecklistConstants.DRIVE_SCOPE`), storing refresh tokens in `<desktop-data-dir>/tokens/` (outside the repo, under key `desktop-user-drive` so prior `drive.file` tokens trigger re-consent). Credentials resolve in order: runtime `<dataDir>/oauth-client.json`, `CHECKLIST_GOOGLE_CLIENT_ID`/`CHECKLIST_GOOGLE_CLIENT_SECRET` env vars, or the build-time bundled `/com/gavel/checklist/desktop/oauth-client.json` resource (injected from `DESKTOP_OAUTH_CLIENT_JSON`, gitignored `desktop-oauth-client.json`, or the developer's local `oauth-client.json`).
+- **`android-app`:** Google Sign-In requesting the `drive` scope (both Desktop and Android OAuth Client IDs live in the same Google Cloud Project so both can access `/GavelChecklistData/` and joined shared project folders).
 
 ### 5.5 Two-User Shared Project Spaces (`schemaVersion: 2`)
 To support sharing tasks between two separate Google accounts without standing up a backend server, sharing is implemented as **per-Project shared Drive folders** (`SharedProjectSync` + `SharedPartitionSync`, backward-compatible with `sharedFolderId = null`):
@@ -405,7 +405,7 @@ To support sharing tasks between two separate Google accounts without standing u
    - **`SyncState` (`sync-state.json`):** Stores `Map<String, Instant> sharedLastSyncAt` keyed by `sharedFolderId` alongside personal `driveFolderId` and `lastSyncAt`.
 2. **Drive Permissions & Join Flow (`SharedProjectSync`, `DriveHttpClient`):**
    - **Owner (`Share Project` / `prepareShare`):** Creates a dedicated Drive folder (`CascadeChecklist - <ProjectName>`), grants writer permission to the collaborator email via `POST /drive/v3/files/{folderId}/permissions` (`grantFolderWriterPermission`), updates `project.sharedFolderId`, and returns the shareable folder link/ID (`ShareProjectResult`). Partitioned files sync into that shared folder on the next sync pass.
-   - **Collaborator (`Join Shared Project` / `prepareJoin`):** Accepts the shared Drive folder URL or ID pasted by User B, validates access via `getFileMetadata(folderId)`, reads `project.json`, disambiguates local project naming collisions if needed, and registers the shared `Project` locally. *(Phase 5 live OAuth verification note: because the client requests `drive.file` scope, accessing a folder created by another Google account by pasted ID alone may require Google Picker folder authorization or a broadened Drive scope if Drive rejects cross-account `drive.file` metadata reads in live testing.)*
+   - **Collaborator (`Join Shared Project` / `prepareJoin`):** Accepts the shared Drive folder URL or ID pasted by User B, validates access via `getFileMetadata(folderId)` (with `supportsAllDrives=true` / `includeItemsFromAllDrives=true` across `DriveHttpClient` endpoints and `drive` OAuth scope), reads `project.json`, disambiguates local project naming collisions if needed, and registers the shared `Project` locally.
    - **`Leave Shared Project`:** Removes the shared `Project` and its local tasks/recurring tasks/templates/notes/logs from User B's local repository without deleting or trashing User A's Drive folder.
 3. **Category & Waterfall Reconciliation (`SharedProjectSync`, `SyncMerger`):**
    - When importing a shared project's `categories.json`, resolve each category ID in order: (a) deterministic `SeedData` UUID match (`High Priority`, `Medium Priority`, `Low Priority`), (b) case-insensitive category `name` match via `SyncMerger` `categoryId` remapping to User B's local category, or (c) auto-import the missing category at the bottom `sortOrder` with `nextCategoryId = null` so shared imports never overwrite or introduce conflicts into User B's existing local waterfall chains.
@@ -467,7 +467,7 @@ To support sharing tasks between two separate Google accounts without standing u
   - **Recurring Tasks:** Full CRUD across all 10 frequencies + conditional **Every N days** when `Custom` is chosen, Start Date (`Today` shortcut), and automatic midnight/resume evaluation.
   - **Projects & Categories:** Project CRUD plus **Share Project**, **Join Shared Project**, **Leave Shared Project**, and `[Shared]` indicator; Category CRUD (`Sort Order`, `Next Category`), **Insert Before/After**, **Move Earlier/Later**, **Detach**, and **Waterfall Progression** chain viewer.
   - **Completed Log:** Year selector + Project filter + **CSV & JSON Export/Download** via Android Storage Access Framework.
-  - **Settings:** Connect / Disconnect Google Drive (`drive.file`), sync status details, and **Light / Dark / System** theme toggle.
+  - **Settings:** Connect / Disconnect Google Drive (`drive`), sync status details, and **Light / Dark / System** theme toggle.
   - **Help / About:** Displays `Cascade Checklist v<appVersion>+<buildNumber>`, MIT License, GitHub link, **"Get Desktop App (Linux .deb/Snap & Windows .exe/.msi)"** link (`https://github.com/johngavel/CheckList/releases/latest` plus Microsoft Store / Snap Store once published), Open Source Licenses, Quick Help (including two-user project sharing guide and `Upcoming (7d)` filter note), and **View / Copy / Share Diagnostic Log** (`logs/checklist.log` rotating 1 MB × 3 files under `Context.getFilesDir()/checklist/`).
 
 ---

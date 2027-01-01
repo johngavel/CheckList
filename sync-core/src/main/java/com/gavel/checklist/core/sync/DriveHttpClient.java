@@ -21,7 +21,7 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 
-/** Minimal OkHttp client for Google Drive REST v3 {@code drive.file} operations. */
+/** Minimal OkHttp client for Google Drive REST v3 {@code drive} operations. */
 public final class DriveHttpClient {
 
   private static final String DEFAULT_BASE_URL = "https://www.googleapis.com";
@@ -113,6 +113,8 @@ public final class DriveHttpClient {
               .addPathSegments("drive/v3/files")
               .addQueryParameter("q", query)
               .addQueryParameter("spaces", "drive")
+              .addQueryParameter("supportsAllDrives", "true")
+              .addQueryParameter("includeItemsFromAllDrives", "true")
               .addQueryParameter("orderBy", "createdTime asc")
               .addQueryParameter(
                   "fields", "nextPageToken,files(id,name,headRevisionId,md5Checksum)")
@@ -142,6 +144,7 @@ public final class DriveHttpClient {
             .addPathSegments("drive/v3/files")
             .addPathSegment(fileId)
             .addQueryParameter("alt", "media")
+            .addQueryParameter("supportsAllDrives", "true")
             .build();
     return executeText(new Request.Builder().url(url).get());
   }
@@ -160,6 +163,7 @@ public final class DriveHttpClient {
             .newBuilder()
             .addPathSegments("upload/drive/v3/files")
             .addQueryParameter("uploadType", "multipart")
+            .addQueryParameter("supportsAllDrives", "true")
             .addQueryParameter("fields", "id,name,headRevisionId,md5Checksum")
             .build();
     String metadataJson =
@@ -182,6 +186,7 @@ public final class DriveHttpClient {
             .addPathSegments("upload/drive/v3/files")
             .addPathSegment(fileId)
             .addQueryParameter("uploadType", "media")
+            .addQueryParameter("supportsAllDrives", "true")
             .build();
     RequestBody body = RequestBody.create(jsonContent, JSON_MEDIA);
     executeText(new Request.Builder().url(url).patch(body));
@@ -208,6 +213,7 @@ public final class DriveHttpClient {
             .addPathSegments("upload/drive/v3/files")
             .addPathSegment(current.id())
             .addQueryParameter("uploadType", "media")
+            .addQueryParameter("supportsAllDrives", "true")
             .addQueryParameter("fields", "id,name,headRevisionId,md5Checksum")
             .build();
     RequestBody body = RequestBody.create(jsonContent, JSON_MEDIA);
@@ -221,6 +227,7 @@ public final class DriveHttpClient {
             .newBuilder()
             .addPathSegments("drive/v3/files")
             .addPathSegment(fileId)
+            .addQueryParameter("supportsAllDrives", "true")
             .addQueryParameter("fields", "id,name,headRevisionId,md5Checksum,trashed")
             .build();
     RemoteFile ref = executeJson(new Request.Builder().url(url).get(), RemoteFile.class);
@@ -242,6 +249,7 @@ public final class DriveHttpClient {
             .addPathSegments("drive/v3/files")
             .addPathSegment(folderId)
             .addPathSegments("permissions")
+            .addQueryParameter("supportsAllDrives", "true")
             .addQueryParameter("sendNotificationEmail", "true")
             .build();
     String body = gson.toJson(new PermissionRequest("user", "writer", collaboratorEmail.trim()));
@@ -255,6 +263,7 @@ public final class DriveHttpClient {
             .newBuilder()
             .addPathSegments("drive/v3/files")
             .addPathSegment(folderId)
+            .addQueryParameter("supportsAllDrives", "true")
             .addQueryParameter("fields", "id,name,trashed")
             .build();
     Request request =
@@ -301,6 +310,8 @@ public final class DriveHttpClient {
               .addPathSegments("drive/v3/files")
               .addQueryParameter("q", query)
               .addQueryParameter("spaces", "drive")
+              .addQueryParameter("supportsAllDrives", "true")
+              .addQueryParameter("includeItemsFromAllDrives", "true")
               .addQueryParameter("orderBy", "createdTime asc")
               .addQueryParameter("fields", "nextPageToken,files(id,name)")
               .addQueryParameter("pageSize", Integer.toString(PAGE_SIZE));

@@ -138,5 +138,9 @@ public class ChecklistSectionAdapterTest {
     assertEquals(
         "2 tasks",
         ((TextView) headerHolder.itemView.findViewById(R.id.text_category_count)).getText());
+    int projectColPx =
+        headerHolder.itemView.getResources().getDimensionPixelSize(R.dimen.col_project_width);
+    float density = headerHolder.itemView.getResources().getDisplayMetrics().density;
+    assertTrue(projectColPx >= Math.round(116 * density));
   }
 }

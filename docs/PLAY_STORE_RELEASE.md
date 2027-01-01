@@ -19,12 +19,12 @@ Google Play requires `.aab` (not `.apk`):
 - Signed with your persistent upload key (`~/.config/checklist-signing/release.jks` via `keystore.properties`).
 - **Play App Signing:** Opt into Play App Signing in Play Console. Copy Google Play's **App Signing Key SHA-1** from *Setup → App integrity* and add it as an **Android OAuth Client ID** in your **same Google Cloud Project** (alongside your local upload keystore SHA-1).
 
-## 3. Google Cloud OAuth Verification (`drive.file`)
-Before public users can sign in without an "Unverified app" warning:
+## 3. Google Cloud OAuth Verification (`drive`)
+Before public users can sign in without an "Unverified app" warning (or if using restricted `drive` scope outside GCP Testing mode):
 1. Switch your Google Cloud OAuth Consent Screen to **In Production**.
 2. Host [PRIVACY_POLICY.md](PRIVACY_POLICY.md) and a project homepage (e.g., via GitHub Pages on `johngavel/CheckList`).
 3. Verify domain ownership in **Google Search Console**.
-4. Submit OAuth verification for `drive.file`, including a short **screen-recording video** showing sign-in and `/GavelChecklistData/` sync.
+4. Submit OAuth verification (plus CASA security assessment if publishing publicly with the restricted `drive` scope), including a short **screen-recording video** showing sign-in, `/GavelChecklistData/`, and shared project sync.
 
 ## 4. Store Listing & Compliance Forms
 Prepare and upload in Play Console:
@@ -38,7 +38,7 @@ Prepare and upload in Play Console:
   - **Short & full descriptions**, category (*Productivity*).
 - **Forms:**
   - **Privacy Policy URL** (pointing to hosted `PRIVACY_POLICY.md`)
-  - **Data Safety:** Declare optional Google Drive sync (`drive.file`), local-only without sign-in, no third-party sharing/ads/analytics
+  - **Data Safety:** Declare optional Google Drive sync (`drive` scope), local-only without sign-in, no third-party sharing/ads/analytics
   - **Content Rating** questionnaire
   - **Target SDK:** Verify `targetSdk` meets Google Play's current annual API requirement (API 34/35+)
 

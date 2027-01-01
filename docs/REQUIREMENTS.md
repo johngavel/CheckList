@@ -92,7 +92,7 @@
 ## 3. Google Drive Sync Requirements
 - **Optional / Manual setup & Disconnect:** Google Drive Sync is **set up manually** by the user (not required on first launch). If sync is not configured, initial and ongoing local-only usage is completely valid; existing local data syncs once Google Drive is connected later. Users may also **Disconnect** Google Drive in Settings at any time to stop syncing and clear local OAuth tokens while keeping all local tasks and history completely intact.
 - **Storage location in Drive:** A **visible** dedicated folder `/GavelChecklistData/` in Google Drive so files are easy to locate and back up without colliding with existing folders.
-- **Permissions scope:** Restrict Google Drive access strictly to the folder and files created by the app (`drive.file` scope), with Desktop and Android OAuth clients sharing the same Google Cloud Project.
+- **Permissions scope:** Request the Google Drive `drive` scope (`https://www.googleapis.com/auth/drive`) so the app can manage its own `/GavelChecklistData/` folder as well as shared project folders created by other users, with Desktop and Android OAuth clients sharing the same Google Cloud Project. The app accesses only `/GavelChecklistData/` and explicitly joined shared project folders.
 - **Sync triggers & closed-early handling:**
   - Automatically on **app launch / resume** (when sync is configured and Google Drive is reachable).
   - **Debounced auto-sync** after local edits (after ~5–10 seconds of inactivity).
@@ -106,7 +106,7 @@
 ### 3.1 Two-User Shared Project Spaces
 - **Per-project sharing boundary:** Sharing is scoped to individual **Projects** (leaving personal projects, private notes, templates, and personal logs isolated in `/GavelChecklistData/`).
 - **Dedicated shared Drive folder:** A shared Project syncs through its own shared Google Drive folder (`sharedFolderId`) rather than `/GavelChecklistData/`, allowing two separate Google accounts to collaborate without exposing private data.
-- **Permissions & joining:** The owner creates and shares the project's Drive folder (optionally granting writer permission by email) and provides a share link/folder ID; the collaborator joins via **Projects → Join Shared Project** by pasting the shared folder link or ID. *(Note: On live Google Drive under strict `drive.file` scope, if Google blocks direct ID access to a folder created by another account without a Picker grant, adding Google Picker authorization or `drive` scope is tracked for Phase 5 live multi-account verification.)*
+- **Permissions & joining:** The owner creates and shares the project's Drive folder (optionally granting writer permission by email) and provides a share link/folder ID; the collaborator joins via **Projects → Join Shared Project** by pasting the shared folder link or ID (`drive` scope + `supportsAllDrives=true` allow cross-account folder access).
 - **Category & waterfall portability:** Shared project folders carry the categories referenced by their tasks; joining or syncing aligns default categories by deterministic `SeedData` ID, matches existing categories by case-insensitive name, and imports any missing shared categories and waterfall links automatically.
 - **Concurrent edit safety:** Sync detects remote file changes between download and upload (`headRevisionId` / `md5Checksum`) and re-merges before retrying so near-simultaneous edits by two users do not overwrite each other.
 - **UI support & In-App Help:** The **Projects** dialog on Desktop and Android adds **Share Project**, **Join Shared Project**, and **Leave Shared Project** (removing the local subscription without deleting the owner's Drive folder), plus a **Shared** indicator in project lists and filters. **Help / About** includes a concise **"How to Share a Project"** quick-help guide covering:
@@ -128,7 +128,7 @@
 ### 4.2 Android App (`android-app`)
 - **UI & persisted state:** Material 3 / AppCompat Android Views with matching vector icons, **Light / Dark / System** theme toggle, and persisted theme & collapsed category state across launches
 - **Minimum / target Android API level:** `minSdk 26` (Android 8.0+) / `targetSdk 34` (Android 14)
-- **Authentication:** Google Sign-In (`drive.file` scope)
+- **Authentication:** Google Sign-In (`drive` scope)
 - **Offline local persistence:** Local JSON/file storage matching `sync-core`
 
 ## 5. Non-Functional Requirements
@@ -159,6 +159,6 @@
 - **Release Packaging (`.github/workflows/release.yml`):** Triggered on milestone version tags (e.g., `v1.0.0`) to build and attach the **Ubuntu `.deb`**, **Windows `.exe` & `.msi`**, runnable fat-JAR, and **Android `.apk`** to a GitHub Release, stamped with the tag version and `github.run_number` (e.g., `1.0.0+<run_number>`).
 
 ### 6.3 App Store Distribution (Public Release)
-- **Google Play Store (`android-app`):** Publish `Cascade Checklist` (`com.gavel.checklist`) as a signed **`.aab`** with Play App Signing, OAuth `drive.file` verification, hosted Privacy Policy (`docs/PRIVACY_POLICY.md`), Data Safety, and store listing assets.
+- **Google Play Store (`android-app`):** Publish `Cascade Checklist` (`com.gavel.checklist`) as a signed **`.aab`** with Play App Signing, OAuth verification, hosted Privacy Policy (`docs/PRIVACY_POLICY.md`), Data Safety, and store listing assets.
 - **Microsoft Store (`desktop-app` — Windows):** Publish `Cascade Checklist` via Microsoft Partner Center (using a silent-install **`jpackage` `.msi`** via a versioned HTTPS release URL, or MSIX) with the hosted Privacy Policy and store listing assets.
 - **Ubuntu Software / Snap Store (`desktop-app` — Linux):** Package and publish `Cascade Checklist` as an Ubuntu **Snap** (`snapcraft.yaml`, alongside the GitHub Release `.deb`) in the Ubuntu Snap Store.

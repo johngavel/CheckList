@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.gavel.checklist.core.model.Category;
+import com.gavel.checklist.core.model.ChecklistConstants;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.SyncState;
 import com.gavel.checklist.core.model.Task;
@@ -163,6 +164,47 @@ class SharedProjectEdgeCasesTest {
     }
     engine.syncNow();
     assertEquals(CONCURRENT_EDITS, svc.listTasks().size());
+  }
+
+  @Test
+  void driveScopeAndSharedDriveParams_coverSharedFolderRequests() throws Exception {
+    assertEquals("https://www.googleapis.com/auth/drive", ChecklistConstants.DRIVE_SCOPE);
+    List<String> queries = new java.util.ArrayList<>();
+    OkHttpClient recordingHttp =
+        new OkHttpClient.Builder()
+            .addInterceptor(
+                chain -> {
+                  okhttp3.Request req = chain.request();
+                  queries.add(req.url().encodedPath() + "?" + req.url().query());
+                  String body =
+                      req.url().encodedPath().endsWith("/files") && "GET".equals(req.method())
+                          ? "{\"files\":[]}"
+                          : "{\"id\":\"f1\",\"name\":\"project.json\",\"headRevisionId\":\"r1\"}";
+                  return new okhttp3.Response.Builder()
+                      .request(req)
+                      .protocol(okhttp3.Protocol.HTTP_1_1)
+                      .code(200)
+                      .message("OK")
+                      .body(
+                          okhttp3.ResponseBody.create(
+                              body, okhttp3.MediaType.get("application/json")))
+                      .build();
+                })
+            .build();
+    DriveHttpClient client =
+        new DriveHttpClient(recordingHttp, () -> "tok", okhttp3.HttpUrl.get("https://drive.test/"));
+    client.getFileMetadata("folder-1");
+    client.listFileEntries("folder-1");
+    client.downloadFileContent("f1");
+    client.createJsonFileWithMeta("folder-1", "project.json", "{}");
+    client.updateJsonFile("f1", "{}");
+    client.updateJsonFileChecked(
+        new DriveHttpClient.RemoteFile("f1", "p", "r1", null, false), "{}");
+    client.grantFolderWriterPermission("folder-1", "user@example.com");
+
+    assertEquals(8, queries.size());
+    assertTrue(queries.stream().allMatch(q -> q.contains("supportsAllDrives=true")));
+    assertTrue(queries.get(1).contains("includeItemsFromAllDrives=true"));
   }
 
   private static void assertSingleTaskProject(

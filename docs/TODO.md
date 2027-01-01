@@ -39,7 +39,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 ## `android-app`
 - [x] Set up Android module (`minSdk 26`, `targetSdk 34`), `SteelBlue` Day/Night theme/colors, adaptive launcher icon, vector drawables, and persistent release keystore
 - [x] Build `MainActivity` (Project, Category & `Upcoming (7d)` filters, rounded collapsible Category `RecyclerView` with due/project pills, tap to Edit, check-circle Complete, long-press/editor Delete, Undo/Sync, `Notes` with filters/`X / 500`, `Templates`, `Recurring`, `Projects`, `Categories` + Insert/Reorder/Detach/Waterfall Progression, `Completed Log` + CSV/JSON Export, Settings with Light/Dark/System toggle, `Help / About` + Diagnostic Log)
-- [x] Wire Google Sign-In (`drive.file`), `AndroidSyncController` + 15-min `WorkManager`, rotating `logs/checklist.log`, offline storage, midnight rollover refresh, and Robolectric UI/unit tests *(Windows-host `checklist_api34` emulator live verification in Phase 5)*
+- [x] Wire Google Sign-In (`drive`), `AndroidSyncController` + 15-min `WorkManager`, rotating `logs/checklist.log`, offline storage, midnight rollover refresh, and Robolectric UI/unit tests *(Windows-host `checklist_api34` emulator live verification in Phase 5)*
 
 ## Release & Polish
 - [x] Add `CHANGELOG.md`, single-source versioning (`appVersion` / `versionCode` in `gradle.properties`), and auto-incrementing build numbers (`build-number.properties` locally, `GITHUB_RUN_NUMBER` in GitHub Actions)
@@ -47,7 +47,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 - [ ] *(Public Release)* Publish `desktop-app` to **Microsoft Store** (Windows `.msi`/MSIX + Privacy Policy) and **Ubuntu Snap Store** (`snap/snapcraft.yaml`)
 
 ## Ideas / Future
-- [x] **Two-User Shared Project Spaces (v2):** Per-project sharing via dedicated Google Drive shared folders (`Project.sharedFolderId`, `schemaVersion: 2`), `drive.file`-compatible **Share / Join / Leave Shared Project** flows, category/waterfall alignment, optimistic concurrency upload checks, and in-app Help / About sharing guide (see [REQUIREMENTS.md §3.1](REQUIREMENTS.md#31-two-user-shared-project-spaces-planned--v2) & [DESIGN.md §5.5](DESIGN.md#55-two-user-shared-project-spaces-planned--v2)).
+- [x] **Two-User Shared Project Spaces (v2):** Per-project sharing via dedicated Google Drive shared folders (`Project.sharedFolderId`, `schemaVersion: 2`), `drive`-scope **Share / Join / Leave Shared Project** flows, category/waterfall alignment, optimistic concurrency upload checks, and in-app Help / About sharing guide (see [REQUIREMENTS.md §3.1](REQUIREMENTS.md#31-two-user-shared-project-spaces-planned--v2) & [DESIGN.md §5.5](DESIGN.md#55-two-user-shared-project-spaces-planned--v2)).
 - [ ] *(Add new ideas or changes here)*
 
 ## Hypothetical

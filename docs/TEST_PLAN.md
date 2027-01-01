@@ -9,8 +9,8 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 ## 1. Prerequisites & Credentials Setup
 
 - [x] **Google Cloud Project (`Cascade Checklist`):**
-  - Created or selected one Google Cloud Project with the **Google Drive API** enabled (`drive.file` scope).
-  - Configured OAuth Consent Screen (External / Testing with your Google account as a Test User for private/unverified testing; full verification in Phase 6).
+  - Created or selected one Google Cloud Project with the **Google Drive API** enabled (`https://www.googleapis.com/auth/drive` scope).
+  - Configured OAuth Consent Screen (External / Testing with your Google account and any collaborators as Test Users for private/unverified testing; full verification in Phase 6).
 - [x] **Desktop OAuth Client ID (`Desktop app`):**
   - Created a **Desktop app** OAuth Client ID and downloaded its client JSON to:
     - **Ubuntu:** `~/.local/share/gavel-checklist/oauth-client.json`
@@ -59,7 +59,7 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 ## 4. Live Cross-Device Google Drive Sync (`/GavelChecklistData/`)
 
 - [x] **Connect Desktop:** Open **Settings → Connect Google Drive**, complete loopback OAuth consent, verify status reads `Synced at <time>` and `/GavelChecklistData/` appears in Google Drive with synced JSON files.
-- [ ] **Connect Android:** Open **Settings → Connect Drive**, select the Google account, grant `drive.file`, verify sync pulls all Desktop projects, categories, tasks, notes, templates, recurring schedules, and logs.
+- [ ] **Connect Android:** Open **Settings → Connect Drive**, select the Google account, grant `drive`, verify sync pulls all Desktop projects, categories, tasks, notes, templates, recurring schedules, and logs.
 - [ ] **Two-Way Sync & Debounce:** Create/edit/complete a task on Android, wait ~6–10 seconds (or tap `Sync Now`), then click `Sync` on Desktop (or wait for 5-min timer) and verify exact state match.
 - [ ] **Undo Sync Propagation:** Complete a task on Desktop → sync → click **Undo** on Desktop → sync → confirm Android shows the task restored and the tombstone removed the entry from Android's Completed Log (also verify restarting either app clears the in-memory undo stack while keeping the synced tombstone intact).
 - [ ] **Disconnect & Early-Close Sync Resilience:**

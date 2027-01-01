@@ -40,7 +40,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-/** Loopback OAuth 2.0 {@link AuthTokenProvider} using Google Drive {@code drive.file} scope. */
+/** Loopback OAuth 2.0 {@link AuthTokenProvider} using Google Drive {@code drive} scope. */
 public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
 
   private static final int HTTP_BAD_REQUEST = 400;
@@ -49,7 +49,7 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
   private static final String AUTH_URL =
       "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent";
   private static final String TOKEN_URL = "https://oauth2.googleapis.com/token";
-  private static final String USER_KEY = "desktop-user";
+  private static final String USER_KEY = "desktop-user-drive";
   private static final String ENV_CLIENT_ID = "CHECKLIST_GOOGLE_CLIENT_ID";
   private static final String ENV_CLIENT_SECRET = "CHECKLIST_GOOGLE_CLIENT_SECRET";
   private static final String BUNDLED_OAUTH_RESOURCE =
@@ -335,7 +335,7 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
             new ClientParametersAuthentication(creds.clientId(), creds.clientSecret()),
             creds.clientId(),
             AUTH_URL)
-        .setScopes(List.of(ChecklistConstants.DRIVE_FILE_SCOPE))
+        .setScopes(List.of(ChecklistConstants.DRIVE_SCOPE))
         .setDataStoreFactory(new FileDataStoreFactory(tokensDir.toFile()))
         .build();
   }

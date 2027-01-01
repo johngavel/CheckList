@@ -152,6 +152,19 @@ class DesktopPanelsTest {
     }
   }
 
+  @Test
+  void projectColumnWidth_isDoubledAndClampsLongPillLabels() {
+    assertEquals(208, TaskRowSupport.PROJECT_COL_WIDTH);
+    JLabel pill =
+        TaskRowSupport.createPillLabel(
+            "Very Long Collaborative Shared Project Name That Should Ellipsize",
+            Color.LIGHT_GRAY,
+            Color.BLACK);
+    JPanel cell = TaskRowSupport.wrapFixedCell(pill, TaskRowSupport.PROJECT_COL_WIDTH);
+    assertEquals(TaskRowSupport.PROJECT_COL_WIDTH, cell.getPreferredSize().width);
+    assertTrue(pill.getPreferredSize().width <= TaskRowSupport.PROJECT_COL_WIDTH);
+  }
+
   private static void dispatchHover(Component comp, int eventId, int x) {
     MouseEvent event = new MouseEvent(comp, eventId, 0L, 0, x, 2, 0, false);
     for (MouseListener ml : comp.getMouseListeners()) {

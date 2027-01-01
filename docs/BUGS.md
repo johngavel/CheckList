@@ -139,18 +139,37 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 | `BUG-AND-33` | Verified | Medium | Android UI | Rotating during in-flight Share/Join restores non-busy prompt and stacks outcome dialog on top | `v0.1.5` | `v0.1.6` |
 | `BUG-AND-34` | Verified | Medium | Android UI | `CompletedLogDialog` filters with stale `projectId` on year switch and caches failed `IOException` queries | `v0.1.5` | `v0.1.6` |
 | `BUG-AND-35` | Verified | Medium | Android UI | Rotation draft recovery drops Project/Category in `NotesDialog` and loses unsaved template in `TemplatesDialog.showItemEditor` | `v0.1.5` | `v0.1.6` |
-| `BUG-AND-36` | Verified | Medium | Build / CI | Bundle full third-party open-source licenses (Apache 2.0 text + runtime dependency notices) into Android/Desktop builds and add in-app Open-Source Licenses viewer | `v0.1.6` | `Unreleased` |
+| `BUG-AND-36` | Verified | Medium | Build / CI | Bundle full third-party open-source licenses (Apache 2.0 text + runtime dependency notices) into Android/Desktop builds and add in-app Open-Source Licenses viewer | `v0.1.6` | `v0.1.7` |
+| `BUG-CORE-40` | Fixed (Unverified) | High | Core / Sync | Joining a shared project fails with HTTP 404 for collaborators under `drive.file` OAuth scope | `v0.1.6` | `v0.1.7` |
+| `BUG-DESK-28` | Verified | Medium | Desktop UI | Task row Project column too narrow (~7 chars truncated); widened to 208px on Desktop and 116dp/168dp on Android | `v0.1.6` | `v0.1.7` |
 
 ---
 
 ## Open Issues
 
-*(No open issues. Add new issues below using the template.)*
+### BUG-CORE-40 — Joining a shared project fails with HTTP 404 for collaborators under `drive.file` OAuth scope
+
+- **Status:** Fixed (Unverified)
+- **Severity:** High
+- **Area:** Core / Sync
+- **Found In:** `v0.1.6`
+- **Steps to Reproduce:**
+  1. User A shares a Cascade Checklist project with User B by email; Google Drive shows the shared folder and sends the share email to User B.
+  2. User B confirms they can open and view the shared folder in Google Drive.
+  3. User B pastes the shared folder link/ID into Cascade Checklist (`Projects -> Join Shared...`) and submits.
+- **Expected:** Cascade Checklist reads `project.json` and joins the shared project, syncing tasks/notes/categories/recurring tasks/templates bidirectionally.
+- **Actual:** Cascade Checklist fails with an HTTP `404` error from Google Drive API (`GET /drive/v3/files/{folderId}` in `SharedProjectSync.prepareJoin()` / `DriveHttpClient.getFileMetadata()`).
+- **Root Cause / Notes:**
+  - Cascade Checklist authenticates with the per-file OAuth scope `https://www.googleapis.com/auth/drive.file` (`ChecklistConstants.DRIVE_FILE_SCOPE`).
+  - Under `drive.file`, Google Drive API restricts an authenticated user's token to files/folders **that user** created with the app or explicitly opened/selected through the app (e.g., via Google Picker / Drive "Open with"). A folder created by User A and shared with User B is visible to User B in the Google Drive web/mobile UI, but remains invisible to User B's `drive.file` API calls — Drive intentionally returns `HTTP 404 Not Found` (rather than `403`) to avoid disclosing existence.
+  - Additionally, `DriveHttpClient` calls (`getFileMetadata`, `listFileEntries`, `downloadFileContent`, `createJsonFileWithMeta`, `updateJsonFileWithMeta`, `grantFolderWriterPermission`, `isFolderAlive`) do not pass `supportsAllDrives=true` / `includeItemsFromAllDrives=true`, which is also needed if a shared folder lives in a Google Workspace Shared Drive.
+  - Candidate fix paths to decide before implementing: (A) integrate Google Drive Picker so the collaborator explicitly grants `drive.file` access to the shared folder while keeping the non-sensitive scope, or (B) upgrade OAuth scope to `https://www.googleapis.com/auth/drive` (requires re-authentication and Google restricted-scope verification if publishing publicly, though works in GCP Testing mode for up to 100 test users), plus adding `supportsAllDrives=true` / `includeItemsFromAllDrives=true` in `DriveHttpClient`.
+- **Resolution:** Replaced `ChecklistConstants.DRIVE_FILE_SCOPE` (`drive.file`) with `ChecklistConstants.DRIVE_SCOPE` (`https://www.googleapis.com/auth/drive`) across `sync-core`, `desktop-app` (`DesktopOAuthTokenProvider`, bumping `USER_KEY` to `desktop-user-drive` so stale `drive.file` tokens re-consent), and `android-app` (`AndroidOAuthTokenProvider`), and added `supportsAllDrives=true` (plus `includeItemsFromAllDrives=true` on `listFileEntries`) across `DriveHttpClient` endpoints. Added unit tests in `SharedProjectEdgeCasesTest.driveScopeAndSharedDriveParams_coverSharedFolderRequests` and `AndroidSyncBugFixesTest`. *(Awaiting live two-account verification after updating GCP OAuth Consent Screen to `.../auth/drive`, adding the collaborator under Test Users, and reconnecting Drive on both devices.)*
 
 <!--
 ### BUG-001 — Short descriptive title
 
-- **Status:** Open
+- **Status:** Fixed (Unverified)
 - **Severity:** Medium
 - **Area:** Core / Sync
 - **Found In:** `v0.1.6`
@@ -159,7 +178,7 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 - **Expected:** ...
 - **Actual:** ...
 - **Root Cause / Notes:** ...
-- **Resolution:** *(fill when fixed)*
+- **Resolution:** Replaced `ChecklistConstants.DRIVE_FILE_SCOPE` (`drive.file`) with `ChecklistConstants.DRIVE_SCOPE` (`https://www.googleapis.com/auth/drive`) across `sync-core`, `desktop-app` (`DesktopOAuthTokenProvider`, bumping `USER_KEY` to `desktop-user-drive` so stale `drive.file` tokens re-consent), and `android-app` (`AndroidOAuthTokenProvider`), and added `supportsAllDrives=true` (plus `includeItemsFromAllDrives=true` on `listFileEntries`) across `DriveHttpClient` endpoints. Added unit tests in `SharedProjectEdgeCasesTest.driveScopeAndSharedDriveParams_coverSharedFolderRequests` and `AndroidSyncBugFixesTest`. *(Awaiting live two-account verification after updating GCP OAuth Consent Screen to `.../auth/drive`, adding the collaborator under Test Users, and reconnecting Drive on both devices.)*
 -->
 
 ---
@@ -1455,7 +1474,18 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 - **Severity:** Medium
 - **Area:** Build / CI
 - **Found In:** `v0.1.6`
-- **Fixed In:** `Unreleased`
+- **Fixed In:** `v0.1.7`
 - **Location:** `build.gradle`, `android-app/build.gradle`, `desktop-app/build.gradle`, `THIRD_PARTY_NOTICES.md`, `config/licenses/APACHE-2.0.txt`, Android & Desktop `HelpAboutDialog`
 - **Root Cause / Notes:** Distributed binaries lacked bundled full Apache 2.0 / MIT / Android SDK license texts and POM-verified runtime dependency attributions, and `HelpAboutDialog` used a static summary.
 - **Resolution:** Added POM-verified `generateThirdPartyNotices`, `syncThirdPartyNotices`, and `verifyThirdPartyNotices` tasks bundling `third_party_notices.txt` into Android assets and Desktop resources (excluding test-only libraries), updated Android and Desktop `HelpAboutDialog` to display the bundled notices, and added automated assertions in `AndroidRemainingDialogsTest` and `DesktopUiSupportTest`.
+
+### BUG-DESK-28 — Task row Project column too narrow (~7 chars truncated)
+
+- **Status:** Verified
+- **Severity:** Medium
+- **Area:** Desktop UI
+- **Found In:** `v0.1.6`
+- **Fixed In:** `v0.1.7`
+- **Location:** `desktop-app/.../ui/TaskRowSupport.java`, `android-app/src/main/res/values/dimens.xml`, `android-app/src/main/res/values-w520dp/dimens.xml`
+- **Root Cause / Notes:** Fixed `PROJECT_COL_WIDTH = 104` on Desktop and `col_project_width = 84dp` on Android truncated project pills after ~7 characters, and `wrapFixedCell` did not clamp overlong `JLabel` widths cleanly.
+- **Resolution:** Doubled Desktop `TaskRowSupport.PROJECT_COL_WIDTH` from `104` to `208` and clamped overlong `JLabel` preferred width in `wrapFixedCell` so long names ellipsize inside the pill; widened Android `col_project_width` to `116dp` in portrait (`col_due_width` `74dp`) and `168dp` (2× `84dp`) in `values-w520dp`. Verified in `DesktopPanelsTest` and `ChecklistSectionAdapterTest`.

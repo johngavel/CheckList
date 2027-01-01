@@ -29,7 +29,7 @@ Official release builds bundle Cascade Checklist's Desktop OAuth client configur
 #### For Self-Builders & Custom OAuth Overrides
 If you build from source without `DESKTOP_OAUTH_CLIENT_JSON` or want to use your own Google Cloud Project:
 1. Create a Google Cloud Project at [Google Cloud Console](https://console.cloud.google.com/) and enable the **Google Drive API**.
-2. Configure the **OAuth consent screen** (**External**, scope `https://www.googleapis.com/auth/drive.file`, and add your email under **Test users** while in Testing status).
+2. Configure the **OAuth consent screen** (**External**, scope `https://www.googleapis.com/auth/drive`, and add your email + any shared-project collaborators under **Test users** while in Testing status).
 3. Create a **Desktop app** OAuth Client ID, download the JSON, and either:
    - Place it at `~/.local/share/gavel-checklist/oauth-client.json` (Linux) or `%LOCALAPPDATA%\GavelChecklist\oauth-client.json` (Windows) — Gradle automatically embeds it into Desktop builds and the app also checks it at runtime as an override, **or**
    - Pass it via the `DESKTOP_OAUTH_CLIENT_JSON` build-time environment variable (or `CHECKLIST_GOOGLE_CLIENT_ID` / `CHECKLIST_GOOGLE_CLIENT_SECRET`).
@@ -55,7 +55,7 @@ gradlew.bat :desktop-app:jpackageWindows
   - `docs/BUGS.md` — Tracked bugs, design mismatches, and resolved audit findings
   - `docs/IMPLEMENTATION_PLAN.md` — Phased plan covering CI/CD tools, coding, testing, and deployment
   - `docs/PLAY_STORE_RELEASE.md` — Guide for publishing `android-app` to the Google Play Store
-  - `docs/PRIVACY_POLICY.md` — App privacy policy (local-first + `drive.file` scope)
+  - `docs/PRIVACY_POLICY.md` — App privacy policy (local-first + `drive` scope)
   - `docs/CHEATSHEET.md` — Build, test, signing, Git, and GitHub Release command reference
   - `docs/TODO.md` — Local task list, planned changes, and backlog
 - `THIRD_PARTY_NOTICES.md` — POM-verified runtime open-source library attributions

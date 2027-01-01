@@ -32,8 +32,10 @@ public final class ChecklistConstants {
   /** Prefix used when creating dedicated shared Google Drive folders for a Project. */
   public static final String SHARED_FOLDER_PREFIX = "CascadeChecklist - ";
 
-  /** Google Drive OAuth scope restricting access strictly to app-created files. */
-  public static final String DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+  /**
+   * Google Drive OAuth scope allowing access to app folders and user-joined shared project folders.
+   */
+  public static final String DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
 
   /** JSON filename for a single shared project inside its shared Drive folder. */
   public static final String SHARED_PROJECT_FILE = "project.json";

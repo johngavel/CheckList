@@ -231,7 +231,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    - All secondary dialogs (`TaskEditorDialog`, `NotesDialog`, `TemplatesDialog`, `RecurringTasksDialog`, `ProjectsDialog`, `CategoriesDialog`, `CompletedLogDialog`, `SettingsDialog`, `HelpAboutDialog`, `DialogUiSupport`) including **Today/+7d/Clear**, `X / 500` counter + filtering, **Insert/Reorder/Detach/Waterfall Progression**, SAF CSV/JSON export, Light/Dark/System theme toggle, Desktop Companion link, and Diagnostic Log viewer/copy/share.
 3. **Android OAuth, Logging & Background Sync (`app` & `sync`) — *Completed*:**
    - `ChecklistApp`, `AndroidPaths`, `AndroidPreferences`, and rotating `DiagnosticLogManager` (`logs/checklist.log`, `1 MB × 3` files).
-   - `AndroidOAuthTokenProvider` (`drive.file` via `GoogleSignIn`), `AndroidSyncController` (`ExecutorService` + `Handler` 6s debounce, 5-min foreground periodic, midnight rollover, immediate one-time `WorkManager` flush when backgrounded with a pending debounce, and Disconnect clearing tokens while keeping local data), and 15-min `DriveSyncWorker` (`WorkManager`).
+   - `AndroidOAuthTokenProvider` (`drive` via `GoogleSignIn`), `AndroidSyncController` (`ExecutorService` + `Handler` 6s debounce, 5-min foreground periodic, midnight rollover, immediate one-time `WorkManager` flush when backgrounded with a pending debounce, and Disconnect clearing tokens while keeping local data), and 15-min `DriveSyncWorker` (`WorkManager`).
 4. **Testing Gate:**
    - **Verified on Ubuntu & GitHub Actions:** Local `./ci.sh` (`v0.1.0+41`, exit `0`, signed `dist/checklist-android.apk` `5.8M`) and `.github/workflows/ci.yml` (`1fbdfc1`, `BUILD SUCCESSFUL in 2m 48s`, `96 actionable tasks: 96 executed`, `Smoke test passed: Cascade Checklist v0.1.0+8 accent=#4682B4`) both pass cleanly across `:android-app:lint`, Robolectric tests (`MainActivityTest`, `AndroidStorageAndLogTest`, `UiFormattersTest`), `:desktop-app:check`, and `:sync-core:check`.
    - **Latest Verified Baseline (`v0.1.6`):** Added [TRACEABILITY_MATRIX.md](TRACEABILITY_MATRIX.md), implemented **Two-User Shared Project Spaces**, full entity add/edit/delete parity, bundled Desktop OAuth, and resolved all four-pass review findings in [BUGS.md](BUGS.md), enforcing the zero-warning / zero-deprecation CI gate (`warningsAsErrors = true` in `:android-app:lint`, Shadow `DuplicatesStrategy` fix, Gradle 10 deprecation cleanup, `io.github.ben-manes.versions` `0.67.0`) on **OpenJDK 21** + `compileSdk 36` + Gradle `9.6.0` + `AGP 9.5.3`, verified `./ci.sh` cleanly across **137 automated tests** (`70` `:sync-core`, `34` `:desktop-app`, `33` `:android-app`) and packaged `dist/` artifacts (`cascade-checklist_0.1.6_amd64.deb`, `checklist-desktop.jar`, `checklist-android.apk`).
@@ -242,7 +242,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 ## Phase 5 — End-to-End Acceptance & Release Deployment
 **Goal:** Verify live multi-device sync and publish the first official GitHub Release.
 
-1. **Google Cloud Project setup:** Create one Google Cloud Project (`drive.file` scope) with Desktop and Android OAuth Client IDs (using `release.jks` SHA-1).
+1. **Google Cloud Project setup:** Create one Google Cloud Project (`drive` scope) with Desktop and Android OAuth Client IDs (using `release.jks` SHA-1).
 2. **Execute `docs/TEST_PLAN.md`:**
    - Verify live Desktop (Linux/Windows) ↔ Google Drive (`/GavelChecklistData/`) ↔ physical Android device sync, Disconnect (tokens cleared, local data preserved), closing early before sync finishes, offline fallback, Undo across syncs, recurring midnight catch-up, templates, notes, and log exports.
    - Verify installing Ubuntu `.deb` locally and Windows `.exe` / `.msi` on Windows *(prereleases `v0.1.0`–`v0.1.6` published)*.
@@ -257,7 +257,7 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
 
 1. **Google Play Store (`android-app`, [PLAY_STORE_RELEASE.md](PLAY_STORE_RELEASE.md)):**
    - Build `.aab` (`./gradlew :android-app:bundleRelease` using `release.jks` as the Play upload key).
-   - Add Google Play's App Signing SHA-1 to the Google Cloud Project Android OAuth Client ID, host [PRIVACY_POLICY.md](PRIVACY_POLICY.md), and complete Google OAuth verification for `drive.file`.
+   - Add Google Play's App Signing SHA-1 to the Google Cloud Project Android OAuth Client ID, host [PRIVACY_POLICY.md](PRIVACY_POLICY.md), and complete Google OAuth verification for `drive`.
    - Upload 512×512 icon, 1024×500 feature graphic, emulator screenshots, Data Safety & Content Rating forms; complete the 14-day / 12-tester closed test, then promote to Production.
 2. **Microsoft Store (`desktop-app` — Windows):**
    - Ensure `.github/workflows/release.yml` produces a Windows **`.msi`** (`jpackage --type msi`, silent `/qn` install/uninstall) alongside `.exe`.

@@ -13,6 +13,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.1.7] — 2027-01-01
+
+### Fixed
+- **Shared-Project Collaborator Access (`BUG-CORE-40`):** Upgraded Google Drive OAuth from `drive.file` to `https://www.googleapis.com/auth/drive` (`ChecklistConstants.DRIVE_SCOPE`) across `:sync-core`, `:desktop-app` (`desktop-user-drive` credential key so prior `drive.file` tokens re-consent), and `:android-app`, and added `supportsAllDrives=true` / `includeItemsFromAllDrives=true` across `DriveHttpClient` endpoints so collaborators can join and sync shared project folders without HTTP 404.
+- **Wider Task Row Project Column (`BUG-DESK-28`):** Doubled Desktop `TaskRowSupport.PROJECT_COL_WIDTH` (`104` -> `208`) with pill width clamping so long project names ellipsize cleanly, and widened Android `col_project_width` (`84dp` -> `116dp` portrait, `168dp` on `w520dp` landscape/tablets).
+
+### Changed
+- **Build, Quality & Licensing Parity (`BUG-AND-36`):** Added POM-verified `THIRD_PARTY_NOTICES.md` generation/verification and in-app Open-Source Licenses viewer, `-Xlint:deprecation -Xlint:unchecked -Werror` compiler flags, Checkstyle/PMD/SpotBugs gates on `:android-app`, JaCoCo `0.8.14` coverage badge reporting, `-PrequireReleaseSigning=true` release signing guard, and dark-mode `@color/accent_text` + `UiMockupTest` rendering.
+- **Tests & Docs:** Updated traceability and documentation (`142` passing automated tests across `:sync-core`, `:desktop-app`, and `:android-app`).
+
+---
+
 ## [0.1.6] — 2026-12-27
 
 ### Fixed

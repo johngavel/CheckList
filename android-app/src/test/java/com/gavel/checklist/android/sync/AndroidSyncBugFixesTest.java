@@ -71,6 +71,7 @@ public class AndroidSyncBugFixesTest {
             (acc, scope) -> {
               assertEquals("alice@example.com", acc.name);
               assertEquals(GoogleAuthUtil.GOOGLE_ACCOUNT_TYPE, acc.type);
+              assertEquals("oauth2:" + ChecklistConstants.DRIVE_SCOPE, scope);
               throw new IOException("socket timeout");
             },
             tok -> {});
