@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** Draft-item, apply, and item-editor helpers for {@link TemplatesDialog}. */
-final class TemplatesDialogSupport {
+public final class TemplatesDialogSupport {
 
   private static final int ITEM_ROW_PAD_DP = 10;
 
@@ -41,18 +41,61 @@ final class TemplatesDialogSupport {
       Context context,
       ChecklistService service,
       TemplatesDialog.TemplateDraft draft,
-      Runnable onDataChanged) {
+      Runnable onDataChanged,
+      Runnable onItemDone) {
+    TemplateContext(
+        Context context,
+        ChecklistService service,
+        TemplatesDialog.TemplateDraft draft,
+        Runnable onDataChanged) {
+      this(context, service, draft, onDataChanged, null);
+    }
+
     void reopenList() {
       TemplatesDialog.show(context, service, onDataChanged);
     }
 
     void reopenEditor() {
-      TemplatesDialog.showTemplateEditor(context, service, draft, onDataChanged);
+      if (onItemDone != null) {
+        onItemDone.run();
+      } else {
+        TemplatesDialog.showTemplateEditor(context, service, draft, onDataChanged);
+      }
     }
+  }
+
+  public static void showStandaloneApplyDialog(
+      Context context, ChecklistService service, TaskTemplate tpl, Runnable onDataChanged) {
+    showApplyDialog(context, service, tpl, onDataChanged, false);
+  }
+
+  public static void showStandaloneItemEditor(
+      Context context,
+      ChecklistService service,
+      List<TemplateItem> items,
+      int editIndex,
+      Runnable onItemsChanged) {
+    showItemEditor(
+        new TemplateContext(
+            context,
+            service,
+            new TemplatesDialog.TemplateDraft(null, "", items),
+            onItemsChanged,
+            onItemsChanged),
+        editIndex);
   }
 
   static void showApplyDialog(
       Context context, ChecklistService service, TaskTemplate tpl, Runnable onDataChanged) {
+    showApplyDialog(context, service, tpl, onDataChanged, true);
+  }
+
+  private static void showApplyDialog(
+      Context context,
+      ChecklistService service,
+      TaskTemplate tpl,
+      Runnable onDataChanged,
+      boolean reopenList) {
     List<Project> projects;
     try {
       projects = service.listProjects();
@@ -61,37 +104,50 @@ final class TemplatesDialogSupport {
       return;
     }
     LinearLayout form = DialogUiSupport.makeFormContainer(context);
-    List<UiFormatters.ComboChoice> choices = new ArrayList<>();
-    choices.add(new UiFormatters.ComboChoice("", "Keep item default projects"));
-    for (Project p : projects) {
-      choices.add(new UiFormatters.ComboChoice(p.id(), p.name()));
-    }
-    Spinner overrideSpinner = DialogUiSupport.buildSpinner(context, choices, "");
+    Spinner overrideSpinner =
+        DialogUiSupport.buildSpinner(context, buildOverrideChoices(projects), "");
     DialogUiSupport.addLabeledField(context, form, "Override Project (optional)", overrideSpinner);
-
+    Runnable onDismiss =
+        reopenList ? () -> TemplatesDialog.show(context, service, onDataChanged) : null;
     DialogUiSupport.showManaged(
         context,
         new MaterialAlertDialogBuilder(context)
             .setTitle("Apply '" + tpl.name() + "'")
             .setView(DialogUiSupport.wrapInScroll(context, form))
             .setNegativeButton(
-                "Cancel", (ignored, w) -> TemplatesDialog.show(context, service, onDataChanged))
+                "Cancel",
+                (ignored, w) -> {
+                  if (onDismiss != null) onDismiss.run();
+                })
             .setPositiveButton(
                 "Apply",
                 (ignored, w) ->
-                    applyTemplate(context, service, tpl, overrideSpinner, onDataChanged)),
-        () -> TemplatesDialog.show(context, service, onDataChanged),
+                    applyTemplate(
+                        context,
+                        service,
+                        tpl,
+                        DialogUiSupport.selectedChoiceId(overrideSpinner),
+                        onDataChanged)),
+        onDismiss,
         () -> DialogUiSupport.kindBundle("templates"));
+  }
+
+  private static List<UiFormatters.ComboChoice> buildOverrideChoices(List<Project> projects) {
+    List<UiFormatters.ComboChoice> choices = new ArrayList<>();
+    choices.add(new UiFormatters.ComboChoice("", "Keep item default projects"));
+    for (Project p : projects) {
+      choices.add(new UiFormatters.ComboChoice(p.id(), p.name()));
+    }
+    return choices;
   }
 
   private static void applyTemplate(
       Context context,
       ChecklistService service,
       TaskTemplate tpl,
-      Spinner overrideSpinner,
+      String rawOverrideId,
       Runnable onDataChanged) {
-    String raw = DialogUiSupport.selectedChoiceId(overrideSpinner);
-    String overrideId = raw == null || raw.isBlank() ? null : raw;
+    String overrideId = rawOverrideId == null || rawOverrideId.isBlank() ? null : rawOverrideId;
     try {
       int created = service.applyTemplate(tpl.id(), overrideId).size();
       Toast.makeText(
@@ -101,11 +157,7 @@ final class TemplatesDialogSupport {
           .show();
       onDataChanged.run();
     } catch (IllegalArgumentException | IOException ex) {
-      DialogUiSupport.showError(
-          context,
-          "Failed to apply template",
-          ex,
-          () -> TemplatesDialog.show(context, service, onDataChanged));
+      DialogUiSupport.showError(context, "Failed to apply template", ex);
     }
   }
 
@@ -276,10 +328,14 @@ final class TemplatesDialogSupport {
             context, "Task item title", editing == null ? "" : editing.title());
     Spinner projSpinner =
         DialogUiSupport.buildSpinner(
-            context, projectChoices(projects), editing == null ? null : editing.projectId());
+            context,
+            UiFormatters.projectChoices(projects),
+            editing == null ? null : editing.projectId());
     Spinner catSpinner =
         DialogUiSupport.buildSpinner(
-            context, categoryChoices(categories), editing == null ? null : editing.categoryId());
+            context,
+            UiFormatters.categoryChoices(categories),
+            editing == null ? null : editing.categoryId());
     EditText offsetField = new EditText(context);
     offsetField.setHint("Optional days offset (e.g. 0 or 7)");
     offsetField.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -333,21 +389,5 @@ final class TemplatesDialogSupport {
       DialogUiSupport.showError(ctx.context, "Invalid template item", ex);
       return false;
     }
-  }
-
-  private static List<UiFormatters.ComboChoice> projectChoices(List<Project> projects) {
-    List<UiFormatters.ComboChoice> choices = new ArrayList<>();
-    for (Project p : projects) {
-      choices.add(new UiFormatters.ComboChoice(p.id(), p.name()));
-    }
-    return choices;
-  }
-
-  private static List<UiFormatters.ComboChoice> categoryChoices(List<Category> categories) {
-    List<UiFormatters.ComboChoice> choices = new ArrayList<>();
-    for (Category c : categories) {
-      choices.add(new UiFormatters.ComboChoice(c.id(), c.name()));
-    }
-    return choices;
   }
 }

@@ -34,6 +34,14 @@ import com.gavel.checklist.android.ui.dialogs.RecurringTasksDialog;
 import com.gavel.checklist.android.ui.dialogs.SettingsDialog;
 import com.gavel.checklist.android.ui.dialogs.TaskEditorDialog;
 import com.gavel.checklist.android.ui.dialogs.TemplatesDialog;
+import com.gavel.checklist.android.ui.screens.CategoriesActivity;
+import com.gavel.checklist.android.ui.screens.CompletedLogActivity;
+import com.gavel.checklist.android.ui.screens.HelpAboutActivity;
+import com.gavel.checklist.android.ui.screens.NotesActivity;
+import com.gavel.checklist.android.ui.screens.ProjectsActivity;
+import com.gavel.checklist.android.ui.screens.RecurringTasksActivity;
+import com.gavel.checklist.android.ui.screens.SettingsActivity;
+import com.gavel.checklist.android.ui.screens.TemplatesActivity;
 import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.service.ChecklistService;
@@ -50,7 +58,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Routes MainActivity toolbar menu actions and restores rotated dialog drafts. */
-final class MainActivityDialogRouter {
+public final class MainActivityDialogRouter {
 
   private final Context context;
   private final ChecklistService service;
@@ -91,27 +99,31 @@ final class MainActivityDialogRouter {
             R.id.menu_sync,
             syncController::triggerSyncNow,
             R.id.menu_notes,
-            () -> NotesDialog.show(context, service, onLocalEdit),
+            () -> openScreen(NotesActivity.class),
             R.id.menu_templates,
-            () -> TemplatesDialog.show(context, service, onLocalEdit),
+            () -> openScreen(TemplatesActivity.class),
             R.id.menu_recurring,
-            () -> RecurringTasksDialog.show(context, service, onLocalEdit),
+            () -> openScreen(RecurringTasksActivity.class),
             R.id.menu_projects,
-            () -> ProjectsDialog.show(context, service, syncController, onLocalEdit),
+            () -> openScreen(ProjectsActivity.class),
             R.id.menu_categories,
-            () -> CategoriesDialog.show(context, service, onLocalEdit),
+            () -> openScreen(CategoriesActivity.class),
             R.id.menu_completed_log,
-            () -> CompletedLogDialog.show(context, service, onExport),
+            () -> openScreen(CompletedLogActivity.class),
             R.id.menu_settings,
-            this::showSettings,
+            () -> openScreen(SettingsActivity.class),
             R.id.menu_about,
-            () -> HelpAboutDialog.show(context, ChecklistApp.from(context).dataDir()));
+            () -> openScreen(HelpAboutActivity.class));
     Runnable action = handlers.get(itemId);
     if (action == null) {
       return false;
     }
     action.run();
     return true;
+  }
+
+  private void openScreen(Class<?> activityClass) {
+    context.startActivity(new Intent(context, activityClass));
   }
 
   void restoreDraft(Bundle draft) {
@@ -192,7 +204,7 @@ final class MainActivityDialogRouter {
     }
   }
 
-  static int syncDotColorRes(SyncBannerState state) {
+  public static int syncDotColorRes(SyncBannerState state) {
     return switch (state) {
       case SYNCED -> R.color.sync_green;
       case SYNCING -> R.color.accent;
@@ -216,7 +228,7 @@ final class MainActivityDialogRouter {
     }
   }
 
-  static void writeExportUri(Context context, Uri uri, String payload) {
+  public static void writeExportUri(Context context, Uri uri, String payload) {
     if (uri == null || payload == null) {
       return;
     }
@@ -231,7 +243,7 @@ final class MainActivityDialogRouter {
   }
 
   @SuppressWarnings("deprecation")
-  static void launchGoogleSignIn(
+  public static void launchGoogleSignIn(
       Context context,
       AndroidSyncController syncController,
       ActivityResultLauncher<Intent> signInLauncher,
@@ -254,7 +266,7 @@ final class MainActivityDialogRouter {
   }
 
   @SuppressWarnings("deprecation")
-  static void handleGoogleSignInResult(
+  public static void handleGoogleSignInResult(
       Context context, AndroidSyncController syncController, ActivityResult result) {
     Intent data = result.getData();
     if (result.getResultCode() == Activity.RESULT_CANCELED || data == null) {

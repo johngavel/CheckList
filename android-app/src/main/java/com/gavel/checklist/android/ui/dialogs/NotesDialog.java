@@ -244,6 +244,29 @@ public final class NotesDialog {
     }
   }
 
+  public static void showStandaloneEditor(
+      Context context, ChecklistService service, Note existing, Runnable onDataChanged) {
+    showEditor(context, service, existing, () -> {}, onDataChanged);
+  }
+
+  public static void showStandaloneFromDraft(
+      Context context, ChecklistService service, Bundle draft, Runnable onDataChanged) {
+    if (draft == null || !draft.containsKey("noteContent")) {
+      return;
+    }
+    Note existing = findNoteSafe(service, draft.getString("noteId"));
+    showEditorWithDraft(
+        new EditorParams(
+            context,
+            service,
+            existing,
+            draft.getString("noteContent", ""),
+            draft.getString("noteProjId", ""),
+            draft.getString("noteCatId", ""),
+            () -> {},
+            onDataChanged));
+  }
+
   private static void showEditor(
       Context context,
       ChecklistService service,

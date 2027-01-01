@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="10dp"
+    android:background="@drawable/bg_card"
+    android:orientation="vertical"
+    android:padding="14dp"
+    tools:ignore="Overdraw">
+
+  <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="@string/waterfall_progression_title"
+      android:textColor="@color/accent_text"
+      android:textSize="13sp"
+      android:textStyle="bold"/>
+
+  <TextView
+      android:id="@+id/text_waterfall_chains"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="4dp"
+      android:textColor="@color/text_primary"
+      android:textSize="13sp"/>
+</LinearLayout>

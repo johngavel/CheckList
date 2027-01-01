@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/canvas_bg"
+    android:orientation="vertical"
+    tools:ignore="Overdraw">
+
+  <com.google.android.material.appbar.MaterialToolbar
+      android:id="@+id/toolbar_screen"
+      android:layout_width="match_parent"
+      android:layout_height="?attr/actionBarSize"
+      android:background="@color/card_bg"
+      app:navigationContentDescription="@string/cd_back"
+      app:navigationIcon="@drawable/ic_arrow_back"
+      app:title="@string/action_about"
+      app:titleTextColor="@color/text_primary"/>
+
+  <View
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:background="@color/accent"/>
+
+  <ScrollView
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginBottom="12dp"
+          android:background="@drawable/bg_card"
+          android:orientation="vertical"
+          android:padding="16dp">
+
+        <ImageView
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginBottom="10dp"
+            android:contentDescription="@string/cd_brand_emblem"
+            android:src="@drawable/ic_brand_emblem"/>
+
+        <TextView
+            android:id="@+id/text_about_summary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp"/>
+      </LinearLayout>
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:background="@drawable/bg_card"
+          android:orientation="vertical"
+          android:padding="12dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_about_quick_help"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:text="@string/about_quick_help"/>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_about_desktop"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:text="@string/about_desktop_app"/>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_about_github"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:text="@string/about_github"/>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_about_licenses"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:text="@string/about_licenses"/>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_about_log"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/about_diagnostic_log"/>
+      </LinearLayout>
+    </LinearLayout>
+  </ScrollView>
+</LinearLayout>

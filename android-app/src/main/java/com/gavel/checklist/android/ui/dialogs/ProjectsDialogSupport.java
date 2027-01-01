@@ -21,21 +21,40 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.IOException;
 
 /** Share, join, delete, leave, and rename dialog helpers for {@link ProjectsDialog}. */
-final class ProjectsDialogSupport {
+public final class ProjectsDialogSupport {
 
   private ProjectsDialogSupport() {}
 
-  record DialogContext(
+  public record DialogContext(
       Context context,
       ChecklistService service,
       AndroidSyncController syncController,
-      Runnable onDataChanged) {
+      Runnable onDataChanged,
+      boolean reopen) {
+    DialogContext(
+        Context context,
+        ChecklistService service,
+        AndroidSyncController syncController,
+        Runnable onDataChanged) {
+      this(context, service, syncController, onDataChanged, true);
+    }
+
+    public static DialogContext standalone(
+        Context context,
+        ChecklistService service,
+        AndroidSyncController syncController,
+        Runnable onDataChanged) {
+      return new DialogContext(context, service, syncController, onDataChanged, false);
+    }
+
     void reopenList() {
-      ProjectsDialog.show(context, service, syncController, onDataChanged);
+      if (reopen) {
+        ProjectsDialog.show(context, service, syncController, onDataChanged);
+      }
     }
   }
 
-  static void confirmDelete(DialogContext ctx, Project project) {
+  public static void confirmDelete(DialogContext ctx, Project project) {
     DialogUiSupport.confirmDelete(
         ctx.context,
         "Delete Project",
@@ -52,7 +71,7 @@ final class ProjectsDialogSupport {
         ctx::reopenList);
   }
 
-  static void confirmLeave(DialogContext ctx, Project project) {
+  public static void confirmLeave(DialogContext ctx, Project project) {
     DialogUiSupport.showManaged(
         ctx.context,
         new MaterialAlertDialogBuilder(ctx.context)
@@ -77,7 +96,8 @@ final class ProjectsDialogSupport {
     }
   }
 
-  static void showSharePromptWithInitial(DialogContext ctx, Project project, String initialEmail) {
+  public static void showSharePromptWithInitial(
+      DialogContext ctx, Project project, String initialEmail) {
     if (ctx.syncController == null) {
       DialogUiSupport.showError(ctx.context, "Sync controller unavailable", null);
       return;
@@ -150,7 +170,7 @@ final class ProjectsDialogSupport {
         ctx.context, ctx.service, ctx.syncController, result, ctx.onDataChanged);
   }
 
-  static void showJoinWithInitial(DialogContext ctx, String initialLinkOrId) {
+  public static void showJoinWithInitial(DialogContext ctx, String initialLinkOrId) {
     LinearLayout form = DialogUiSupport.makeFormContainer(ctx.context);
     EditText input =
         DialogUiSupport.singleLineInput(
@@ -240,7 +260,7 @@ final class ProjectsDialogSupport {
     controls.dialog.setCancelable(!busy);
   }
 
-  static void showEditorWithDraft(DialogContext ctx, Project existing, String initialName) {
+  public static void showEditorWithDraft(DialogContext ctx, Project existing, String initialName) {
     LinearLayout form = DialogUiSupport.makeFormContainer(ctx.context);
     EditText input = DialogUiSupport.singleLineInput(ctx.context, "Project name", initialName);
     DialogUiSupport.addLabeledField(ctx.context, form, "Project Name", input);

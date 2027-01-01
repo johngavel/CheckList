@@ -286,7 +286,11 @@ public final class MainFrame extends JFrame implements SyncStatusListener {
   }
 
   private void openNewTaskDialog() {
-    new TaskDialog(this, service, null, this::onLocalEdit).setVisible(true);
+    var defaults =
+        new TaskDialog.TaskDefaults(
+            TaskFilterHelper.selectedFilterId(projectFilter),
+            TaskFilterHelper.selectedFilterId(categoryFilter));
+    new TaskDialog(this, service, null, defaults, this::onLocalEdit).setVisible(true);
   }
 
   private void openEditTaskDialog(Task task) {

@@ -13,6 +13,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.1.8] — 2027-01-01
+
+### Added
+- **Session-Scoped New Task Defaults (`BUG-CORE-41`):** `TaskLifecycleService` / `ChecklistService` remember the last newly created task's Project and Category within the current app session (`resolveNewTaskProjectId` / `resolveNewTaskCategoryId`), falling back to active filters before the first task is created or if a remembered item was deleted (`Desktop` `TaskDialog` + `MainFrame`; `Android` `TaskEditorDialog` + `MainActivity`).
+- **Full-Screen Android Management Screens (`BUG-AND-37..44`):** Replaced the 8 secondary Android popup list dialogs with full-screen Material Activities (`RecurringTasksActivity`, `NotesActivity`, `CompletedLogActivity`, `TemplatesActivity` + `TemplateDetailActivity`, `CategoriesActivity`, `ProjectsActivity`, `SettingsActivity`, and `HelpAboutActivity` + `TextViewerActivity`) featuring Back navigation, Light/Dark card styling, inline filters, and `+` FABs.
+
+### Verification
+- Verified `./ci.sh` (`152/152` passing tests: `72` `:sync-core`, `37` `:desktop-app`, `43` `:android-app`) with zero Checkstyle, PMD, SpotBugs, `-Werror`, or Android Lint warnings.
+
+---
+
 ## [0.1.7] — 2027-01-01
 
 ### Fixed

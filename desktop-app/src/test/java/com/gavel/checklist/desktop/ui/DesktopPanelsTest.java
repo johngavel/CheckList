@@ -165,6 +165,25 @@ class DesktopPanelsTest {
     assertTrue(pill.getPreferredSize().width <= TaskRowSupport.PROJECT_COL_WIDTH);
   }
 
+  @Test
+  void taskDefaults_resolvesFilterThenLastCreatedProjectAndCategory() throws Exception {
+    ChecklistService svc = new ChecklistService(new LocalRepository(tempDir.resolve("defaults")));
+    svc.initialize();
+    Project home = svc.createProject("Home");
+    List<Category> cats = svc.listCategories();
+    Category medium = cats.get(1);
+
+    assertEquals(home.id(), svc.resolveNewTaskProjectId(home.id(), svc.listProjects()));
+    assertEquals(medium.id(), svc.resolveNewTaskCategoryId(medium.id(), cats));
+
+    svc.createTask("Batch 1", home.id(), medium.id(), null);
+    assertEquals(
+        home.id(),
+        svc.resolveNewTaskProjectId(
+            com.gavel.checklist.core.storage.SeedData.GENERAL_PROJECT_ID, svc.listProjects()));
+    assertEquals(medium.id(), svc.resolveNewTaskCategoryId(cats.get(0).id(), cats));
+  }
+
   private static void dispatchHover(Component comp, int eventId, int x) {
     MouseEvent event = new MouseEvent(comp, eventId, 0L, 0, x, 2, 0, false);
     for (MouseListener ml : comp.getMouseListeners()) {

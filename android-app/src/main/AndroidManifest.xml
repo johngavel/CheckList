@@ -24,5 +24,45 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
+    <activity
+        android:name="com.gavel.checklist.android.ui.screens.RecurringTasksActivity"
+        android:exported="false"
+        android:parentActivityName="com.gavel.checklist.android.MainActivity"/>
+    <activity
+        android:name="com.gavel.checklist.android.ui.screens.NotesActivity"
+        android:exported="false"
+        android:parentActivityName="com.gavel.checklist.android.MainActivity"/>
+    <activity
+        android:name="com.gavel.checklist.android.ui.screens.CompletedLogActivity"
+        android:exported="false"
+        android:parentActivityName="com.gavel.checklist.android.MainActivity"/>
+    <activity
+        android:name="com.gavel.checklist.android.ui.screens.TemplatesActivity"
+        android:exported="false"
+        android:parentActivityName="com.gavel.checklist.android.MainActivity"/>
+    <activity
+        android:name="com.gavel.checklist.android.ui.screens.TemplateDetailActivity"
+        android:exported="false"
+        android:parentActivityName="com.gavel.checklist.android.ui.screens.TemplatesActivity"/>
+    <activity
+        android:name="com.gavel.checklist.android.ui.screens.CategoriesActivity"
+        android:exported="false"
+        android:parentActivityName="com.gavel.checklist.android.MainActivity"/>
+    <activity
+        android:name="com.gavel.checklist.android.ui.screens.ProjectsActivity"
+        android:exported="false"
+        android:parentActivityName="com.gavel.checklist.android.MainActivity"/>
+    <activity
+        android:name="com.gavel.checklist.android.ui.screens.SettingsActivity"
+        android:exported="false"
+        android:parentActivityName="com.gavel.checklist.android.MainActivity"/>
+    <activity
+        android:name="com.gavel.checklist.android.ui.screens.HelpAboutActivity"
+        android:exported="false"
+        android:parentActivityName="com.gavel.checklist.android.MainActivity"/>
+    <activity
+        android:name="com.gavel.checklist.android.ui.screens.TextViewerActivity"
+        android:exported="false"
+        android:parentActivityName="com.gavel.checklist.android.ui.screens.HelpAboutActivity"/>
   </application>
 </manifest>

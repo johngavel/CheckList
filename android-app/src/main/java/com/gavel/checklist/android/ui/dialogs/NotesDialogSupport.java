@@ -30,9 +30,10 @@ import java.util.List;
 import java.util.Map;
 
 /** Filtering, formatting, and form-building helpers for {@link NotesDialog}. */
-final class NotesDialogSupport {
+/** Filter, formatting, and form helpers for {@link NotesDialog}. */
+public final class NotesDialogSupport {
 
-  static final String FILTER_NONE = "__none__";
+  public static final String FILTER_NONE = "__none__";
   private static final int NOTE_LINES = 4;
 
   private NotesDialogSupport() {}
@@ -149,7 +150,7 @@ final class NotesDialogSupport {
     }
   }
 
-  static List<Note> filterNotes(List<Note> notes, String projFilter, String catFilter) {
+  public static List<Note> filterNotes(List<Note> notes, String projFilter, String catFilter) {
     List<Note> out = new ArrayList<>();
     for (Note n : notes) {
       if (matchesFilter(n.projectId(), projFilter) && matchesFilter(n.categoryId(), catFilter)) {
@@ -208,7 +209,7 @@ final class NotesDialogSupport {
     return DialogUiSupport.buildSpinner(context, choices, nullToEmpty(currentId));
   }
 
-  static List<UiFormatters.ComboChoice> filterProjectChoices(List<Project> projects) {
+  public static List<UiFormatters.ComboChoice> filterProjectChoices(List<Project> projects) {
     List<UiFormatters.ComboChoice> choices = new ArrayList<>();
     choices.add(new UiFormatters.ComboChoice("", "All Projects"));
     choices.add(new UiFormatters.ComboChoice(FILTER_NONE, "None (Stand-alone)"));
@@ -218,7 +219,7 @@ final class NotesDialogSupport {
     return choices;
   }
 
-  static List<UiFormatters.ComboChoice> filterCategoryChoices(List<Category> categories) {
+  public static List<UiFormatters.ComboChoice> filterCategoryChoices(List<Category> categories) {
     List<UiFormatters.ComboChoice> choices = new ArrayList<>();
     choices.add(new UiFormatters.ComboChoice("", "All Categories"));
     choices.add(new UiFormatters.ComboChoice(FILTER_NONE, "None"));

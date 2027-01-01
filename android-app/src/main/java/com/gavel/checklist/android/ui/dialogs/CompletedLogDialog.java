@@ -265,7 +265,7 @@ public final class CompletedLogDialog {
     }
   }
 
-  static List<UiFormatters.ComboChoice> buildProjectChoices(
+  public static List<UiFormatters.ComboChoice> buildProjectChoices(
       List<Project> activeProjects, List<CompletedLogEntry> entries) {
     Map<String, String> byId = new LinkedHashMap<>();
     for (Project p : activeProjects) {

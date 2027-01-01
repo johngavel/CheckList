@@ -142,6 +142,15 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 | `BUG-AND-36` | Verified | Medium | Build / CI | Bundle full third-party open-source licenses (Apache 2.0 text + runtime dependency notices) into Android/Desktop builds and add in-app Open-Source Licenses viewer | `v0.1.6` | `v0.1.7` |
 | `BUG-CORE-40` | Fixed (Unverified) | High | Core / Sync | Joining a shared project fails with HTTP 404 for collaborators under `drive.file` OAuth scope | `v0.1.6` | `v0.1.7` |
 | `BUG-DESK-28` | Verified | Medium | Desktop UI | Task row Project column too narrow (~7 chars truncated); widened to 208px on Desktop and 116dp/168dp on Android | `v0.1.6` | `v0.1.7` |
+| `BUG-AND-37` | Verified | Medium | Android UI | Replace Android `RecurringTasksDialog` list popup with a full-screen activity matching the main Tasks screen layout | `v0.1.7` | `v0.1.8` |
+| `BUG-AND-38` | Verified | Medium | Android UI | Replace Android `NotesDialog` list popup with a full-screen `NotesActivity` matching the main Tasks screen | `v0.1.7` | `v0.1.8` |
+| `BUG-AND-39` | Verified | Medium | Android UI | Replace Android `CompletedLogDialog` popup with a full-screen `CompletedLogActivity` matching the main Tasks screen | `v0.1.7` | `v0.1.8` |
+| `BUG-AND-40` | Verified | Medium | Android UI | Replace Android `TemplatesDialog` nested popups with a full-screen `TemplatesActivity` matching the main Tasks screen | `v0.1.7` | `v0.1.8` |
+| `BUG-AND-41` | Verified | Medium | Android UI | Replace Android `CategoriesDialog` popup with a full-screen `CategoriesActivity` showing live Waterfall Progression and category cards | `v0.1.7` | `v0.1.8` |
+| `BUG-AND-42` | Verified | Medium | Android UI | Replace Android `ProjectsDialog` popup with a full-screen `ProjectsActivity` with `[Shared]` badges and Share/Join/Leave controls | `v0.1.7` | `v0.1.8` |
+| `BUG-AND-43` | Verified | Low | Android UI | Replace Android `SettingsDialog` popup with a full-screen `SettingsActivity` for Drive sync and theme selection | `v0.1.7` | `v0.1.8` |
+| `BUG-AND-44` | Verified | Low | Android UI | Replace Android `HelpAboutDialog` popup with a full-screen `HelpAboutActivity` for Quick Help, licenses, and Diagnostic Log | `v0.1.7` | `v0.1.8` |
+| `BUG-CORE-41` | Verified | Medium | Core / Sync | Remember last created task's Project and Category for the current session when opening New Task (Desktop & Android) | `v0.1.7` | `v0.1.8` |
 
 ---
 
@@ -179,6 +188,114 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 - **Actual:** ...
 - **Root Cause / Notes:** ...
 - **Resolution:** Replaced `ChecklistConstants.DRIVE_FILE_SCOPE` (`drive.file`) with `ChecklistConstants.DRIVE_SCOPE` (`https://www.googleapis.com/auth/drive`) across `sync-core`, `desktop-app` (`DesktopOAuthTokenProvider`, bumping `USER_KEY` to `desktop-user-drive` so stale `drive.file` tokens re-consent), and `android-app` (`AndroidOAuthTokenProvider`), and added `supportsAllDrives=true` (plus `includeItemsFromAllDrives=true` on `listFileEntries`) across `DriveHttpClient` endpoints. Added unit tests in `SharedProjectEdgeCasesTest.driveScopeAndSharedDriveParams_coverSharedFolderRequests` and `AndroidSyncBugFixesTest`. *(Awaiting live two-account verification after updating GCP OAuth Consent Screen to `.../auth/drive`, adding the collaborator under Test Users, and reconnecting Drive on both devices.)*
+
+### BUG-AND-37 — Replace Android RecurringTasksDialog list popup with a full-screen view matching the main Tasks screen
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.7`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/RecurringTasksDialog.java`, `MainActivityDialogRouter.java`, `AndroidManifest.xml`
+- **Expected:** Recurring task schedules open in a full-screen Activity matching the main Tasks screen look and feel (toolbar with back arrow, `@color/canvas_bg` canvas, rounded `@drawable/bg_card` cards, structured rows with Next Run Date / Frequency / Project / Category badges, empty state, and `+` FAB to add a new schedule; tap to edit, long-press or editor button to delete).
+- **Actual:** Opening **Recurring Tasks** from the Android overflow menu shows a cramped `MaterialAlertDialogBuilder` plain-text `setItems()` popup (`<Title>\n<Frequency> | Next: <Date> | <Project> / <Category>`).
+- **Root Cause / Notes:** `RecurringTasksDialog.show()` currently renders schedules as raw newline-separated strings in an `AlertDialog` list. Converting it to a dedicated `RecurringTasksActivity` (using `RecyclerView`, matching Light/Dark theme tokens, card styling, and pills from `MainActivity` / `item_task_row.xml`) is straightforward and keeps the existing add/edit form logic reusable.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-38 — Replace Android NotesDialog list popup with a full-screen NotesActivity
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.7`
+- **Location:** `android-app/.../ui/dialogs/NotesDialog.java`, `NotesDialogSupport.java`, `MainActivityDialogRouter.java`, `AndroidManifest.xml`
+- **Expected:** Notes open in a full-screen `NotesActivity` matching the main Tasks screen (inline Project/Category/`None` filter bar at top, multi-line note cards with scope pills, empty state, and `+` FAB to add a note; tap to edit, long-press or editor button to delete).
+- **Actual:** Opening **Notes** shows an `AlertDialog` plain-text list that requires opening a separate filter dialog to change Project/Category filters.
+- **Root Cause / Notes:** Converting `NotesDialog.show()` to `NotesActivity` eliminates the nested filter popup and provides comfortable full-screen reading for multi-line notes (up to 500 chars), while reusing the note editor dialog.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-39 — Replace Android CompletedLogDialog popup with a full-screen CompletedLogActivity
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.7`
+- **Location:** `android-app/.../ui/dialogs/CompletedLogDialog.java`, `MainActivityDialogRouter.java`, `AndroidManifest.xml`
+- **Expected:** Completed Log opens in a full-screen `CompletedLogActivity` matching the main Tasks screen (Year/Project filter bar at top, full-height `RecyclerView` log rows with timestamp/category/project badges, empty state, and toolbar actions for CSV/JSON SAF export).
+- **Actual:** Opening **Completed Log** squeezes Year/Project spinners, a constrained `ListView`, and CSV/JSON export buttons into a popup dialog.
+- **Root Cause / Notes:** Moving the log browser to a full-screen `CompletedLogActivity` provides full-height scrolling and cleaner toolbar export controls.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-40 — Replace Android TemplatesDialog nested popups with a full-screen TemplatesActivity
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.7`
+- **Location:** `android-app/.../ui/dialogs/TemplatesDialog.java`, `TemplatesDialogSupport.java`, `MainActivityDialogRouter.java`, `AndroidManifest.xml`
+- **Expected:** Task Templates open in a full-screen `TemplatesActivity` matching the main Tasks screen (template cards with item previews, one-tap Apply, inline/detail item management & reordering, empty state, and `+` FAB).
+- **Actual:** Managing templates currently stacks 3–4 `AlertDialog` popups deep (list → actions → template editor → item editor).
+- **Root Cause / Notes:** Moving template browsing and item management to a full-screen `TemplatesActivity` eliminates multi-level dialog stacking.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-41 — Replace Android CategoriesDialog popup with a full-screen CategoriesActivity
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.7`
+- **Location:** `android-app/.../ui/dialogs/CategoriesDialog.java`, `CategoriesDialogSupport.java`, `MainActivityDialogRouter.java`, `AndroidManifest.xml`
+- **Expected:** Categories & Waterfall open in a full-screen `CategoriesActivity` displaying the live **Waterfall Progression** chains at the top and Category cards with inline reorder/insert/edit/delete controls and `+` FAB.
+- **Actual:** Opening **Categories** shows a plain-text `AlertDialog` list with a 7-option action popup and a separate dialog for Waterfall Progression.
+- **Root Cause / Notes:** A full-screen `CategoriesActivity` makes waterfall progression visible alongside category cards and simplifies reordering.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-42 — Replace Android ProjectsDialog popup with a full-screen ProjectsActivity
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.7`
+- **Location:** `android-app/.../ui/dialogs/ProjectsDialog.java`, `ProjectsDialogSupport.java`, `MainActivityDialogRouter.java`, `AndroidManifest.xml`
+- **Expected:** Projects open in a full-screen `ProjectsActivity` matching the main Tasks screen (project cards with `[Shared]` badges, `+` FAB, and clean Share / Join Shared / Leave Shared / Rename / Delete controls).
+- **Actual:** Opening **Projects** uses a plain-text `AlertDialog` list that stacks additional dialogs for Share/Join/Leave actions and Drive network progress.
+- **Root Cause / Notes:** A full-screen `ProjectsActivity` gives proper room for `[Shared]` badges and sharing controls without stacking progress popups.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-43 — Replace Android SettingsDialog popup with a full-screen SettingsActivity
+
+- **Status:** Open
+- **Severity:** Low
+- **Area:** Android UI
+- **Found In:** `v0.1.7`
+- **Location:** `android-app/.../ui/dialogs/SettingsDialog.java`, `MainActivityDialogRouter.java`, `AndroidManifest.xml`
+- **Expected:** Settings open in a full-screen `SettingsActivity` matching the app's Light/Dark theme for Google Drive sync status/controls and Light/Dark/System theme selection.
+- **Actual:** Opening **Settings** shows a compact `AlertDialog` popup.
+- **Root Cause / Notes:** Standard Android full-screen `SettingsActivity` provides a cleaner layout for Drive account status, sync actions, and theme controls.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-44 — Replace Android HelpAboutDialog popup with a full-screen HelpAboutActivity
+
+- **Status:** Open
+- **Severity:** Low
+- **Area:** Android UI
+- **Found In:** `v0.1.7`
+- **Location:** `android-app/.../ui/dialogs/HelpAboutDialog.java`, `MainActivityDialogRouter.java`, `AndroidManifest.xml`
+- **Expected:** Help / About opens in a full-screen `HelpAboutActivity` providing comfortable full-screen reading for Quick Help, Open Source Licenses, companion app links, and Diagnostic Log viewing/sharing.
+- **Actual:** Opening **Help / About** shows a popup menu that opens nested scrollable `AlertDialog` popups for Quick Help, Open Source Licenses, and Diagnostic Logs.
+- **Root Cause / Notes:** A full-screen `HelpAboutActivity` (or full-screen viewer sections) avoids cramped dialog reading for long license notices and diagnostic logs.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-CORE-41 — Remember last created task's Project and Category for the current session when creating new tasks
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Core / Sync
+- **Found In:** `v0.1.7`
+- **Location:** `sync-core/.../service/ChecklistService.java`, `desktop-app/.../ui/dialogs/TaskDialog.java`, `android-app/.../ui/dialogs/TaskEditorDialog.java`
+- **Expected:** When creating a series of new tasks during the same app session, opening **New Task** automatically pre-selects the Project and Category used for the last newly created task in that session (in-memory only — no cross-session persistence needed; falls back to defaults if the remembered Project/Category was deleted, and leaves **Edit Task** bound to the edited task's own Project/Category).
+- **Actual:** Each time **New Task** is opened, Project and Category reset to the first/default items in the dropdowns, requiring re-selection for every task in a batch.
+- **Root Cause / Notes:** `TaskLifecycleService` already tracks session-scoped in-memory state (`undoStack`) that resets on restart. Recording `lastCreatedProjectId` and `lastCreatedCategoryId` on `createTask(...)` (exposed via `ChecklistService`) and passing them as initial selections into Desktop `TaskDialog` and Android `TaskEditorDialog` when `existing == null` (while still honoring rotation drafts on Android) keeps Desktop and Android in parity cleanly.
+- **Resolution:** *(fill when fixed)*
 -->
 
 ---
@@ -1489,3 +1606,23 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 - **Location:** `desktop-app/.../ui/TaskRowSupport.java`, `android-app/src/main/res/values/dimens.xml`, `android-app/src/main/res/values-w520dp/dimens.xml`
 - **Root Cause / Notes:** Fixed `PROJECT_COL_WIDTH = 104` on Desktop and `col_project_width = 84dp` on Android truncated project pills after ~7 characters, and `wrapFixedCell` did not clamp overlong `JLabel` widths cleanly.
 - **Resolution:** Doubled Desktop `TaskRowSupport.PROJECT_COL_WIDTH` from `104` to `208` and clamped overlong `JLabel` preferred width in `wrapFixedCell` so long names ellipsize inside the pill; widened Android `col_project_width` to `116dp` in portrait (`col_due_width` `74dp`) and `168dp` (2× `84dp`) in `values-w520dp`. Verified in `DesktopPanelsTest` and `ChecklistSectionAdapterTest`.
+
+### BUG-CORE-41 — Remember last created task's Project and Category for the current session when creating new tasks
+
+- **Status:** Verified
+- **Severity:** Medium
+- **Area:** Core / Sync
+- **Found In:** `v0.1.7`
+- **Fixed In:** `v0.1.8`
+- **Location:** `TaskLifecycleService.java`, `ChecklistService.java`, Desktop `TaskDialog.java` / `MainFrame.java`, Android `TaskEditorDialog.java` / `MainActivity.java`
+- **Resolution:** Added session-scoped `lastCreatedProjectId`/`lastCreatedCategoryId` tracking in `TaskLifecycleService` and `ChecklistService.resolveNewTaskProjectId` / `resolveNewTaskCategoryId` (falling back to active filters before the first task or if a remembered item is deleted), wired into Desktop `TaskDialog.TaskDefaults` and Android `TaskEditorDialog.showForNew`. Verified in `ChecklistServiceTest`, `DesktopPanelsTest`, and `AndroidDialogsTest`.
+
+### BUG-AND-37..44 — Convert Android secondary management popups to full-screen Material Activities
+
+- **Status:** Verified
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.7`
+- **Fixed In:** `v0.1.8`
+- **Location:** `android-app/.../ui/screens/*`, `MainActivityDialogRouter.java`, `AndroidManifest.xml`
+- **Resolution:** Added `BaseScreenActivity` and full-screen Material Activities for all 8 menu destinations (`RecurringTasksActivity` grouped by Category cards + filters, `NotesActivity` with inline filter bar, `CompletedLogActivity` with Year/Project filters + SAF export, `TemplatesActivity` + `TemplateDetailActivity`, `CategoriesActivity` with live Waterfall Progression header, `ProjectsActivity` with `[Shared]` badges + Share/Join/Leave, `SettingsActivity`, and `HelpAboutActivity` + `TextViewerActivity`). Verified in `MainActivityTest`, `AndroidScreensTest`, `AndroidScreensPart2Test`, and `UiMockupTest.renderRecurringTasksScreenMockup`.

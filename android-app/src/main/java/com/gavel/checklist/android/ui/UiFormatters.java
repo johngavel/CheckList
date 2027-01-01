@@ -7,6 +7,8 @@ package com.gavel.checklist.android.ui;
 
 import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.Project;
+import com.gavel.checklist.core.model.RecurrenceFrequency;
+import com.gavel.checklist.core.model.RecurringTask;
 import com.gavel.checklist.core.model.Task;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -23,6 +25,53 @@ public final class UiFormatters {
   private static final int UPCOMING_WINDOW_DAYS = 7;
   private static final DateTimeFormatter US_DATE_FORMAT =
       DateTimeFormatter.ofPattern("MM/dd/uuuu").withResolverStyle(ResolverStyle.STRICT);
+  private static final Map<RecurrenceFrequency, String> FREQUENCY_LABELS =
+      Map.of(
+          RecurrenceFrequency.DAILY, "Daily",
+          RecurrenceFrequency.WEEKDAYS, "Weekdays (Mon-Fri)",
+          RecurrenceFrequency.WEEKLY, "Weekly",
+          RecurrenceFrequency.BIWEEKLY, "Bi-weekly",
+          RecurrenceFrequency.MONTHLY, "Monthly",
+          RecurrenceFrequency.BIMONTHLY, "Bi-monthly (2m)",
+          RecurrenceFrequency.QUARTERLY, "Quarterly (3m)",
+          RecurrenceFrequency.SEMI_ANNUAL, "Semi-annual (6m)",
+          RecurrenceFrequency.ANNUAL, "Annual (Yearly)",
+          RecurrenceFrequency.CUSTOM_DAYS, "Custom (Every N days)");
+
+  /** Formats a recurring schedule's frequency for display. */
+  public static String formatFrequencyLabel(RecurringTask r) {
+    if (r.frequency() == RecurrenceFrequency.CUSTOM_DAYS) {
+      return "Every " + r.customIntervalDays() + " days";
+    }
+    return FREQUENCY_LABELS.getOrDefault(r.frequency(), r.frequency().name());
+  }
+
+  /** Returns Spinner choices for all 10 recurrence frequencies. */
+  public static List<ComboChoice> frequencyChoices() {
+    List<ComboChoice> list = new ArrayList<>();
+    for (RecurrenceFrequency f : RecurrenceFrequency.values()) {
+      list.add(new ComboChoice(f.name(), FREQUENCY_LABELS.getOrDefault(f, f.name())));
+    }
+    return list;
+  }
+
+  /** Returns Spinner choices for active projects. */
+  public static List<ComboChoice> projectChoices(List<Project> projects) {
+    List<ComboChoice> list = new ArrayList<>();
+    for (Project p : projects) {
+      list.add(new ComboChoice(p.id(), p.name()));
+    }
+    return list;
+  }
+
+  /** Returns Spinner choices for active categories. */
+  public static List<ComboChoice> categoryChoices(List<Category> categories) {
+    List<ComboChoice> list = new ArrayList<>();
+    for (Category c : categories) {
+      list.add(new ComboChoice(c.id(), c.name()));
+    }
+    return list;
+  }
 
   /** Urgency tier matching Desktop red/amber cues. */
   public enum DueUrgency {

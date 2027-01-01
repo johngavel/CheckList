@@ -38,7 +38,7 @@ Local task list and backlog for the **Cascade Checklist** project.
 
 ## `android-app`
 - [x] Set up Android module (`minSdk 26`, `targetSdk 34`), `SteelBlue` Day/Night theme/colors, adaptive launcher icon, vector drawables, and persistent release keystore
-- [x] Build `MainActivity` (Project, Category & `Upcoming (7d)` filters, rounded collapsible Category `RecyclerView` with due/project pills, tap to Edit, check-circle Complete, long-press/editor Delete, Undo/Sync, `Notes` with filters/`X / 500`, `Templates`, `Recurring`, `Projects`, `Categories` + Insert/Reorder/Detach/Waterfall Progression, `Completed Log` + CSV/JSON Export, Settings with Light/Dark/System toggle, `Help / About` + Diagnostic Log)
+- [x] Build `MainActivity` (Project, Category & `Upcoming (7d)` filters, rounded collapsible Category `RecyclerView` with due/project pills, tap to Edit, check-circle Complete, long-press/editor Delete, Undo/Sync) and full-screen management screens (`RecurringTasksActivity`, `NotesActivity`, `TemplatesActivity` + `TemplateDetailActivity`, `CategoriesActivity`, `ProjectsActivity`, `CompletedLogActivity`, `SettingsActivity`, `HelpAboutActivity` + `TextViewerActivity`)
 - [x] Wire Google Sign-In (`drive`), `AndroidSyncController` + 15-min `WorkManager`, rotating `logs/checklist.log`, offline storage, midnight rollover refresh, and Robolectric UI/unit tests *(Windows-host `checklist_api34` emulator live verification in Phase 5)*
 
 ## Release & Polish

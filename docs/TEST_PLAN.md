@@ -39,7 +39,7 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 
 ### 2.3 Android App (Physical Android Device)
 - [ ] Download `checklist-android.apk` from [GitHub Releases](https://github.com/johngavel/CheckList/releases/latest) onto the Android device (allow *Install unknown apps*) or install over USB with `adb install -r checklist-android.apk`.
-- [ ] Launch **Cascade Checklist**, inspect Light/Dark cards, SteelBlue accents, `DUE | PROJECT | TASK` horizontal task rows, red/amber due pills, Project chips, `Upcoming (7d)` filter, `+` FAB, overflow screens, and `Help / About` (**Get Desktop App** link + Diagnostic Log).
+- [ ] Launch **Cascade Checklist**, inspect Light/Dark cards, SteelBlue accents, `DUE | PROJECT | TASK` horizontal task rows (with wider Project chips), red/amber due pills, Project chips, `Upcoming (7d)` filter, `+` FAB (verify New Task pre-selects active filters then remembers the last created task's Project/Category in-session), full-screen overflow screens (Recurring Tasks, Notes, Templates + Template Detail, Categories, Projects, Completed Log, Settings, Help / About), and `TextViewerActivity` (**Open Source Licenses**, **Quick Help**, **Diagnostic Log**).
 
 ---
 
@@ -49,7 +49,7 @@ Manual acceptance checklist executed during **Phase 5** before tagging `v1.0.0` 
 - [ ] **Undo Completion:** Click **Undo** after finishing the final stage; confirm task returns to the open list in its prior Category and its completion log entry disappears from **Completed Log**.
 - [ ] **Delete vs Complete:** Delete an open task and confirm it vanishes from the open list without adding a row to **Completed Log**.
 - [ ] **Recurring Tasks:** Create a schedule (`Daily`, `WEEKDAYS`, or `CUSTOM_DAYS`) with `startDate <= today`, trigger refresh/midnight catch-up, and verify open tasks appear with no due date without duplicates.
-- [ ] **Templates & Apply Override:** Create a brand-new template, tap **+ Add Item** to add 2+ items with due-date offsets, edit an existing item (Desktop: **Update Item**; Android: tap item or **Edit Item**), delete an item (Desktop: **Remove Item**; Android: **Delete** inside **Edit Template Item**), save the template, apply it with an **Override Project**, and verify all spawned tasks receive the overridden Project.
+- [ ] **Templates & Apply Override:** Create a brand-new template (via full-screen `TemplatesActivity` / `TemplateDetailActivity` on Android), tap `+` / **Add Item** to add 2+ items with due-date offsets, edit an existing item, reorder items (`↑`/`↓`), delete an item, save the template, apply it with an **Override Project**, and verify all spawned tasks receive the overridden Project.
 - [ ] **Upcoming (7d) Filter:** Create tasks due today, `+20d`, and with **no due date**; toggle **Upcoming (7d)** on Desktop and Android and confirm undated tasks remain visible while `+20d` tasks are hidden.
 - [ ] **Notes Scoping & Limit:** Create stand-alone, project-only, and project+category notes; verify live `X / 500` counter, filtering (including `None / Stand-alone`), and sorting.
 - [ ] **Completed Log Export:** Filter **Completed Log** by Year and Project, then export both **CSV** and **JSON** on Desktop and Android (via Storage Access Framework).

@@ -182,6 +182,51 @@ public final class ChecklistService {
         () -> taskService.createTask(title, projectId, categoryId, dueDate));
   }
 
+  /** Returns the project ID of the last newly created task in this session, if any. */
+  public String lastCreatedProjectId() {
+    return taskService.lastCreatedProjectId();
+  }
+
+  /** Returns the category ID of the last newly created task in this session, if any. */
+  public String lastCreatedCategoryId() {
+    return taskService.lastCreatedCategoryId();
+  }
+
+  /**
+   * Resolves the initial Project ID for a new task: prefers the session's last created task's
+   * project if still active, then {@code activeFilterProjectId} if active, else {@code null}.
+   */
+  public String resolveNewTaskProjectId(
+      String activeFilterProjectId, List<Project> activeProjects) {
+    return resolveDefaultId(
+        taskService.lastCreatedProjectId(),
+        activeFilterProjectId,
+        activeProjects.stream().map(Project::id).toList());
+  }
+
+  /**
+   * Resolves the initial Category ID for a new task: prefers the session's last created task's
+   * category if still active, then {@code activeFilterCategoryId} if active, else {@code null}.
+   */
+  public String resolveNewTaskCategoryId(
+      String activeFilterCategoryId, List<Category> activeCategories) {
+    return resolveDefaultId(
+        taskService.lastCreatedCategoryId(),
+        activeFilterCategoryId,
+        activeCategories.stream().map(Category::id).toList());
+  }
+
+  private static String resolveDefaultId(
+      String sessionId, String filterId, List<String> activeIds) {
+    if (sessionId != null && !sessionId.isBlank() && activeIds.contains(sessionId)) {
+      return sessionId;
+    }
+    if (filterId != null && !filterId.isBlank() && activeIds.contains(filterId)) {
+      return filterId;
+    }
+    return null;
+  }
+
   /** Updates an existing active task. */
   public Task updateTask(
       String taskId, String title, String projectId, String categoryId, LocalDate dueDate)

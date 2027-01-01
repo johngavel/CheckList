@@ -127,21 +127,28 @@ public class MainActivityTest {
     assertNotNull(fabDialog);
     fabDialog.dismiss();
 
-    int[] menuIds = {
-      R.id.menu_notes,
-      R.id.menu_templates,
-      R.id.menu_recurring,
-      R.id.menu_projects,
-      R.id.menu_categories,
-      R.id.menu_completed_log,
-      R.id.menu_settings,
-      R.id.menu_about
-    };
-    for (int id : menuIds) {
-      assertTrue(activity.onOptionsItemSelected(new RoboMenuItem(id)));
-      Dialog dialog = ShadowDialog.getLatestDialog();
-      assertNotNull(dialog);
-      dialog.dismiss();
+    java.util.Map<Integer, String> expectedScreens =
+        java.util.Map.of(
+            R.id.menu_notes, com.gavel.checklist.android.ui.screens.NotesActivity.class.getName(),
+            R.id.menu_templates,
+                com.gavel.checklist.android.ui.screens.TemplatesActivity.class.getName(),
+            R.id.menu_recurring,
+                com.gavel.checklist.android.ui.screens.RecurringTasksActivity.class.getName(),
+            R.id.menu_projects,
+                com.gavel.checklist.android.ui.screens.ProjectsActivity.class.getName(),
+            R.id.menu_categories,
+                com.gavel.checklist.android.ui.screens.CategoriesActivity.class.getName(),
+            R.id.menu_completed_log,
+                com.gavel.checklist.android.ui.screens.CompletedLogActivity.class.getName(),
+            R.id.menu_settings,
+                com.gavel.checklist.android.ui.screens.SettingsActivity.class.getName(),
+            R.id.menu_about,
+                com.gavel.checklist.android.ui.screens.HelpAboutActivity.class.getName());
+    for (var entry : expectedScreens.entrySet()) {
+      assertTrue(activity.onOptionsItemSelected(new RoboMenuItem(entry.getKey())));
+      android.content.Intent started = Shadows.shadowOf(activity).getNextStartedActivity();
+      assertNotNull(started);
+      assertEquals(entry.getValue(), started.getComponent().getClassName());
     }
   }
 
@@ -149,7 +156,8 @@ public class MainActivityTest {
   public void templatesDialog_newTemplateAddReorderEditAndSave_succeedsWithoutCrash()
       throws IOException {
     MainActivity activity = Robolectric.buildActivity(MainActivity.class).create().start().get();
-    assertTrue(activity.onOptionsItemSelected(new RoboMenuItem(R.id.menu_templates)));
+    com.gavel.checklist.android.ui.dialogs.TemplatesDialog.show(
+        activity, ChecklistApp.from(activity).service(), activity::refreshAll);
 
     AlertDialog listDialog = (AlertDialog) ShadowDialog.getLatestDialog();
     assertNotNull(listDialog);

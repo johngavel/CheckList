@@ -228,4 +228,35 @@ public class UiMockupTest {
     assertEquals((byte) 'N', bytes[2]);
     assertEquals((byte) 'G', bytes[3]);
   }
+
+  @Test
+  public void renderRecurringTasksScreenMockup() throws IOException {
+    var app = ChecklistApp.from(RuntimeEnvironment.getApplication());
+    ChecklistService service = app.service();
+    Project proj = service.listProjects().get(0);
+    List<Category> cats = service.listCategories();
+    service.createRecurringTask(
+        new com.gavel.checklist.core.service.RecurringTaskInput(
+            "Review sprint backlog",
+            proj.id(),
+            cats.get(0).id(),
+            LocalDate.now(),
+            com.gavel.checklist.core.model.RecurrenceFrequency.WEEKLY,
+            null));
+    var controller =
+        Robolectric.buildActivity(
+                com.gavel.checklist.android.ui.screens.RecurringTasksActivity.class)
+            .create()
+            .start()
+            .resume()
+            .visible();
+    try {
+      var activity = controller.get();
+      View contentRoot = activity.findViewById(android.R.id.content);
+      int backgroundColor = ContextCompat.getColor(activity, R.color.canvas_bg);
+      assertValidPng(renderFixedPhonePng(contentRoot, backgroundColor, "recurring_screen.png"));
+    } finally {
+      controller.pause().stop().destroy();
+    }
+  }
 }

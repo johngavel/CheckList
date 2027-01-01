@@ -16,10 +16,12 @@ import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.Spinner;
 import androidx.appcompat.app.AlertDialog;
 import com.gavel.checklist.android.MainActivity;
 import com.gavel.checklist.android.app.ChecklistApp;
 import com.gavel.checklist.android.ui.UiFormatters;
+import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.CompletedLogEntry;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.Task;
@@ -71,6 +73,61 @@ public class AndroidDialogsTest {
     controller.destroy();
     assertFalse(editor.isShowing());
     DialogUiSupport.showError(activity, "Should not throw on destroyed activity", null);
+  }
+
+  @Test
+  public void taskEditorShowForNew_usesFilterFallbackThenRemembersLastCreatedInSession()
+      throws Exception {
+    MainActivity activity =
+        Robolectric.buildActivity(MainActivity.class).create().start().resume().get();
+    ChecklistService service = ChecklistApp.from(activity).service();
+    Project proj = service.createProject("Errands");
+    Category cat = service.listCategories().get(1);
+
+    TaskEditorDialog.showForNew(activity, service, proj.id(), cat.id(), activity::refreshAll);
+    AlertDialog first = (AlertDialog) ShadowDialog.getLatestDialog();
+    assertNotNull(first);
+    List<Spinner> firstSpinners = collectSpinners(first.getWindow().getDecorView());
+    assertEquals(
+        proj.id(),
+        ((com.gavel.checklist.android.ui.UiFormatters.ComboChoice)
+                firstSpinners.get(0).getSelectedItem())
+            .id());
+    assertEquals(
+        cat.id(),
+        ((com.gavel.checklist.android.ui.UiFormatters.ComboChoice)
+                firstSpinners.get(1).getSelectedItem())
+            .id());
+    first.dismiss();
+
+    service.createTask("Milk", proj.id(), cat.id(), null);
+    TaskEditorDialog.showForNew(activity, service, null, null, activity::refreshAll);
+    AlertDialog second = (AlertDialog) ShadowDialog.getLatestDialog();
+    assertNotNull(second);
+    List<Spinner> secondSpinners = collectSpinners(second.getWindow().getDecorView());
+    assertEquals(
+        proj.id(),
+        ((com.gavel.checklist.android.ui.UiFormatters.ComboChoice)
+                secondSpinners.get(0).getSelectedItem())
+            .id());
+    assertEquals(
+        cat.id(),
+        ((com.gavel.checklist.android.ui.UiFormatters.ComboChoice)
+                secondSpinners.get(1).getSelectedItem())
+            .id());
+    second.dismiss();
+  }
+
+  private static List<Spinner> collectSpinners(android.view.View root) {
+    List<Spinner> out = new java.util.ArrayList<>();
+    if (root instanceof Spinner s) {
+      out.add(s);
+    } else if (root instanceof android.view.ViewGroup group) {
+      for (int i = 0; i < group.getChildCount(); i++) {
+        out.addAll(collectSpinners(group.getChildAt(i)));
+      }
+    }
+    return out;
   }
 
   @Test

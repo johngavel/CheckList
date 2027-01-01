@@ -74,6 +74,10 @@ public final class HelpAboutDialog {
             () -> DialogUiSupport.kindBundle("help_about"));
   }
 
+  public static String buildAboutSummary() {
+    return aboutSummary();
+  }
+
   private static String aboutSummary() {
     return BuildInfo.APP_NAME
         + " v"
@@ -98,20 +102,23 @@ public final class HelpAboutDialog {
     return btn;
   }
 
+  public static String quickHelpText() {
+    return "• Tap the check circle to complete & advance a task (or finish final stage).\n"
+        + "• Tap any task row to edit title, project, category, or due date.\n"
+        + "• Long-press a task row (or tap Delete inside Edit) to delete without logging.\n"
+        + "• Tap Undo in the toolbar to revert your most recent completion.\n"
+        + "• Red due badge = due today or overdue; Amber badge = due within 7 days.\n"
+        + "• Upcoming (7d) filter shows tasks due within 7 days and keeps undated tasks visible.\n"
+        + "• Connect Google Drive in Settings for optional multi-device sync.\n\n"
+        + "How to Share a Project (2-User Sync):\n"
+        + "1. Both users connect Google Drive in Settings (personal data stays private).\n"
+        + "2. Owner opens Projects -> Share Project and shares the link/ID.\n"
+        + "3. Collaborator opens Projects -> Join Shared and pastes the link/ID.\n"
+        + "4. Edits sync automatically; Leave Shared Project removes the local copy safely.";
+  }
+
   private static void showQuickHelp(Context context, Path dataDir) {
-    String guide =
-        "• Tap the check circle to complete & advance a task (or finish final stage).\n"
-            + "• Tap any task row to edit title, project, category, or due date.\n"
-            + "• Long-press a task row (or tap Delete inside Edit) to delete without logging.\n"
-            + "• Tap Undo in the toolbar to revert your most recent completion.\n"
-            + "• Red due badge = due today or overdue; Amber badge = due within 7 days.\n"
-            + "• Upcoming (7d) filter shows tasks due within 7 days and keeps undated tasks visible.\n"
-            + "• Connect Google Drive in Settings for optional multi-device sync.\n\n"
-            + "How to Share a Project (2-User Sync):\n"
-            + "1. Both users connect Google Drive in Settings (personal data stays private).\n"
-            + "2. Owner opens Projects -> Share Project and shares the link/ID.\n"
-            + "3. Collaborator opens Projects -> Join Shared and pastes the link/ID.\n"
-            + "4. Edits sync automatically; Leave Shared Project removes the local copy safely.";
+    String guide = quickHelpText();
     DialogUiSupport.showManaged(
         context,
         new MaterialAlertDialogBuilder(context)
@@ -143,7 +150,7 @@ public final class HelpAboutDialog {
         () -> DialogUiSupport.kindBundle("help_about"));
   }
 
-  private static String readBundledNotices(Context context) {
+  public static String readBundledNotices(Context context) {
     try (InputStream in = context.getAssets().open("third_party_notices.txt");
         ByteArrayOutputStream out = new ByteArrayOutputStream()) {
       byte[] buf = new byte[IO_BUFFER_SIZE];

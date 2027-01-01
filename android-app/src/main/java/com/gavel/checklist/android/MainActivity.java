@@ -108,12 +108,13 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   @Override
   protected void onStart() {
     super.onStart();
+    refreshAll();
     if (syncController != null) {
       syncController.setListener(this);
       boolean syncIfEnabled = !suppressStartSyncOnce;
       suppressStartSyncOnce = false;
       syncController.onForegroundStart(syncIfEnabled);
-      deliverPendingShareJoinOutcome();
+      dialogRouter().deliverPendingShareJoinOutcome(this::refreshAll);
     }
   }
 
@@ -180,7 +181,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   @Override
   public void onShareJoinOutcomeReady() {
     if (DialogUiSupport.isContextAlive(this)) {
-      deliverPendingShareJoinOutcome();
+      dialogRouter().deliverPendingShareJoinOutcome(this::refreshAll);
     }
   }
 
@@ -240,12 +241,19 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
             refreshTasksOnly();
           }
         });
-    findViewById(R.id.fab_new_task)
-        .setOnClickListener(
-            ignored -> TaskEditorDialog.show(this, service, null, this::onLocalEdit));
-    findViewById(R.id.button_empty_create)
-        .setOnClickListener(
-            ignored -> TaskEditorDialog.show(this, service, null, this::onLocalEdit));
+    findViewById(R.id.fab_new_task).setOnClickListener(ignored -> openNewTaskDialog());
+    findViewById(R.id.button_empty_create).setOnClickListener(ignored -> openNewTaskDialog());
+  }
+
+  private void openNewTaskDialog() {
+    String p = lastSelectedProjectFilter;
+    String c = lastSelectedCategoryFilter;
+    TaskEditorDialog.showForNew(
+        this,
+        service,
+        p == null || p.isBlank() ? null : p,
+        c == null || c.isBlank() ? null : c,
+        this::onLocalEdit);
   }
 
   public void refreshAll() {
@@ -273,8 +281,8 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     lastSelectedCategoryFilter = nonNullFilter(DialogUiSupport.selectedChoiceId(categorySpinner));
     TaskFilter filter =
         new TaskFilter(
-            emptyToNull(lastSelectedProjectFilter),
-            emptyToNull(lastSelectedCategoryFilter),
+            lastSelectedProjectFilter.isBlank() ? null : lastSelectedProjectFilter,
+            lastSelectedCategoryFilter.isBlank() ? null : lastSelectedCategoryFilter,
             upcomingCheck.isChecked());
     List<Task> tasks = service.listTasksFiltered(filter);
     Map<String, Project> projectMap = UiFormatters.mapProjectsById(projects);
@@ -372,10 +380,6 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     MainActivityDialogRouter.handleGoogleSignInResult(this, syncController, result);
   }
 
-  private void deliverPendingShareJoinOutcome() {
-    dialogRouter().deliverPendingShareJoinOutcome(this::refreshAll);
-  }
-
   private MainActivityDialogRouter dialogRouter() {
     return new MainActivityDialogRouter(
         this,
@@ -391,9 +395,5 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
 
   private static String nonNullFilter(String value) {
     return value == null ? "" : value;
-  }
-
-  private static String emptyToNull(String value) {
-    return value == null || value.isBlank() ? null : value;
   }
 }

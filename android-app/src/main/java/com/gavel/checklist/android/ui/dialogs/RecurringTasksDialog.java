@@ -30,19 +30,6 @@ import java.util.Map;
 /** Dialog managing Recurring Task schedules across all 10 frequencies + Custom days. */
 public final class RecurringTasksDialog {
 
-  private static final Map<RecurrenceFrequency, String> FREQUENCY_LABELS =
-      Map.of(
-          RecurrenceFrequency.DAILY, "Daily",
-          RecurrenceFrequency.WEEKDAYS, "Weekdays (Mon-Fri)",
-          RecurrenceFrequency.WEEKLY, "Weekly",
-          RecurrenceFrequency.BIWEEKLY, "Bi-weekly",
-          RecurrenceFrequency.MONTHLY, "Monthly",
-          RecurrenceFrequency.BIMONTHLY, "Bi-monthly (2m)",
-          RecurrenceFrequency.QUARTERLY, "Quarterly (3m)",
-          RecurrenceFrequency.SEMI_ANNUAL, "Semi-annual (6m)",
-          RecurrenceFrequency.ANNUAL, "Annual (Yearly)",
-          RecurrenceFrequency.CUSTOM_DAYS, "Custom (Every N days)");
-
   private RecurringTasksDialog() {}
 
   public static void show(Context context, ChecklistService service, Runnable onDataChanged) {
@@ -86,7 +73,7 @@ public final class RecurringTasksDialog {
       rows[i] =
           r.title()
               + "\n"
-              + formatFrequency(r)
+              + UiFormatters.formatFrequencyLabel(r)
               + " | Next: "
               + UiFormatters.formatUsDate(r.nextRunDate())
               + " | "
@@ -103,20 +90,36 @@ public final class RecurringTasksDialog {
       show(context, service, onDataChanged);
       return;
     }
-    String recId = draft.getString("recId");
-    RecurringTask existing = null;
-    if (recId != null) {
-      try {
-        existing =
-            service.listRecurringTasks().stream()
-                .filter(rt -> rt.id().equals(recId))
-                .findFirst()
-                .orElse(null);
-      } catch (IOException ignored) {
-        existing = null;
-      }
+    RecurringTask existing = findRecurringById(service, draft.getString("recId"));
+    showEditorWithDraft(new EditorRequest(context, service, existing, draft, onDataChanged, true));
+  }
+
+  public static void showStandaloneEditor(
+      Context context, ChecklistService service, RecurringTask existing, Runnable onDataChanged) {
+    showEditorWithDraft(new EditorRequest(context, service, existing, null, onDataChanged, false));
+  }
+
+  public static void showStandaloneFromDraft(
+      Context context, ChecklistService service, Bundle draft, Runnable onDataChanged) {
+    if (draft != null && draft.containsKey("recTitle")) {
+      RecurringTask existing = findRecurringById(service, draft.getString("recId"));
+      showEditorWithDraft(
+          new EditorRequest(context, service, existing, draft, onDataChanged, false));
     }
-    showEditorWithDraft(context, service, existing, draft, onDataChanged);
+  }
+
+  private static RecurringTask findRecurringById(ChecklistService service, String recId) {
+    if (recId == null) {
+      return null;
+    }
+    try {
+      return service.listRecurringTasks().stream()
+          .filter(rt -> rt.id().equals(recId))
+          .findFirst()
+          .orElse(null);
+    } catch (IOException ignored) {
+      return null;
+    }
   }
 
   private static void showActions(
@@ -157,37 +160,44 @@ public final class RecurringTasksDialog {
         () -> DialogUiSupport.kindBundle("recurring"));
   }
 
-  private static void showEditor(
-      Context context, ChecklistService service, RecurringTask existing, Runnable onDataChanged) {
-    showEditorWithDraft(context, service, existing, null, onDataChanged);
-  }
-
-  private static void showEditorWithDraft(
+  private record EditorRequest(
       Context context,
       ChecklistService service,
       RecurringTask existing,
       Bundle draft,
-      Runnable onDataChanged) {
+      Runnable onDataChanged,
+      boolean reopenList) {}
+
+  private static void showEditor(
+      Context context, ChecklistService service, RecurringTask existing, Runnable onDataChanged) {
+    showEditorWithDraft(new EditorRequest(context, service, existing, null, onDataChanged, true));
+  }
+
+  private static void showEditorWithDraft(EditorRequest req) {
     List<Project> projects;
     List<Category> categories;
     try {
-      projects = service.listProjects();
-      categories = service.listCategories();
+      projects = req.service.listProjects();
+      categories = req.service.listCategories();
     } catch (IOException ex) {
-      DialogUiSupport.showError(context, "Failed to load metadata", ex);
+      DialogUiSupport.showError(req.context, "Failed to load metadata", ex);
       return;
     }
-    RecurringFormViews views = buildFormViews(context, existing, draft, projects, categories);
+    RecurringFormViews views =
+        buildFormViews(req.context, req.existing, req.draft, projects, categories);
+    Runnable onDismiss =
+        req.reopenList ? () -> show(req.context, req.service, req.onDataChanged) : null;
     var dialog =
         DialogUiSupport.showManaged(
-            context,
-            new MaterialAlertDialogBuilder(context)
-                .setTitle(existing == null ? "New Recurring Schedule" : "Edit Recurring Schedule")
-                .setView(DialogUiSupport.wrapInScroll(context, views.form))
-                .setNegativeButton("Cancel", (ignored, w) -> show(context, service, onDataChanged))
+            req.context,
+            new MaterialAlertDialogBuilder(req.context)
+                .setTitle(
+                    req.existing == null ? "New Recurring Schedule" : "Edit Recurring Schedule")
+                .setView(DialogUiSupport.wrapInScroll(req.context, views.form))
+                .setNegativeButton("Cancel", (ignored, w) -> runIfPresent(onDismiss))
                 .setPositiveButton("Save", null),
-            () -> show(context, service, onDataChanged),
-            () -> buildRecurringDraft(existing, views));
+            onDismiss,
+            () -> buildRecurringDraft(req.existing, views));
     if (dialog == null) {
       return;
     }
@@ -195,12 +205,18 @@ public final class RecurringTasksDialog {
         .getButton(android.content.DialogInterface.BUTTON_POSITIVE)
         .setOnClickListener(
             ignored -> {
-              if (saveRecurring(context, service, existing, views)) {
+              if (saveRecurring(req.context, req.service, req.existing, views)) {
                 dialog.dismiss();
-                onDataChanged.run();
-                show(context, service, onDataChanged);
+                req.onDataChanged.run();
+                runIfPresent(onDismiss);
               }
             });
+  }
+
+  private static void runIfPresent(Runnable action) {
+    if (action != null) {
+      action.run();
+    }
   }
 
   private record InitialFormValues(
@@ -252,7 +268,8 @@ public final class RecurringTasksDialog {
         DialogUiSupport.buildSpinner(context, categoryChoices(categories), init.categoryId);
     EditText startField = new EditText(context);
     startField.setText(init.startDate);
-    Spinner freqSpinner = DialogUiSupport.buildSpinner(context, frequencyChoices(), init.frequency);
+    Spinner freqSpinner =
+        DialogUiSupport.buildSpinner(context, UiFormatters.frequencyChoices(), init.frequency);
     EditText customDaysField = new EditText(context);
     customDaysField.setInputType(InputType.TYPE_CLASS_NUMBER);
     customDaysField.setHint("Days (>= 1)");
@@ -356,25 +373,6 @@ public final class RecurringTasksDialog {
     } catch (NumberFormatException ex) {
       throw new IllegalArgumentException("Every N Days must be a positive integer", ex);
     }
-  }
-
-  private static String formatFrequency(RecurringTask r) {
-    if (r.frequency() == RecurrenceFrequency.CUSTOM_DAYS) {
-      return "Every " + r.customIntervalDays() + " days";
-    }
-    return labelFor(r.frequency());
-  }
-
-  private static String labelFor(RecurrenceFrequency freq) {
-    return FREQUENCY_LABELS.getOrDefault(freq, freq.name());
-  }
-
-  private static List<UiFormatters.ComboChoice> frequencyChoices() {
-    List<UiFormatters.ComboChoice> list = new ArrayList<>();
-    for (RecurrenceFrequency f : RecurrenceFrequency.values()) {
-      list.add(new UiFormatters.ComboChoice(f.name(), labelFor(f)));
-    }
-    return list;
   }
 
   private static List<UiFormatters.ComboChoice> projectChoices(List<Project> projects) {

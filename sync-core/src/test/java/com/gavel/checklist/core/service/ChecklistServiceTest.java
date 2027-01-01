@@ -299,4 +299,29 @@ class ChecklistServiceTest {
     assertEquals(0, service.undoStackSize());
     assertFalse(service.listTasks().stream().anyMatch(Task::deleted));
   }
+
+  @Test
+  void resolveNewTaskDefaults_fallsBackToActiveFilterThenRemembersLastCreatedInSession()
+      throws IOException {
+    Project work = service.createProject("Work");
+    Category custom = service.createCategory("Backlog", 99, null);
+    List<Project> projects = service.listProjects();
+    List<Category> categories = service.listCategories();
+
+    assertEquals(work.id(), service.resolveNewTaskProjectId(work.id(), projects));
+    assertEquals(custom.id(), service.resolveNewTaskCategoryId(custom.id(), categories));
+    assertEquals(null, service.resolveNewTaskProjectId("missing-proj", projects));
+
+    service.createTask("First", work.id(), custom.id(), null);
+    assertEquals(work.id(), service.lastCreatedProjectId());
+    assertEquals(custom.id(), service.lastCreatedCategoryId());
+    assertEquals(work.id(), service.resolveNewTaskProjectId(SeedData.GENERAL_PROJECT_ID, projects));
+    assertEquals(
+        custom.id(), service.resolveNewTaskCategoryId(SeedData.HIGH_PRIORITY_ID, categories));
+
+    List<Project> withoutWork = projects.stream().filter(p -> !p.id().equals(work.id())).toList();
+    assertEquals(
+        SeedData.GENERAL_PROJECT_ID,
+        service.resolveNewTaskProjectId(SeedData.GENERAL_PROJECT_ID, withoutWork));
+  }
 }

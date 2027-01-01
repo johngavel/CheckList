@@ -20,9 +20,59 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Insert and create/edit form helpers for {@link CategoriesDialog}. */
-final class CategoriesDialogSupport {
+public final class CategoriesDialogSupport {
 
   private CategoriesDialogSupport() {}
+
+  public static void showStandaloneInsert(
+      Context context, ChecklistService service, Category anchor, boolean before, Runnable onDone) {
+    promptInsert(new InsertParams(context, service, anchor, before, "", onDone), false);
+  }
+
+  public static void showStandaloneEditor(
+      Context context,
+      ChecklistService service,
+      Category existing,
+      List<Category> categories,
+      Runnable onDone) {
+    showCreateOrEdit(new EditParams(context, service, existing, categories, null, onDone), false);
+  }
+
+  public static void showStandaloneFromDraft(
+      Context context, ChecklistService service, Bundle draft, Runnable onDone) {
+    if (draft == null) {
+      return;
+    }
+    try {
+      List<Category> categories = service.listCategories();
+      if (draft.containsKey("insertAnchorId")) {
+        String anchorId = draft.getString("insertAnchorId");
+        Category anchor =
+            categories.stream().filter(c -> c.id().equals(anchorId)).findFirst().orElse(null);
+        if (anchor != null) {
+          promptInsert(
+              new InsertParams(
+                  context,
+                  service,
+                  anchor,
+                  draft.getBoolean("insertBefore", false),
+                  draft.getString("insertName", ""),
+                  onDone),
+              false);
+        }
+      } else if (draft.containsKey("catName")) {
+        String catId = draft.getString("catId");
+        Category existing =
+            catId == null
+                ? null
+                : categories.stream().filter(c -> c.id().equals(catId)).findFirst().orElse(null);
+        showCreateOrEdit(
+            new EditParams(context, service, existing, categories, draft, onDone), false);
+      }
+    } catch (IOException ignored) {
+      // Ignore draft restore failure.
+    }
+  }
 
   record InsertParams(
       Context context,
@@ -46,6 +96,10 @@ final class CategoriesDialogSupport {
   private record EditInitials(String name, String order, String nextId) {}
 
   static void promptInsert(InsertParams params) {
+    promptInsert(params, true);
+  }
+
+  private static void promptInsert(InsertParams params, boolean reopenList) {
     LinearLayout form = DialogUiSupport.makeFormContainer(params.context);
     EditText nameInput =
         DialogUiSupport.singleLineInput(params.context, "New category name", params.initialName);
@@ -54,18 +108,19 @@ final class CategoriesDialogSupport {
         form,
         (params.before ? "Insert Before '" : "Insert After '") + params.anchor.name() + "'",
         nameInput);
+    Runnable onDismiss =
+        reopenList
+            ? () -> CategoriesDialog.show(params.context, params.service, params.onDataChanged)
+            : null;
     var dialog =
         DialogUiSupport.showManaged(
             params.context,
             new MaterialAlertDialogBuilder(params.context)
                 .setTitle(params.before ? "Insert Before" : "Insert After")
                 .setView(DialogUiSupport.wrapInScroll(params.context, form))
-                .setNegativeButton(
-                    "Cancel",
-                    (ignored, w) ->
-                        CategoriesDialog.show(params.context, params.service, params.onDataChanged))
+                .setNegativeButton("Cancel", (ignored, w) -> runIfPresent(onDismiss))
                 .setPositiveButton("Insert", null),
-            () -> CategoriesDialog.show(params.context, params.service, params.onDataChanged),
+            onDismiss,
             () -> insertDraftBundle(params.anchor, params.before, nameInput.getText().toString()));
     if (dialog == null) {
       return;
@@ -77,7 +132,7 @@ final class CategoriesDialogSupport {
               if (executeInsert(params, nameInput.getText().toString())) {
                 dialog.dismiss();
                 params.onDataChanged.run();
-                CategoriesDialog.show(params.context, params.service, params.onDataChanged);
+                runIfPresent(onDismiss);
               }
             });
   }
@@ -105,19 +160,24 @@ final class CategoriesDialogSupport {
   }
 
   static void showCreateOrEdit(EditParams params) {
+    showCreateOrEdit(params, true);
+  }
+
+  private static void showCreateOrEdit(EditParams params, boolean reopenList) {
     EditViews views = buildEditViews(params);
+    Runnable onDismiss =
+        reopenList
+            ? () -> CategoriesDialog.show(params.context, params.service, params.onDataChanged)
+            : null;
     var dialog =
         DialogUiSupport.showManaged(
             params.context,
             new MaterialAlertDialogBuilder(params.context)
                 .setTitle(params.existing == null ? "New Category" : "Edit Category")
                 .setView(DialogUiSupport.wrapInScroll(params.context, views.form))
-                .setNegativeButton(
-                    "Cancel",
-                    (ignored, w) ->
-                        CategoriesDialog.show(params.context, params.service, params.onDataChanged))
+                .setNegativeButton("Cancel", (ignored, w) -> runIfPresent(onDismiss))
                 .setPositiveButton("Save", null),
-            () -> CategoriesDialog.show(params.context, params.service, params.onDataChanged),
+            onDismiss,
             () -> buildCategoryDraft(params.existing, views));
     if (dialog == null) {
       return;
@@ -129,9 +189,15 @@ final class CategoriesDialogSupport {
               if (saveCategory(params, views)) {
                 dialog.dismiss();
                 params.onDataChanged.run();
-                CategoriesDialog.show(params.context, params.service, params.onDataChanged);
+                runIfPresent(onDismiss);
               }
             });
+  }
+
+  private static void runIfPresent(Runnable r) {
+    if (r != null) {
+      r.run();
+    }
   }
 
   private static EditInitials resolveEditInitials(EditParams params) {

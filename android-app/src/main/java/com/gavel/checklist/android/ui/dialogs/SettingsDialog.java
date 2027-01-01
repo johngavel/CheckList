@@ -131,7 +131,7 @@ public final class SettingsDialog {
         });
   }
 
-  private static String buildSyncSummary(
+  public static String buildSyncSummary(
       AndroidSyncController syncController, boolean enabled, String email) {
     if (!enabled) {
       return "Local-only (Google Drive sync disabled)";

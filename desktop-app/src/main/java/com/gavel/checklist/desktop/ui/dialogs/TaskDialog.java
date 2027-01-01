@@ -34,8 +34,12 @@ public final class TaskDialog extends JDialog {
   private static final int SMALL_GAP = 4;
   private static final int PAD = 16;
 
+  /** Optional pre-selected Project and Category IDs for New Task creation. */
+  public record TaskDefaults(String projectId, String categoryId) {}
+
   private final ChecklistService service;
   private final Task existing;
+  private final TaskDefaults defaults;
   private final Runnable onSaved;
 
   private final JTextField titleField = new JTextField(TITLE_COLS);
@@ -45,9 +49,20 @@ public final class TaskDialog extends JDialog {
 
   /** Opens an Add Task ({@code existing == null}) or Edit Task dialog. */
   public TaskDialog(Frame owner, ChecklistService service, Task existing, Runnable onSaved) {
+    this(owner, service, existing, null, onSaved);
+  }
+
+  /** Opens an Add/Edit Task dialog with optional New Task defaults. */
+  public TaskDialog(
+      Frame owner,
+      ChecklistService service,
+      Task existing,
+      TaskDefaults defaults,
+      Runnable onSaved) {
     super(owner, existing == null ? "New Task" : "Edit Task", true);
     this.service = service;
     this.existing = existing;
+    this.defaults = defaults;
     this.onSaved = onSaved;
     buildUi();
     loadValues();
@@ -116,6 +131,17 @@ public final class TaskDialog extends JDialog {
         DialogSupport.selectChoice(projectCombo, existing.projectId());
         DialogSupport.selectChoice(categoryCombo, existing.categoryId());
         dueDateField.setText(DateFormats.formatUsDate(existing.dueDate()));
+      } else {
+        String filterProj = defaults == null ? null : defaults.projectId();
+        String filterCat = defaults == null ? null : defaults.categoryId();
+        String initProj = service.resolveNewTaskProjectId(filterProj, projects);
+        String initCat = service.resolveNewTaskCategoryId(filterCat, categories);
+        if (initProj != null) {
+          DialogSupport.selectChoice(projectCombo, initProj);
+        }
+        if (initCat != null) {
+          DialogSupport.selectChoice(categoryCombo, initCat);
+        }
       }
     } catch (IOException ex) {
       DialogSupport.showError(this, "Failed to load task options", ex);

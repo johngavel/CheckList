@@ -26,10 +26,31 @@ public final class TaskEditorDialog {
 
   private TaskEditorDialog() {}
 
+  private record EditorRequest(
+      Context context,
+      ChecklistService service,
+      Task existing,
+      String filterProjectId,
+      String filterCategoryId,
+      Bundle draft,
+      Runnable onSaved) {}
+
   /** Shows the Add/Edit Task dialog and invokes {@code onSaved} after persistence. */
   public static void show(
       Context context, ChecklistService service, Task existing, Runnable onSaved) {
-    showWithDraft(context, service, existing, null, onSaved);
+    showWithDraft(new EditorRequest(context, service, existing, null, null, null, onSaved));
+  }
+
+  /** Shows the Add Task dialog pre-selecting session/filter Project and Category defaults. */
+  public static void showForNew(
+      Context context,
+      ChecklistService service,
+      String filterProjectId,
+      String filterCategoryId,
+      Runnable onSaved) {
+    showWithDraft(
+        new EditorRequest(
+            context, service, null, filterProjectId, filterCategoryId, null, onSaved));
   }
 
   /** Restores the Add/Edit Task dialog from a saved draft Bundle after rotation. */
@@ -48,37 +69,37 @@ public final class TaskEditorDialog {
         existing = null;
       }
     }
-    showWithDraft(context, service, existing, draft, onSaved);
+    showWithDraft(new EditorRequest(context, service, existing, null, null, draft, onSaved));
   }
 
-  private static void showWithDraft(
-      Context context, ChecklistService service, Task existing, Bundle draft, Runnable onSaved) {
+  private static void showWithDraft(EditorRequest req) {
     List<Project> projects;
     List<Category> categories;
     try {
-      projects = service.listProjects();
-      categories = service.listCategories();
+      projects = req.service.listProjects();
+      categories = req.service.listCategories();
     } catch (IOException ex) {
-      DialogUiSupport.showError(context, "Failed to load projects or categories", ex);
+      DialogUiSupport.showError(req.context, "Failed to load projects or categories", ex);
       return;
     }
-    TaskFormViews views = buildFormViews(context, existing, draft, projects, categories);
+    TaskFormViews views = buildFormViews(req, projects, categories);
     MaterialAlertDialogBuilder builder =
-        new MaterialAlertDialogBuilder(context)
-            .setTitle(existing == null ? "New Task" : "Edit Task")
-            .setView(DialogUiSupport.wrapInScroll(context, views.form))
+        new MaterialAlertDialogBuilder(req.context)
+            .setTitle(req.existing == null ? "New Task" : "Edit Task")
+            .setView(DialogUiSupport.wrapInScroll(req.context, views.form))
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save", null);
-    if (existing != null) {
+    if (req.existing != null) {
       builder.setNeutralButton("Delete", null);
     }
     var dialog =
-        DialogUiSupport.showManaged(context, builder, null, () -> buildTaskDraft(existing, views));
+        DialogUiSupport.showManaged(
+            req.context, builder, null, () -> buildTaskDraft(req.existing, views));
     if (dialog == null) {
       return;
     }
-    wireDeleteButton(dialog, context, service, existing, onSaved);
-    wireSaveButton(dialog, saveAction(context, service, existing, views, onSaved));
+    wireDeleteButton(dialog, req.context, req.service, req.existing, req.onSaved);
+    wireSaveButton(dialog, saveAction(req.context, req.service, req.existing, views, req.onSaved));
   }
 
   private static java.util.function.BooleanSupplier saveAction(
@@ -91,20 +112,13 @@ public final class TaskEditorDialog {
   }
 
   private static TaskFormViews buildFormViews(
-      Context context,
-      Task existing,
-      Bundle draft,
-      List<Project> projects,
-      List<Category> categories) {
+      EditorRequest req, List<Project> projects, List<Category> categories) {
+    Context context = req.context;
+    Task existing = req.existing;
+    Bundle draft = req.draft;
     String initTitle = draftString(draft, "title", existing == null ? "" : existing.title());
-    String initProjId =
-        draft != null
-            ? draft.getString("projectId")
-            : (existing == null ? null : existing.projectId());
-    String initCatId =
-        draft != null
-            ? draft.getString("categoryId")
-            : (existing == null ? null : existing.categoryId());
+    String initProjId = resolveInitialProjectId(req, projects);
+    String initCatId = resolveInitialCategoryId(req, categories);
     String fallbackDue =
         existing != null && existing.dueDate() != null
             ? UiFormatters.formatUsDate(existing.dueDate())
@@ -130,6 +144,26 @@ public final class TaskEditorDialog {
         "Due Date (optional)",
         DialogUiSupport.buildDateRow(context, dueField, true));
     return new TaskFormViews(form, titleField, projectSpinner, categorySpinner, dueField);
+  }
+
+  private static String resolveInitialProjectId(EditorRequest req, List<Project> projects) {
+    if (req.draft != null) {
+      return req.draft.getString("projectId");
+    }
+    if (req.existing != null) {
+      return req.existing.projectId();
+    }
+    return req.service.resolveNewTaskProjectId(req.filterProjectId, projects);
+  }
+
+  private static String resolveInitialCategoryId(EditorRequest req, List<Category> categories) {
+    if (req.draft != null) {
+      return req.draft.getString("categoryId");
+    }
+    if (req.existing != null) {
+      return req.existing.categoryId();
+    }
+    return req.service.resolveNewTaskCategoryId(req.filterCategoryId, categories);
   }
 
   private static String draftString(Bundle draft, String key, String fallback) {

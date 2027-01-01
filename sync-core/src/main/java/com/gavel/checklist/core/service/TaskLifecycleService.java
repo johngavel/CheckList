@@ -30,6 +30,8 @@ final class TaskLifecycleService {
   private final LocalRepository repository;
   private final Clock clock;
   private final Deque<CompletionReceipt> undoStack = new ArrayDeque<>();
+  private String lastCreatedProjectId;
+  private String lastCreatedCategoryId;
 
   TaskLifecycleService(LocalRepository repository, Clock clock) {
     this.repository = repository;
@@ -66,7 +68,17 @@ final class TaskLifecycleService {
     Task created =
         new Task(CatalogSupport.newId(), title, projectId, categoryId, dueDate, now, false);
     repository.saveTasks(CatalogSupport.append(repository.loadTasks(), created), now);
+    this.lastCreatedProjectId = projectId;
+    this.lastCreatedCategoryId = categoryId;
     return created;
+  }
+
+  String lastCreatedProjectId() {
+    return lastCreatedProjectId;
+  }
+
+  String lastCreatedCategoryId() {
+    return lastCreatedCategoryId;
   }
 
   Task updateTask(
