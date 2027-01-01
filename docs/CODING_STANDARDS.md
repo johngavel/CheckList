@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026-2027 John J. Gavel | SPDX-License-Identifier: MIT -->
 
 # Checklist — Software Coding Standards
 
@@ -16,7 +16,7 @@ All code must pass local `./ci.sh` and GitHub Actions CI before being considered
 - **Static Bug Analysis:** **SpotBugs** (`spotbugsMain`, `spotbugsTest`) — zero unresolved findings across all modules.
 - **Compiler Warnings:** `-Xlint:deprecation`, `-Xlint:unchecked`, and `-Werror` enabled across all modules.
 - **Module Boundary:** `sync-core` test / **ArchUnit** check — fails if `sync-core` imports Swing, AWT UI, or Android packages.
-- **Non-Java Copyright Headers:** `./ci.sh` & `ci.yml` verify `Copyright (c) 2026 John J. Gavel` on authored `.md`, `.sh`, `.yml`, and `.xml` files.
+- **Non-Java Copyright Headers:** `./ci.sh` & `ci.yml` verify `Copyright (c) 2026-2027 John J. Gavel` on authored `.md`, `.sh`, `.yml`, and `.xml` files.
 - **Android Lint:** `./gradlew :android-app:lint` — zero lint errors.
 - **Spellcheck:** `codespell` — zero typos across source code, comments, XML, and `docs/`.
 
@@ -51,18 +51,18 @@ All code must pass local `./ci.sh` and GitHub Actions CI before being considered
   - **Java (`.java`) & Gradle (`.gradle`):**
     ```java
     /*
-     * Copyright (c) 2026 John J. Gavel
+     * Copyright (c) 2026-2027 John J. Gavel
      * SPDX-License-Identifier: MIT
      */
     ```
   - **Shell (`ci.sh`, `update-deps.sh`), YAML (`.yml`), Properties, `.codespellrc`:**
     ```sh
-    # Copyright (c) 2026 John J. Gavel
+    # Copyright (c) 2026-2027 John J. Gavel
     # SPDX-License-Identifier: MIT
     ```
   - **XML (`.xml`) & Markdown (`.md`):**
     ```xml
-    <!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+    <!-- Copyright (c) 2026-2027 John J. Gavel | SPDX-License-Identifier: MIT -->
     ```
 - **Javadoc (`/** ... */`):** Required on all `public` classes, interfaces, records, enums, and methods in `sync-core` (especially `ChecklistService`, `WaterfallValidator`, `RecurrenceEngine`, `LogExporter`, `DriveSyncEngine`, and `AuthTokenProvider`), plus concise class-level Javadoc on UI classes. Follow Google/Oracle Javadoc conventions: start with a third-person summary fragment (*"Returns..."*, *"Validates..."*) and document `@param`, `@return`, `@throws`, units, and nullability contracts.
 - **Implementation comments (`//`):** Explain *why* a non-obvious decision, sync/waterfall invariant, or platform quirk exists—never restate *what* self-evident code does.

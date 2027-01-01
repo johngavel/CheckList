@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 John J. Gavel
+ * Copyright (c) 2026-2027 John J. Gavel
  * SPDX-License-Identifier: MIT
  */
 

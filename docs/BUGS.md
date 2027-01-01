@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026-2027 John J. Gavel | SPDX-License-Identifier: MIT -->
 
 # Checklist — Bugs & Issues Tracker
 
@@ -203,7 +203,7 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 | `BUG-AND-68` | Open | Low | Android UI | UI/accessibility polish from mockups (Dark Mode `OutlinedButton`/dialog text contrast `3.55:1` < WCAG AA `4.5:1`, non-wrapping `item_template_card.xml` buttons, sub-`48dp` filter spinners/checkbox, missing `layout_marginEnd` before badges, circular vs `8dp` `↑`/`↓` buttons, `/GavelChecklistData/` split wrap, Quick Help missing owner-leave recovery) | `v0.1.9` | — |
 | `BUG-AND-69` | Open | Low | Android UI | `TextViewerActivity` still reads `Source.LICENSES` synchronously on UI thread (dead `readSourceAsync` branch & unused `open()`/`EXTRA_BODY`), and dead legacy popup dialog classes + unused `MainActivity` SAF/Sign-In launchers remain in `src/main` | `v0.1.9` | — |
 | `TEST-UI-02` | Open | Low | Tests / QA | `DesktopUiMockupTest` only renders bare `CategorySectionPanel`/`RecurringSectionPanel` cards instead of full `MainFrame`/`RecurringTasksDialog` chrome, and `UiMockupTest`'s raw `item_category_header.png`/`item_task_row.png` use stale sample formatting | `v0.1.9` | — |
-| `BUILD-01` | Open | Low | Build / CI | Update copyright year from `2026` to `2026-2027` across `LICENSE`, Spotless/CI header gates, source/doc files, and Help/About text | `v0.1.9` | — |
+| `BUILD-01` | Verified | Low | Build / CI | Update copyright year from `2026` to `2026-2027` across `LICENSE`, Spotless/CI header gates, source/doc files, and Help/About text | `v0.1.9` | `main` |
 | `BUG-DESK-39` | Open | Medium | Desktop UI | No immediate visual progress feedback when clicking Sync (`MainFrame` & `SettingsDialog` lack progress bar, `"Syncing..."` button text, and second-level timestamp) | `v0.1.9` | — |
 | `BUG-AND-70` | Open | Medium | Android UI | No immediate visual progress feedback when tapping Sync (`MainActivity` & `SettingsActivity` lack toolbar spinner, top progress bar, `"Syncing..."` button text, and second-level timestamp) | `v0.1.9` | — |
 
@@ -571,19 +571,6 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 - **Expected:** Desktop mockup snapshots cover full `MainFrame` / `RecurringTasksDialog` chrome (toolbar, filters, status bar) and `UiMockupTest` row/header snippets match current styling.
 - **Actual:** `DesktopUiMockupTest` renders only isolated `CategorySectionPanel`/`RecurringSectionPanel` instances without window chrome, toolbar, or filter bars.
 - **Root Cause / Notes:** Initial `TEST-UI-01` implementation focused on panel cards rather than full-window frames.
-- **Resolution:** *(fill when fixed)*
-
-### BUILD-01 — Update copyright year for 2027 across LICENSE, Spotless/CI header gates, source/doc files, and Help/About UI
-
-- **Status:** Open
-- **Severity:** Low
-- **Area:** Build / CI
-- **Found In:** `v0.1.9`
-- **Location:** `LICENSE:3`, `build.gradle:2, 53, 67, 76, 255, 292`, `ci.sh:2, 31`, `.github/workflows/ci.yml:1, 50`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/HelpAboutDialog.java:65`, `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/HelpAboutDialog.java:85` (`HelpAboutActivity.java`), `THIRD_PARTY_NOTICES.md`, and ~274 tracked source/doc/config files
-- **Expected:** Copyright notices, Spotless `licenseHeader`, `ci.sh`/`ci.yml` non-Java header checks, `THIRD_PARTY_NOTICES.md`, and Desktop/Android Help/About screens reflect `2026-2027` (or `2027` if preferred).
-- **Actual:** All headers, `LICENSE`, `build.gradle`, `ci.sh`, `.github/workflows/ci.yml`, and Help/About UI strings still read `Copyright (c) 2026 John J. Gavel`.
-- **Root Cause / Notes:** Year rolled over to 2027; updating requires updating Spotless headers in `build.gradle` (running `spotlessApply`), `ci.sh`/`.github/workflows/ci.yml` grep checks, `THIRD_PARTY_NOTICES.md` generation, `LICENSE`, non-Java file headers, and Desktop/Android Help/About UI strings.
-- **Decision:** Use `Copyright (c) 2026-2027 John J. Gavel` uniformly across `LICENSE`, Spotless/CI header checks, `THIRD_PARTY_NOTICES.md`, Help/About UI text, and tracked source/doc/config files.
 - **Resolution:** *(fill when fixed)*
 
 ### BUG-DESK-39 — No immediate visual progress feedback when clicking Sync (`MainFrame` & `SettingsDialog`)
@@ -2303,3 +2290,13 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 - **Fixed In:** `v0.1.9`
 - **Location:** `desktop-app/src/test/java/com/gavel/checklist/desktop/ui/DesktopUiMockupTest.java`
 - **Resolution:** Added `DesktopUiMockupTest` generating `desktop_main_wide.png`, `desktop_main_narrow.png`, and `desktop_recurring_cards.png` alongside the 16 Android mockups.
+
+### BUILD-01 — Update copyright year for 2027 across LICENSE, Spotless/CI header gates, source/doc files, and Help/About UI
+
+- **Status:** Verified
+- **Severity:** Low
+- **Area:** Build / CI
+- **Found In:** `v0.1.9`
+- **Fixed In:** `main`
+- **Location:** `LICENSE`, `build.gradle`, `ci.sh`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `desktop-app/.../HelpAboutDialog.java`, `android-app/.../HelpAboutDialog.java`, `THIRD_PARTY_NOTICES.md`, `docs/CODING_STANDARDS.md`, `docs/IMPLEMENTATION_PLAN.md`, and all tracked source/doc/config headers
+- **Resolution:** Updated `Copyright (c) 2026 John J. Gavel` to `Copyright (c) 2026-2027 John J. Gavel` across `LICENSE`, `build.gradle` Spotless headers & notice generators, `ci.sh`/`.github/workflows/{ci,release}.yml` header checks, Desktop & Android Help/About strings, `docs/CODING_STANDARDS.md`, `docs/IMPLEMENTATION_PLAN.md`, `THIRD_PARTY_NOTICES.md`, and all tracked Java, Gradle, and non-Java files via `spotlessApply` and header sweep.

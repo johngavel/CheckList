@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 John J. Gavel
+# Copyright (c) 2026-2027 John J. Gavel
 # SPDX-License-Identifier: MIT
 
 set -euo pipefail
@@ -28,7 +28,7 @@ check_headers() {
         continue
         ;;
     esac
-    if ! head -n 5 "$file" | grep -q "Copyright (c) 2026 John J. Gavel"; then
+    if ! head -n 5 "$file" | grep -q "Copyright (c) 2026-2027 John J. Gavel"; then
       echo "Missing copyright header: $file" >&2
       missing=1
     fi

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 John J. Gavel
+ * Copyright (c) 2026-2027 John J. Gavel
  * SPDX-License-Identifier: MIT
  */
 
@@ -62,7 +62,7 @@ public final class HelpAboutDialog extends JDialog {
             BuildInfo.APP_NAME
                 + " v"
                 + BuildInfo.getVersion()
-                + " — Copyright (c) 2026 John J. Gavel (MIT)");
+                + " — Copyright (c) 2026-2027 John J. Gavel (MIT)");
     header.setFont(
         header.getFont().deriveFont(Font.BOLD, header.getFont().getSize2D() + TITLE_SCALE));
     root.add(header, BorderLayout.NORTH);

@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026-2027 John J. Gavel | SPDX-License-Identifier: MIT -->
 
 # Checklist — End-to-End Acceptance Test Plan (`v1.0.0`)
 

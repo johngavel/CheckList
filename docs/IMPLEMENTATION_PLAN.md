@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026-2027 John J. Gavel | SPDX-License-Identifier: MIT -->
 
 # Checklist — Implementation Plan
 
@@ -86,14 +86,14 @@ sudo apt install -y openjdk-17-jdk fakeroot codespell gradle
    ```
 3. Create `/home/user/Android/Checklist/local.properties` *(gitignored)*:
    ```properties
-   # Copyright (c) 2026 John J. Gavel
+   # Copyright (c) 2026-2027 John J. Gavel
    # SPDX-License-Identifier: MIT
 
    sdk.dir=/home/user/Android/Sdk
    ```
 4. Create `/home/user/Android/Checklist/keystore.properties` *(gitignored, `chmod 600`)*:
    ```properties
-   # Copyright (c) 2026 John J. Gavel
+   # Copyright (c) 2026-2027 John J. Gavel
    # SPDX-License-Identifier: MIT
 
    storeFile=/home/user/.config/checklist-signing/release.jks

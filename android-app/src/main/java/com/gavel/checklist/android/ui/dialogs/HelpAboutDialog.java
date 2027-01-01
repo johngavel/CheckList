@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 John J. Gavel
+ * Copyright (c) 2026-2027 John J. Gavel
  * SPDX-License-Identifier: MIT
  */
 
@@ -82,7 +82,7 @@ public final class HelpAboutDialog {
     return BuildInfo.APP_NAME
         + " v"
         + BuildInfo.getVersion()
-        + "\nCopyright (c) 2026 John J. Gavel — MIT License\n\n"
+        + "\nCopyright (c) 2026-2027 John J. Gavel — MIT License\n\n"
         + "Multi-stage waterfall task tracker with recurring schedules, templates, "
         + "notes, yearly log export, and optional Google Drive sync (/GavelChecklistData/).";
   }

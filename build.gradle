@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 John J. Gavel
+ * Copyright (c) 2026-2027 John J. Gavel
  * SPDX-License-Identifier: MIT
  */
 
@@ -50,7 +50,7 @@ spotless {
     trimTrailingWhitespace()
     endWithNewline()
     licenseHeader(
-      '/*\n * Copyright (c) 2026 John J. Gavel\n * SPDX-License-Identifier: MIT\n */\n\n',
+      '/*\n * Copyright (c) 2026-2027 John J. Gavel\n * SPDX-License-Identifier: MIT\n */\n\n',
       '(plugins|pluginManagement|import|rootProject|def|ext|dependencies|android)'
     )
   }
@@ -64,7 +64,7 @@ subprojects { sub ->
       target 'src/**/*.java'
       googleJavaFormat('1.24.0')
       licenseHeader(
-        '/*\n * Copyright (c) 2026 John J. Gavel\n * SPDX-License-Identifier: MIT\n */\n\n'
+        '/*\n * Copyright (c) 2026-2027 John J. Gavel\n * SPDX-License-Identifier: MIT\n */\n\n'
       )
     }
     groovyGradle {
@@ -73,7 +73,7 @@ subprojects { sub ->
       trimTrailingWhitespace()
       endWithNewline()
       licenseHeader(
-        '/*\n * Copyright (c) 2026 John J. Gavel\n * SPDX-License-Identifier: MIT\n */\n\n',
+        '/*\n * Copyright (c) 2026-2027 John J. Gavel\n * SPDX-License-Identifier: MIT\n */\n\n',
         '(plugins|import|dependencies|android|java|application|shadowJar|spotbugs|jacoco)'
       )
     }
@@ -252,7 +252,7 @@ ext.renderBundledNoticesText = { String title, List<Map<String, String>> entries
   def sb = new StringBuilder()
   sb.append("${title} — Third-Party Open-Source Notices\n")
   sb.append("==========================================================\n\n")
-  sb.append("Application License: MIT License — Copyright (c) 2026 John J. Gavel\n\n")
+  sb.append("Application License: MIT License — Copyright (c) 2026-2027 John J. Gavel\n\n")
   sb.append("Bundled Runtime Libraries (${entries.size()}):\n")
   entries.each { e ->
     sb.append("- ${e.coord} | ${e.license} | Copyright (c) ${e.owner}\n")
@@ -289,7 +289,7 @@ ext.renderBundledNoticesText = { String title, List<Map<String, String>> entries
 
 def renderThirdPartyNoticesMarkdown = { List<Map<String, String>> androidEntries, List<Map<String, String>> desktopEntries ->
   def sb = new StringBuilder()
-  sb.append("<!-- Copyright (c) 2026 John J. Gavel | SPDX-License-Identifier: MIT -->\n\n")
+  sb.append("<!-- Copyright (c) 2026-2027 John J. Gavel | SPDX-License-Identifier: MIT -->\n\n")
   sb.append("# Third-Party Open-Source Notices\n\n")
   sb.append("**Cascade Checklist** (`com.gavel.checklist`) is licensed under the [MIT License](LICENSE).\n\n")
   sb.append("Distributed **Android** builds (`APK` / `AAB`) include **${androidEntries.size()}** third-party open-source runtime libraries (direct and transitive, verified from `:android-app` `releaseRuntimeClasspath` Maven POMs):\n\n")
