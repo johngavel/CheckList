@@ -175,6 +175,37 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
 | `TEST-UI-01` | Verified | Low | Tests / QA | Android UI mockup snapshots added for all 11 Activities (16 PNGs); Desktop UI mockups added (`DesktopUiMockupTest`) | `v0.1.8` | `v0.1.9` |
 | `BUG-CORE-43` | Verified | High | Core / Sync | Copy shared project and its items into a private project for the current user when owner leaves or Drive folder access is revoked/trashed | `v0.1.8` | `v0.1.9` |
 | `BUG-DESK-32` | Verified | Medium | Desktop UI | Upgrade Desktop `RecurringTasksDialog` to collapsible Category cards with Project/Category filters for parity with Android | `v0.1.8` | `v0.1.9` |
+| `REQ-04` | Open | High | Requirements / Spec | Mixed-project template sync requirement (`REQUIREMENTS.md:109`) contradicts `SyncCollections.isSingleSharedTemplate` (keeps mixed templates in personal Drive) | `v0.1.9` | — |
+| `REQ-05` | Open | Medium | Requirements / Spec | `REQUIREMENTS.md` §4 & `TEST_PLAN.md` §2.3 still describe horizontal `DUE | PROJECT | TASK` rows on Android portrait (contradicting Option C `< 520dp` layout) and simplify `RecurringTask` `nextRunDate` rules | `v0.1.9` | — |
+| `REQ-06` | Open | Medium | Requirements / Spec | `REQUIREMENTS.md` §6.2 / `DESIGN.md` §7.3 claim `release.yml` stamps from Git tag (it reads `gradle.properties`); `README.md` cites wrong `.deb` filename (`-1_amd64.deb`); `snap/snapcraft.yaml` stale at `0.1.6`; `PRIVACY_POLICY.md` omits collaborator email permission API submission | `v0.1.9` | — |
+| `DESIGN-09` | Open | High | Design / Architecture | `TRACEABILITY_MATRIX.md` §2 has 3 nonexistent/stale symbol names (`AndroidSyncController.disconnectDrive`, `ValidationUtils.normalizeNotes`, stale `MainActivityTest` method) and 4 wrong test counts; `TEST_PLAN.md` omits `v0.1.9` owner-leave recovery & Recurring card checks | `v0.1.9` | — |
+| `DESIGN-10` | Open | Medium | Design / Architecture | `DESIGN.md` retains stale details across §1.2–§7.3 (Android Checkstyle/PMD/SpotBugs omitted from §7.2, JaCoCo/`verifyThirdPartyNotices`/`-PrequireReleaseSigning` omitted, `Theme.MaterialComponents.DayNight`, stale `SyncWorker` & static 4-library license list, `SharedCategorySync`/`DriveIoSupport` attribution, `JsonStore` write order, `CompletionReceipt.logYear`, Play Store deferred note) | `v0.1.9` | — |
+| `BUG-CORE-44` | Open | Critical | Core / Sync | Owner-leave recovery (`deleted` `project.json` descriptor) silently skips copying collaborator entities (`resolveDescriptor` writes `deleted=true` before `copySharedProjectToPrivate` checks `!p.deleted()`) and follow-up cleanup permanently deletes local data | `v0.1.9` | — |
+| `BUG-CORE-45` | Open | High | Core / Sync | Revoked/trashed shared Drive folder bypasses private-copy recovery when collaborator created any file inside the folder (`listFileEntries` returns non-empty HTTP 200, skipping `inspectFolder` and failing on `createJsonFileWithMeta`) | `v0.1.9` | — |
+| `BUG-CORE-46` | Open | High | Core / Sync | `SharedProjectRecovery.notifyOwnerLeaving()` uses raw `now` without checking remote `project.json` `updatedAt` (clock skew/tie drops `deleted=true`) and lacks `syncMonitor` coordination with concurrent `syncNow()` | `v0.1.9` | — |
+| `BUG-CORE-47` | Open | Medium | Core / Sync | Post-recovery personal follow-up sync is skipped during coalesced retries (`!coalescedRetry`), `runRecurrenceAndUpload()` uses stale pre-conversion `sharedProjectIds`, and `copySharedProjectToPrivate()` generates random UUIDs instead of deterministic IDs | `v0.1.9` | — |
+| `BUG-DESK-33` | Open | High | Desktop UI | `DesktopOAuthTokenProvider.connectInteractive()` does not clear cached `USER_KEY` before `authorize(USER_KEY)`, so `"Reconnect Google Drive"` returns the cached revoked/expired token without launching the browser | `v0.1.9` | — |
+| `BUG-DESK-34` | Open | High | Desktop UI | `SettingsDialog.applyLiveStatus()` ignores `needsReauthentication()`, and `DesktopSyncController.connectDrive()` overwrites `lastBannerState` to `LOCAL_ONLY` on failed/cancelled reconnect | `v0.1.9` | — |
+| `BUG-DESK-35` | Open | High | Desktop UI | `ProjectsDialog.leaveSelected()` executes blocking Google Drive HTTPS calls (`notifyOwnerLeavingSharedProject`) synchronously on the Swing EDT instead of a background `SwingWorker` | `v0.1.9` | — |
+| `BUG-DESK-36` | Open | High | Desktop UI | Uncaught `IllegalArgumentException` leaks to Swing EDT on Desktop task complete/delete/undo (`MainFrame`) and secondary dialog deletes (`NotesDialog`, `RecurringTasksDialog`, `TemplatesDialog`) | `v0.1.9` | — |
+| `BUG-DESK-37` | Open | Medium | Desktop UI | Desktop `RecurringTasksDialog` uses ephemeral local `HashSet` instead of sharing persisted `DesktopSettings.collapsedCategoryIds()` with `MainFrame` | `v0.1.9` | — |
+| `BUG-DESK-38` | Open | Medium | Desktop UI | `RecurringSectionPanel` title clicks swallowed by `ToolTipManager`, long titles compress `NEXT RUN`/`FREQUENCY` columns below headers, and `RecurringTasksDialog.refreshList()` leaves filtered-out schedule selected | `v0.1.9` | — |
+| `BUG-AND-58` | Open | High | Android UI | Activity transition `onStop()` unconditionally clears `SyncStatusListener`/`secondaryListener`, freezing `MainActivity` sync banner and dropping live updates; `ProjectsActivity`/`SettingsActivity` double-dispatch callbacks | `v0.1.9` | — |
+| `BUG-AND-59` | Open | High | Android UI | Uncaught `IllegalArgumentException` crash on Delete inside `v0.1.9` Android Notes (`NotesDialog.java:354-364`) and Recurring Tasks (`RecurringDialogSupport.java:53-61`) edit dialogs | `v0.1.9` | — |
+| `BUG-AND-60` | Open | High | Android UI | Owner-leave race in `AndroidSyncSupport.runLeaveShared` releases `engineLock` (and omits `SyncSlotTracker`) before `leaveSharedProject()`; `ProjectsDialogSupport.confirmLeave()` lacks busy-state and `isContextAlive` guards | `v0.1.9` | — |
+| `BUG-AND-61` | Open | High | Android UI | `SyncSlotTracker` non-atomic `shouldContinueCoalescedLoop()`/`finishForeground()` can drop coalesced follow-up syncs, and `tryBeginWorker()` does not check `workerSyncInFlight` (allowing overlapping `DriveSyncWorker` runs) | `v0.1.9` | — |
+| `BUG-AND-62` | Open | High | Android UI | `TemplateDetailActivity` omits `existing.id()` from `onSaveInstanceState()`, so rotating after `Apply` on a new template causes duplicate-name failure on subsequent Save/Apply | `v0.1.9` | — |
+| `BUG-AND-63` | Open | Medium | Android UI | Background resume onto a secondary screen skips Drive sync (`onActivityStart(false, false)`), and `triggerSyncNow()` does not clear `pendingSecondaryEdits` (causing redundant sync on return) | `v0.1.9` | — |
+| `BUG-AND-64` | Open | Medium | Android UI | `SettingsActivity.onStart()` unconditionally calls `reconcileIfSignedOut()`, silently disabling Drive sync on scope upgrade (`drive.file` -> `drive`) or auth-expired states | `v0.1.9` | — |
+| `BUG-AND-65` | Open | Medium | Android UI | Rotating `MainActivity` while a delivered `ShareProjectResult` dialog is open discards the link/ID and reopens legacy `ProjectsDialog`; rotating while **Apply Template** dialog is open dismisses it and loses Override Project | `v0.1.9` | — |
+| `BUG-AND-66` | Open | Medium | Android UI | Disabled `Undo` and `Sync Now` toolbar icons on `MainActivity` render at 100% opacity, and `item_category_manage_card.xml` `↑`/`↓` buttons (`insetTop/Bottom=0dp`) stick out 12dp taller than sibling `Edit`/`Insert` buttons | `v0.1.9` | — |
+| `BUG-AND-67` | Open | Medium | Android UI | Fixed narrow columns truncate 6 of 10 Recurring Frequency pills inside `84dp` (`item_recurring_row.xml`) and risk clipping `w520dp` Due Dates (`74dp`) at >1.0x font scale | `v0.1.9` | — |
+| `BUG-AND-68` | Open | Low | Android UI | UI/accessibility polish from mockups (Dark Mode `OutlinedButton`/dialog text contrast `3.55:1` < WCAG AA `4.5:1`, non-wrapping `item_template_card.xml` buttons, sub-`48dp` filter spinners/checkbox, missing `layout_marginEnd` before badges, circular vs `8dp` `↑`/`↓` buttons, `/GavelChecklistData/` split wrap, Quick Help missing owner-leave recovery) | `v0.1.9` | — |
+| `BUG-AND-69` | Open | Low | Android UI | `TextViewerActivity` still reads `Source.LICENSES` synchronously on UI thread (dead `readSourceAsync` branch & unused `open()`/`EXTRA_BODY`), and dead legacy popup dialog classes + unused `MainActivity` SAF/Sign-In launchers remain in `src/main` | `v0.1.9` | — |
+| `TEST-UI-02` | Open | Low | Tests / QA | `DesktopUiMockupTest` only renders bare `CategorySectionPanel`/`RecurringSectionPanel` cards instead of full `MainFrame`/`RecurringTasksDialog` chrome, and `UiMockupTest`'s raw `item_category_header.png`/`item_task_row.png` use stale sample formatting | `v0.1.9` | — |
+| `BUILD-01` | Open | Low | Build / CI | Update copyright year from `2026` to `2026-2027` across `LICENSE`, Spotless/CI header gates, source/doc files, and Help/About text | `v0.1.9` | — |
+| `BUG-DESK-39` | Open | Medium | Desktop UI | No immediate visual progress feedback when clicking Sync (`MainFrame` & `SettingsDialog` lack progress bar, `"Syncing..."` button text, and second-level timestamp) | `v0.1.9` | — |
+| `BUG-AND-70` | Open | Medium | Android UI | No immediate visual progress feedback when tapping Sync (`MainActivity` & `SettingsActivity` lack toolbar spinner, top progress bar, `"Syncing..."` button text, and second-level timestamp) | `v0.1.9` | — |
 
 ---
 
@@ -198,6 +229,388 @@ Local tracker for bugs, regressions, design mismatches, test gaps, and UI/UX iss
   - Additionally, `DriveHttpClient` calls (`getFileMetadata`, `listFileEntries`, `downloadFileContent`, `createJsonFileWithMeta`, `updateJsonFileWithMeta`, `grantFolderWriterPermission`, `isFolderAlive`) do not pass `supportsAllDrives=true` / `includeItemsFromAllDrives=true`, which is also needed if a shared folder lives in a Google Workspace Shared Drive.
   - Candidate fix paths to decide before implementing: (A) integrate Google Drive Picker so the collaborator explicitly grants `drive.file` access to the shared folder while keeping the non-sensitive scope, or (B) upgrade OAuth scope to `https://www.googleapis.com/auth/drive` (requires re-authentication and Google restricted-scope verification if publishing publicly, though works in GCP Testing mode for up to 100 test users), plus adding `supportsAllDrives=true` / `includeItemsFromAllDrives=true` in `DriveHttpClient`.
 - **Resolution:** Replaced `ChecklistConstants.DRIVE_FILE_SCOPE` (`drive.file`) with `ChecklistConstants.DRIVE_SCOPE` (`https://www.googleapis.com/auth/drive`) across `sync-core`, `desktop-app` (`DesktopOAuthTokenProvider`, bumping `USER_KEY` to `desktop-user-drive` so stale `drive.file` tokens re-consent), and `android-app` (`AndroidOAuthTokenProvider`), and added `supportsAllDrives=true` (plus `includeItemsFromAllDrives=true` on `listFileEntries`) across `DriveHttpClient` endpoints. Added unit tests in `SharedProjectEdgeCasesTest.driveScopeAndSharedDriveParams_coverSharedFolderRequests` and `AndroidSyncBugFixesTest`. *(Awaiting live two-account verification after updating GCP OAuth Consent Screen to `.../auth/drive`, adding the collaborator under Test Users, and reconnecting Drive on both devices.)*
+
+### REQ-04 — Mixed-project template sync requirement contradicts `SyncCollections.isSingleSharedTemplate`
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Requirements / Spec
+- **Found In:** `v0.1.9`
+- **Location:** `docs/REQUIREMENTS.md:109`, `docs/DESIGN.md:404`, `sync-core/src/main/java/com/gavel/checklist/core/sync/SyncCollections.java:108-120, 173-181`, `sync-core/src/main/java/com/gavel/checklist/core/sync/SharedPartitionSync.java:107-121`
+- **Expected:** Documentation and `sync-core` agree on how templates with items spanning multiple projects sync.
+- **Actual:** `docs/REQUIREMENTS.md:109` (`§3.1`) states *"mixed-project templates are partitioned into their respective project spaces"*, whereas `SyncCollections.isSingleSharedTemplate(tpl, sharedIds)` returns `true` only when all items in a `TaskTemplate` belong to a single shared project. Mixed-project templates sync solely to personal `/GavelChecklistData/templates.json`.
+- **Root Cause / Notes:** `SyncCoreRobustnessTest.java:140-152` explicitly tests the single-shared-project rule, while `REQUIREMENTS.md` was worded assuming per-item partitioning.
+- **Decision:** Update `REQUIREMENTS.md` and `DESIGN.md` to codify the implemented single-shared-project template rule (mixed-project templates stay solely in personal `/GavelChecklistData/templates.json`).
+- **Resolution:** *(fill when fixed)*
+
+### REQ-05 — `REQUIREMENTS.md` §4 & `TEST_PLAN.md` §2.3 still specify horizontal `DUE | PROJECT | TASK` rows on Android portrait and simplify `RecurringTask` `nextRunDate` rules
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Requirements / Spec
+- **Found In:** `v0.1.9`
+- **Location:** `docs/REQUIREMENTS.md:64, 122`, `docs/DESIGN.md:289`, `docs/TEST_PLAN.md:42`, `android-app/src/main/res/layout/item_task_row.xml:36-85`, `sync-core/src/main/java/com/gavel/checklist/core/service/ScheduleAndNoteService.java:48-105`, `sync-core/src/main/java/com/gavel/checklist/core/service/RecurrenceEngine.java:75-124`
+- **Expected:** Requirements and manual test plan reflect Android's Option C portrait `< 520dp` two-line task row layout (vs. horizontal `w520dp` table) and accurate `RecurringTask` `nextRunDate` initialization/edit semantics.
+- **Actual:** `REQUIREMENTS.md:122` specifies *"uniform horizontal task rows (`Check Circle | Due Date | Project | Task`)"* and `TEST_PLAN.md:42` directs testers to inspect *"DUE | PROJECT | TASK horizontal task rows"* on portrait phones, whereas portrait `< 520dp` renders a two-line Option C layout and hides undated `—` badges. Additionally, `REQUIREMENTS.md:64` and `DESIGN.md:289` omit `WEEKDAYS` weekend-to-Monday `initialNextRunDate` adjustment and frequency-only edit recalculation via `nextRunOnOrAfter`.
+- **Root Cause / Notes:** Option C portrait layout (`BUG-AND-56`) and recurrence helpers were updated without adjusting `REQUIREMENTS.md §4`/`§2.4` and `TEST_PLAN.md §2.3`.
+- **Resolution:** *(fill when fixed)*
+
+### REQ-06 — Stale release/packaging metadata (`release.yml` version stamping, `README.md` `.deb` name, `snapcraft.yaml`, `PRIVACY_POLICY.md` collaborator email disclosure)
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Requirements / Spec
+- **Found In:** `v0.1.9`
+- **Location:** `docs/REQUIREMENTS.md:150, 154, 156, 160-161`, `docs/DESIGN.md:501, 503, 509`, `.github/workflows/release.yml:62-120`, `README.md:15, 50-63`, `snap/snapcraft.yaml:6`, `docs/PRIVACY_POLICY.md:16-22`
+- **Expected:** CI/CD docs, packaging manifests, `README.md`, and `PRIVACY_POLICY.md` match actual build scripts and API calls.
+- **Actual:** `REQUIREMENTS.md:161` and `DESIGN.md:509` claim `release.yml` stamps artifacts from the Git tag version, whereas `release.yml` reads `gradle.properties`; `REQUIREMENTS.md:150, 154, 156, 160` omit `verifyThirdPartyNotices`, JaCoCo `generateCoverageBadge`, `ci.sh`-only `buildNumber` increment, and Windows `.msi` output; `README.md:15` lists `cascade-checklist_<version>-1_amd64.deb` (actual is `cascade-checklist_0.1.9_amd64.deb`) and omits `docs/TEST_PLAN.md`; `snap/snapcraft.yaml:6` is still `'0.1.6'`; `PRIVACY_POLICY.md:16-22` omits that **Share Project** sends collaborator emails to Google Drive's Permissions API.
+- **Root Cause / Notes:** Packaging and privacy metadata were not updated alongside `v0.1.9` changes.
+- **Decision:** Keep `gradle.properties` as the single source of truth for `appVersion`, add a tag-matches-`gradle.properties` check in `.github/workflows/release.yml`, and bump `snap/snapcraft.yaml` alongside `gradle.properties` on each release.
+- **Resolution:** *(fill when fixed)*
+
+### DESIGN-09 — `TRACEABILITY_MATRIX.md` §2 contains 3 nonexistent/stale symbol names and 4 wrong test counts; `TEST_PLAN.md` misses `v0.1.9` checks
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Design / Architecture
+- **Found In:** `v0.1.9`
+- **Location:** `docs/TRACEABILITY_MATRIX.md:27, 30-32, 38, 40, 47`, `docs/TEST_PLAN.md:54, 70`
+- **Expected:** `TRACEABILITY_MATRIX.md` §2 cites exact existing symbols and current test counts, and `TEST_PLAN.md` covers `v0.1.9` manual checks.
+- **Actual:** `TRACEABILITY_MATRIX.md` cites nonexistent `AndroidSyncController.disconnectDrive` (actual: `disableDriveSync()`), `ValidationUtils.normalizeNotes` (actual: `requireNoteContent`), and `MainActivityTest.templatesDialog_newTemplateAddItemAndSave_succeedsWithoutCrash` (actual: `...AddReorderEditAndSave_...`), plus stale test counts (`WaterfallValidatorTest` 3->4, `MainActivityTest` 3->4, `SharedProjectEdgeCasesTest` 4->6, `JsonStoreAndSeedDataTest` 3->4). `TEST_PLAN.md` omits manual checks for Owner-Leave/Revoked-Folder Recovery and Recurring Category cards/filters.
+- **Root Cause / Notes:** §2 rows in `TRACEABILITY_MATRIX.md` were not re-verified when §1 totals were updated.
+- **Resolution:** *(fill when fixed)*
+
+### DESIGN-10 — `DESIGN.md` retains stale class/theme/build details across §1.2–§7.3
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Design / Architecture
+- **Found In:** `v0.1.9`
+- **Location:** `docs/DESIGN.md:30, 40, 74, 82-141, 152, 283, 292, 313, 384, 411-416, 442, 453, 457, 461, 480-512`
+- **Expected:** `DESIGN.md` accurately reflects `v0.1.9` classes, theme parent (`Theme.Material3.DayNight.NoActionBar`), `SharedCategorySync`/`DriveIoSupport`, write order, and CI/CD tooling.
+- **Actual:** §7.2 states Checkstyle/PMD/SpotBugs run only on `:sync-core` and `:desktop-app` (they also run on `:android-app`) and omits JaCoCo `0.8.14`, `generateCoverageBadge`, `verifyThirdPartyNotices`, `-PrequireReleaseSigning=true`, and `compileSdk = 36`; §7.3 omits the deferred Play Store note; §6.2 cites `Theme.MaterialComponents.DayNight` instead of `Theme.Material3.DayNight.NoActionBar` and omits `w520dp` conditions; §5.5 misattributes `SharedCategorySync` to `SyncMerger` and omits `DriveIoSupport.uploadJsonWithRetry` / `ProjectsActivity`; §6.1 cites stale `SyncWorker` and a 4-library static license list instead of `third_party_notices.txt`; §1.2–§1.3 omit several new helper/adapter classes; §3.3–§4 omit `CompletionReceipt.logYear`, reject-only newline validation, and `*.tmp`-before-`.bak` write ordering.
+- **Root Cause / Notes:** Partial updates to `DESIGN.md` left older sections out of sync.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-CORE-44 — Owner-leave recovery (`deleted` `project.json` descriptor) silently skips copying collaborator entities and permanently deletes local data
+
+- **Status:** Open
+- **Severity:** Critical
+- **Area:** Core / Sync
+- **Found In:** `v0.1.9`
+- **Location:** `sync-core/src/main/java/com/gavel/checklist/core/sync/SharedProjectSync.java:155-159, 212-227`, `sync-core/src/main/java/com/gavel/checklist/core/sync/SharedProjectRecovery.java:101-131`, `sync-core/src/main/java/com/gavel/checklist/core/sync/DriveSyncEngine.java:183, 208-215`
+- **Expected:** When the owner uploads `deleted = true` to `project.json`, the collaborator's local shared project and all its tasks, recurring tasks, notes, templates, and logs are copied into a new private project.
+- **Actual:** `SharedProjectSync.resolveDescriptor()` merges the remote `deleted = true` descriptor and immediately writes `deleted = true` to local `projects.json` before `SharedProjectRecovery.convertToPrivate()` runs. `copySharedProjectToPrivate()` then calls `findProject()` which requires `!p.deleted()`, returns `null`, and exits without copying anything; `DriveSyncEngine` then schedules a follow-up pass where `cleanupDeletedSharedProjects()` permanently wipes all local items for that project.
+- **Root Cause / Notes:** `resolveDescriptor()` persisted `deleted = true` prematurely before checking whether the project was active locally and needed private-copy conversion.
+- **Decision:** Option A: Leaving a shared project presents two choices — **"Unshare (Keep Private Copy)"** vs. **"Leave & Remove Locally"**. If the caller owns the Drive folder, either option sends a best-effort remote tombstone notification (warning briefly if offline) so collaborators automatically recover a private copy too.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-CORE-45 — Revoked/trashed shared Drive folder bypasses private-copy recovery when collaborator created any file inside the folder
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Core / Sync
+- **Found In:** `v0.1.9`
+- **Location:** `sync-core/src/main/java/com/gavel/checklist/core/sync/SharedProjectSync.java:142-167`
+- **Expected:** Revoking collaborator access or trashing the shared Drive folder triggers private-copy recovery even if the collaborator created files (e.g., `notes.json`, `completed-<YYYY>.json`) inside the folder.
+- **Actual:** Google Drive `listFileEntries(folderId)` returns HTTP 200 containing the collaborator-owned files without `project.json`, bypassing both the 403/404 `catch` and `remoteFiles.isEmpty() && !inspectFolder(folderId).accessible()`. `syncProjectDescriptor()` then tries `createJsonFileWithMeta` for `project.json` against the revoked/trashed folder and fails with HTTP 403/404 outside recovery.
+- **Root Cause / Notes:** Folder accessibility was only checked when `remoteFiles.isEmpty()`, not when `project.json` is absent or when descriptor/partition sync hits 403/404.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-CORE-46 — `SharedProjectRecovery.notifyOwnerLeaving()` uses raw `now` (clock-skew/tie overwrites deletion) and lacks `syncMonitor` coordination
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Core / Sync
+- **Found In:** `v0.1.9`
+- **Location:** `sync-core/src/main/java/com/gavel/checklist/core/sync/SharedProjectRecovery.java:74-99`, `sync-core/src/main/java/com/gavel/checklist/core/sync/DriveSyncEngine.java:107-116`, `sync-core/src/main/java/com/gavel/checklist/core/sync/SyncMerger.java:323-328`
+- **Expected:** Owner-leave descriptor upload uses a strictly newer timestamp than any remote/local descriptor and coordinates with `DriveSyncEngine`'s `syncMonitor` so a concurrent `syncNow()` cannot convert the owner's own project to private.
+- **Actual:** `notifyOwnerLeaving()` sets `updatedAt = now` without comparing against remote `project.json` (ties/clock skew favor non-deleted in `SyncMerger.mergeById`), and `notifyOwnerLeavingSharedProject()` runs outside `syncMonitor`, racing concurrent `syncNow()` passes.
+- **Root Cause / Notes:** Unlike `SharedProjectSync.computeJoinTimestamp()`, `notifyOwnerLeaving()` did not clamp `updatedAt` past remote timestamps or serialize with `syncMonitor`.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-CORE-47 — Post-recovery personal follow-up sync skipped on coalesced retries, stale `sharedProjectIds` in recurrence, and random UUIDs on two-device recovery
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Core / Sync
+- **Found In:** `v0.1.9`
+- **Location:** `sync-core/src/main/java/com/gavel/checklist/core/sync/DriveSyncEngine.java:184-196, 208-215`, `sync-core/src/main/java/com/gavel/checklist/core/sync/SharedProjectRecovery.java:101-131`
+- **Expected:** Follow-up personal sync always runs after private-copy conversion (even during coalesced retries), `runRecurrenceAndUpload()` excludes converted projects or waits for personal sync, and two collaborator devices recovering offline produce deterministic IDs without duplicating items.
+- **Actual:** `markSyncPendingIfConverted()` skips follow-up when `coalescedRetry` is true; `sharedProjectIds` is captured before `syncAllSharedProjects()`; and `copySharedProjectToPrivate()` generates `UUID.randomUUID()` IDs for copied entities.
+- **Root Cause / Notes:** Follow-up sync flag and `sharedProjectIds` snapshot were not updated after mid-pass conversion, and recovery did not use deterministic UUIDs.
+- **Decision:** Use deterministic UUIDs (e.g., `UUID.nameUUIDFromBytes("private-copy:" + sharedProjectId + ":" + oldId)`) in `SharedProjectRecovery.copySharedProjectToPrivate()` so two personal devices recovering offline merge cleanly without duplicating items.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-33 — `DesktopOAuthTokenProvider.connectInteractive()` fails to re-authenticate revoked or 7-day-expired refresh tokens
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Desktop UI
+- **Found In:** `v0.1.9`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/sync/DesktopOAuthTokenProvider.java:173-204`
+- **Expected:** Clicking **Reconnect Google Drive** clears any cached revoked/expired credential for `USER_KEY` and launches the browser OAuth consent flow.
+- **Actual:** `connectInteractive()` calls `AuthorizationCodeInstalledApp.authorize(USER_KEY)` without deleting the cached `USER_KEY` credential first, so `authorize()` returns the stale cached credential immediately without opening the browser, causing an endless `AUTH_REQUIRED` loop.
+- **Root Cause / Notes:** `AuthorizationCodeInstalledApp` only launches the browser when `StoredCredential` has no refresh token for `USER_KEY`.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-34 — `SettingsDialog.applyLiveStatus()` ignores `needsReauthentication()` and `connectDrive()` overwrites `lastBannerState` to `LOCAL_ONLY` on failed/cancelled reconnect
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Desktop UI
+- **Found In:** `v0.1.9`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/SettingsDialog.java:99-109`, `desktop-app/src/main/java/com/gavel/checklist/desktop/sync/DesktopSyncController.java:114-118, 192-212`
+- **Expected:** Live `AUTH_REQUIRED` updates enable `"Reconnect Google Drive"` in `SettingsDialog`, and cancelling/failing a reconnect when sync is already enabled preserves `AUTH_REQUIRED` rather than reverting `lastBannerState` to `LOCAL_ONLY`.
+- **Actual:** `SettingsDialog.applyLiveStatus()` leaves `connectBtn` disabled whenever `isSyncEnabled()` is true, and `DesktopSyncController.connectDrive()` calls `notifyStatus(LOCAL_ONLY, "Local-only")` on error even when `isSyncEnabled()` is true.
+- **Root Cause / Notes:** `applyLiveStatus()` was not updated alongside `refreshState()`, and `connectDrive()` assumed initial setup failure rather than reconnect failure.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-35 — `ProjectsDialog.leaveSelected()` executes blocking Google Drive HTTPS calls synchronously on the Swing EDT
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Desktop UI
+- **Found In:** `v0.1.9`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/ProjectsDialog.java:328-337`, `desktop-app/src/main/java/com/gavel/checklist/desktop/sync/DesktopSyncController.java:122-127`
+- **Expected:** Leaving a shared project runs `notifyOwnerLeavingSharedProject` on a background `SwingWorker` (like `shareProject`/`joinSharedProject`) so the Desktop UI never freezes.
+- **Actual:** `ProjectsDialog.leaveSelected()` calls `syncController.leaveSharedProject(projectId)` directly on the Swing EDT, performing up to 3 blocking OkHttp requests synchronously.
+- **Root Cause / Notes:** `leaveSelected()` was wired synchronously instead of using `runBackground()`.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-36 — Uncaught `IllegalArgumentException` leaks to Swing EDT on Desktop task complete/delete/undo and secondary dialog deletes
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Desktop UI
+- **Found In:** `v0.1.9`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/MainFrame.java:318-350`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/NotesDialog.java:310-321`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/RecurringTasksDialog.java:340-353`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/TemplatesDialog.java:355-370`
+- **Expected:** Completing an orphaned task or deleting/undoing an entity removed by background sync catches `IllegalArgumentException`, displays a user-friendly error, and refreshes the UI.
+- **Actual:** `MainFrame` (`completeTaskDirect`, `deleteSelectedTask`, `performUndo`) and `NotesDialog`/`RecurringTasksDialog`/`TemplatesDialog` delete handlers only catch `IOException` (plus `IllegalStateException` on undo), letting `IllegalArgumentException` escape uncaught onto the Swing EDT.
+- **Root Cause / Notes:** Missing `IllegalArgumentException` catch parity with Android (`BUG-AND-31`).
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-37 — Desktop `RecurringTasksDialog` does not share or persist collapsed Category state with `MainFrame`
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Desktop UI
+- **Found In:** `v0.1.9`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/RecurringTasksDialog.java:62, 267-274`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/MainFrameChrome.java:203-207`
+- **Expected:** Desktop `RecurringTasksDialog` reads and persists collapsed category IDs via `DesktopSettings` shared with `MainFrame`.
+- **Actual:** `RecurringTasksDialog` uses a dialog-local ephemeral `Set<String> collapsedCategoryIds = new HashSet<>()` that resets whenever the dialog closes.
+- **Root Cause / Notes:** `MainFrameChrome` did not pass `DesktopSettings` / persistence callback into `RecurringTasksDialog`.
+- **Decision:** Confirmed: Desktop `RecurringTasksDialog` must share persisted `collapsedCategoryIds` with `MainFrame` via `DesktopSettings`, matching Android `RecurringTasksActivity`.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-38 — `RecurringSectionPanel` title clicks swallowed by `ToolTipManager`, long titles compress columns, and filter changes leave hidden schedules selected
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Desktop UI
+- **Found In:** `v0.1.9`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/RecurringSectionPanel.java:187-240`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/RecurringTasksDialog.java:210-225`
+- **Expected:** Clicking anywhere on a recurring schedule row (including its title) selects it, long titles ellipsize without compressing `NEXT RUN`/`FREQUENCY` columns, and filtering out a selected schedule clears `selectedScheduleId`.
+- **Actual:** `titleLabel.setToolTipText(...)` causes `ToolTipManager` to swallow clicks when the mouse listener is only on `row` (not attached recursively via `TaskRowSupport.attachRowMouseListener`), missing `minimumSize(0, ROW_HEIGHT)` shrinks fixed columns on long titles, and `refreshList()` does not clear `selectedScheduleId` when filtered out.
+- **Root Cause / Notes:** `RecurringSectionPanel` omitted recursive mouse listeners, `minimumSize(0, ROW_HEIGHT)`, and selection pruning on filter.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-58 — Activity transition `onStop()` clobbers live `SyncStatusListener`/`secondaryListener` and double-dispatches callbacks
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/sync/AndroidSyncController.java:93-102, 326`, `android-app/src/main/java/com/gavel/checklist/android/sync/AndroidSyncSupport.java:43-64`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/BaseScreenActivity.java:71-87`, `ProjectsActivity.java:39-55`, `SettingsActivity.java:69-92`, `MainActivity.java:108-126`
+- **Expected:** Returning from `ProjectsActivity`/`SettingsActivity` to `MainActivity` or navigating between two secondary screens (`TemplatesActivity <-> TemplateDetailActivity`, `HelpAboutActivity <-> TextViewerActivity`) keeps the active screen's sync listener registered without double-dispatching.
+- **Actual:** Because `B.onStart()` runs before `A.onStop()`, unconditional `setListener(null)` / `setSecondaryListener(null)` in `onStop()` wipes the newly active screen's listener, freezing `MainActivity`'s sync banner and dropping live updates; rotating `ProjectsActivity`/`SettingsActivity` registers the same instance in both slots, firing `refreshContent()` twice per event.
+- **Root Cause / Notes:** Listener clear calls in `onStop()` were not identity-checked (`clearListener(this)`).
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-59 — Uncaught `IllegalArgumentException` crash on Delete inside `v0.1.9` Notes and Recurring Tasks edit dialogs
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/NotesDialog.java:354-364`, `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/RecurringDialogSupport.java:53-61`
+- **Expected:** Deleting a Note or Recurring Task from its edit dialog catches `IllegalArgumentException | IOException` and refreshes the UI if the item was concurrently removed by sync.
+- **Actual:** Both `v0.1.9` neutral `"Delete"` handlers catch only `IOException`, crashing on `IllegalArgumentException`.
+- **Root Cause / Notes:** Regression of `BUG-AND-31` in the new `BUG-AND-50` Delete handlers.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-60 — Owner-leave race in `AndroidSyncSupport.runLeaveShared` and missing busy-state / `isContextAlive` guards in `ProjectsDialogSupport`
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/sync/AndroidSyncSupport.java:120-141`, `AndroidSyncController.java:287-295`, `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/ProjectsDialogSupport.java:74-109`
+- **Expected:** `runLeaveShared` keeps `notifyOwnerLeavingSharedProject` and `leaveSharedProject` under the same `engineLock` + `SyncSlotTracker` slot, and `ProjectsDialogSupport` guards against double-taps and destroyed Activity callbacks.
+- **Actual:** `runLeaveShared` releases `engineLock` between remote tombstone upload and local `leaveSharedProject`, allowing a concurrent worker/sync to clone the owner's own project into a private copy; `confirmLeave()` also dismisses without disabling row buttons or checking `isContextAlive` on `onSuccess`.
+- **Root Cause / Notes:** Remote notification and local deletion were not executed atomically under sync slot coordination.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-61 — `SyncSlotTracker` non-atomic loop exit can drop coalesced follow-up syncs and `tryBeginWorker()` allows overlapping workers
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/sync/SyncSlotTracker.java:27-55`, `android-app/src/main/java/com/gavel/checklist/android/sync/AndroidSyncController.java:191-199`
+- **Expected:** `shouldContinueCoalescedLoop()` clears `foregroundSyncInFlight` atomically when returning `false`, and `tryBeginWorker()` checks `workerSyncInFlight`.
+- **Actual:** A sync request arriving between `shouldContinueCoalescedLoop()` returning `false` and `finishForeground()` sets `followUpSyncPending = true` which `finishForeground()` then overwrites to `false`; `tryBeginWorker()` omits `workerSyncInFlight`, allowing periodic and immediate `DriveSyncWorker` instances to overlap.
+- **Root Cause / Notes:** Check-and-clear of `foregroundSyncInFlight` was split across two synchronized calls, and `tryBeginWorker()` omitted `workerSyncInFlight`.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-62 — `TemplateDetailActivity` loses saved `existing` template ID on rotation after `Apply`
+
+- **Status:** Open
+- **Severity:** High
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/TemplateDetailActivity.java:43, 96-130, 207-232`
+- **Expected:** Rotating `TemplateDetailActivity` after **Apply** saves a brand-new template preserves `existing.id()` so subsequent Save/Apply updates the existing template.
+- **Actual:** `onSaveInstanceState()` saves `STATE_TPL_NAME` and `STATE_TPL_ITEMS_JSON` but not `existing.id()`, so after rotation `existing` reverts to `null` and subsequent Save/Apply fails with a duplicate template name error.
+- **Root Cause / Notes:** `EXTRA_TEMPLATE_ID` from the launch `Intent` remained `null` after inline save during **Apply**.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-63 — Background resume onto a secondary screen skips Drive sync, and `triggerSyncNow()` does not clear `pendingSecondaryEdits`
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/sync/AndroidSyncController.java:106-114, 179-189`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/BaseScreenActivity.java:71-78`
+- **Expected:** Resuming the app from background while on a secondary screen triggers Drive sync, and manual/debounced sync clears `pendingSecondaryEdits` so returning to `MainActivity` does not run a redundant sync.
+- **Actual:** `BaseScreenActivity.onStart()` passes `triggerSyncOnForeground = false`, skipping resume sync when `wasBg` is true; `triggerSyncNow()` leaves `pendingSecondaryEdits = true`.
+- **Root Cause / Notes:** `onActivityStart` ignored `wasBg` when `triggerSyncOnForeground` was `false`.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-64 — `SettingsActivity.onStart()` unconditionally calls `reconcileIfSignedOut()`, silently disabling Drive sync on scope upgrade or expired auth
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/SettingsActivity.java:69-84`, `android-app/src/main/java/com/gavel/checklist/android/sync/AndroidOAuthTokenProvider.java:97-101, 142-155`
+- **Expected:** Opening `SettingsActivity` with an expired token or `v0.1.6` `drive.file` token preserves `syncEnabled` and lets the user reconnect instead of silently disabling sync.
+- **Actual:** `SettingsActivity.onStart()` unconditionally calls `reconcileIfSignedOut()`, which disables Drive sync and clears `connectedEmail` whenever `isConfigured()` is `false`.
+- **Root Cause / Notes:** `reconcileIfSignedOut()` was intended only for cancelled switch-account flows, not normal `SettingsActivity.onStart()`.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-65 — Rotation drops delivered `ShareProjectResult` dialog on `MainActivity` and dismisses **Apply Template** dialog
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/MainActivityDialogRouter.java:132-160, 306-322`, `ProjectsDialog.java:113-134`, `TemplatesActivity.java:25-53`, `TemplateDetailActivity.java:174-182`, `TemplatesApplySupport.java:26-66`
+- **Expected:** Rotating `MainActivity` restores a delivered `ShareProjectResult` dialog without opening legacy `ProjectsDialog`, and rotating `TemplatesActivity`/`TemplateDetailActivity` restores the **Apply Template** dialog with its selected Override Project.
+- **Actual:** `ProjectsDialog.restoreSubDialogFromDraft()` ignores `shareResultFolderId` and opens legacy `ProjectsDialog`; `TemplatesApplySupport` omits `templateId`/`overrideProjectId` from its draft bundle and `TemplatesActivity` never restores dialog drafts.
+- **Root Cause / Notes:** Draft restoration missed standalone `ShareProjectResult` on `MainActivity` and `TemplatesApplySupport` state.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-66 — Disabled `Undo`/`Sync Now` toolbar icons render at 100% opacity, and `CategoriesActivity` `↑`/`↓` buttons are 12dp taller than sibling buttons
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/MainActivityDialogRouter.java:222-235`, `android-app/src/main/res/layout/item_category_manage_card.xml:56-90`
+- **Expected:** Disabled `Undo` and `Sync Now` toolbar icons appear dimmed (`~38%` alpha), and `↑`/`↓` buttons align vertically with sibling `Edit`/`Insert` buttons.
+- **Actual:** Confirmed in `main_populated_tasks.png` and `categories_screen.png`: disabled toolbar icons render at full opacity, and `button_cat_up`/`down` have `insetTop/Bottom="0dp"` while sibling `OutlinedButton` views keep Material 3's default `6dp` insets.
+- **Root Cause / Notes:** `updateToolbarMenuState()` did not dim icon alpha, and `item_category_manage_card.xml` removed insets only on the arrow buttons.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-67 — Fixed narrow columns truncate 6 of 10 Recurring Frequency pills (`84dp`) and risk clipping `w520dp` Due Dates (`74dp`)
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/res/layout/item_recurring_header.xml:94-101`, `item_recurring_row.xml:33-49`, `values/dimens.xml:5`, `layout-w520dp/item_task_row.xml:32-44`
+- **Expected:** All 10 `UiFormatters.FREQUENCY_LABELS` strings fit cleanly in Recurring rows, and `w520dp` Due Date pills have headroom for larger system font scales.
+- **Actual:** `84dp` container (`70dp` inner width) truncates 6 frequency labels (`"Weekdays (Mon-Fri)"`, `"Bi-monthly (2m)"`, `"Quarterly (3m)"`, `"Semi-annual (6m)"`, `"Annual (Yearly)"`, `"Every N days"`), and `col_due_width = 74dp` leaves only ~4dp headroom for `"12/30/2026"` with `6dp` horizontal padding.
+- **Root Cause / Notes:** Fixed pixel/dp column widths sized too tightly for longest labels and font scaling.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-68 — Android UI/accessibility polish from mockups (Dark Mode button contrast, button wrapping, touch targets, margins, and Quick Help parity)
+
+- **Status:** Open
+- **Severity:** Low
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/res/values-night/themes.xml:5`, `values-night/colors.xml:6`, `item_template_card.xml:53-84`, `item_template_item_row.xml:39-60`, `activity_main.xml:72-110`, `activity_list_screen.xml:59-80`, `item_category_header.xml:47`, `item_recurring_header.xml:47`, `item_category_manage_card.xml:23`, `item_project_card.xml:23`, `item_template_card.xml:24`, `strings.xml`
+- **Expected:** Dark Mode `OutlinedButton`/dialog text meets WCAG AA (`4.5:1`), `item_template_card.xml` buttons wrap cleanly, touch targets meet `48dp`, title `TextView`s keep `layout_marginEnd="8dp"` before pills, `item_template_item_row.xml` `↑`/`↓` buttons use `cornerRadius="8dp"`, and Quick Help notes owner-leave private-copy recovery.
+- **Actual:** Dark Mode `colorPrimary = @color/accent` yields `3.55:1` text contrast on `#26292E` instead of `@color/accent_text` (`5.76:1`); `item_template_card.xml` uses a non-wrapping `LinearLayout`; filter spinners/checkbox are `40dp`/`44dp`; titles lack `layout_marginEnd`; `item_template_item_row.xml` renders circular `↑`/`↓` buttons; and `help_about_screen.png` splits `(/GavelChecklistData/)` across lines.
+- **Root Cause / Notes:** Minor visual and accessibility polish items identified across the 16 rendered mockups.
+- **Decision:** Apply `@color/accent_text` (`#60A5FA`, `5.76:1` contrast) to Dark Mode `OutlinedButton` and dialog action text while keeping filled brand buttons `@color/accent` (`#4682B4`).
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-69 — `TextViewerActivity` reads `Source.LICENSES` synchronously on UI thread and dead legacy popup dialog code remains in `src/main`
+
+- **Status:** Open
+- **Severity:** Low
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/ui/screens/TextViewerActivity.java:69-77, 100-135`, `MainActivity.java:53, 72-82, 360-385`, `MainActivityDialogRouter.java:132-166`, `ui/dialogs/{Projects,Categories,Templates,CompletedLog,Settings,HelpAbout}Dialog.java`
+- **Expected:** `TextViewerActivity` loads `Source.LICENSES` off the UI thread (removing dead code) and unreachable legacy popup list classes / unused `MainActivity` SAF & Sign-In launchers are cleaned up.
+- **Actual:** `TextViewerActivity.loadFromSource()` reads `third_party_notices.txt` synchronously on the UI thread (making `if (source == Source.LICENSES)` inside `readSourceAsync()` unreachable), and 6 legacy popup-list dialogs plus unused `MainActivity` launchers remain in `src/main`.
+- **Root Cause / Notes:** Incremental `v0.1.8`–`v0.1.9` full-screen migrations left legacy dialog classes and launchers behind.
+- **Decision:** Remove the 6 unreachable legacy Android full-list popup dialog classes (and unused `MainActivity` SAF/Sign-In launchers), migrating/pruning legacy popup tests as needed.
+- **Resolution:** *(fill when fixed)*
+
+### TEST-UI-02 — `DesktopUiMockupTest` renders bare section panels instead of full window/dialog chrome; `UiMockupTest` row snippets use stale sample formatting
+
+- **Status:** Open
+- **Severity:** Low
+- **Area:** Tests / QA
+- **Found In:** `v0.1.9`
+- **Location:** `desktop-app/src/test/java/com/gavel/checklist/desktop/ui/DesktopUiMockupTest.java`, `android-app/src/test/java/com/gavel/checklist/UiMockupTest.java`
+- **Expected:** Desktop mockup snapshots cover full `MainFrame` / `RecurringTasksDialog` chrome (toolbar, filters, status bar) and `UiMockupTest` row/header snippets match current styling.
+- **Actual:** `DesktopUiMockupTest` renders only isolated `CategorySectionPanel`/`RecurringSectionPanel` instances without window chrome, toolbar, or filter bars.
+- **Root Cause / Notes:** Initial `TEST-UI-01` implementation focused on panel cards rather than full-window frames.
+- **Resolution:** *(fill when fixed)*
+
+### BUILD-01 — Update copyright year for 2027 across LICENSE, Spotless/CI header gates, source/doc files, and Help/About UI
+
+- **Status:** Open
+- **Severity:** Low
+- **Area:** Build / CI
+- **Found In:** `v0.1.9`
+- **Location:** `LICENSE:3`, `build.gradle:2, 53, 67, 76, 255, 292`, `ci.sh:2, 31`, `.github/workflows/ci.yml:1, 50`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/HelpAboutDialog.java:65`, `android-app/src/main/java/com/gavel/checklist/android/ui/dialogs/HelpAboutDialog.java:85` (`HelpAboutActivity.java`), `THIRD_PARTY_NOTICES.md`, and ~274 tracked source/doc/config files
+- **Expected:** Copyright notices, Spotless `licenseHeader`, `ci.sh`/`ci.yml` non-Java header checks, `THIRD_PARTY_NOTICES.md`, and Desktop/Android Help/About screens reflect `2026-2027` (or `2027` if preferred).
+- **Actual:** All headers, `LICENSE`, `build.gradle`, `ci.sh`, `.github/workflows/ci.yml`, and Help/About UI strings still read `Copyright (c) 2026 John J. Gavel`.
+- **Root Cause / Notes:** Year rolled over to 2027; updating requires updating Spotless headers in `build.gradle` (running `spotlessApply`), `ci.sh`/`.github/workflows/ci.yml` grep checks, `THIRD_PARTY_NOTICES.md` generation, `LICENSE`, non-Java file headers, and Desktop/Android Help/About UI strings.
+- **Decision:** Use `Copyright (c) 2026-2027 John J. Gavel` uniformly across `LICENSE`, Spotless/CI header checks, `THIRD_PARTY_NOTICES.md`, Help/About UI text, and tracked source/doc/config files.
+- **Resolution:** *(fill when fixed)*
+
+### BUG-DESK-39 — No immediate visual progress feedback when clicking Sync (`MainFrame` & `SettingsDialog`)
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Desktop UI
+- **Found In:** `v0.1.9`
+- **Location:** `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/MainFrame.java`, `MainFrameChrome.java`, `desktop-app/src/main/java/com/gavel/checklist/desktop/ui/dialogs/SettingsDialog.java`, `desktop-app/src/main/java/com/gavel/checklist/desktop/sync/DesktopSyncSupport.java`
+- **Expected:** Clicking `Sync` / `Sync Now` immediately updates the button label to `"Syncing..."` (disabled), shows a compact indeterminate `JProgressBar` in the bottom status bar while syncing, and formats completion timestamps with seconds so rapid manual syncs visibly confirm completion.
+- **Actual:** The button label stays `"Sync"`, no progress bar is shown, and `HH:mm` timestamps do not visibly change on repeat syncs within the same minute.
+- **Root Cause / Notes:** `MainFrameChrome`/`SettingsDialog` only toggle button enablement without changing button text or showing an in-progress indicator, and `DesktopSyncSupport` formats sync completion timestamps without seconds.
+- **Decision:** Visual progress bar/spinner + `"Syncing..."` button label + timestamp with seconds (no popup/toast notifications).
+- **Resolution:** *(fill when fixed)*
+
+### BUG-AND-70 — No immediate visual progress feedback when tapping Sync (`MainActivity` & `SettingsActivity`)
+
+- **Status:** Open
+- **Severity:** Medium
+- **Area:** Android UI
+- **Found In:** `v0.1.9`
+- **Location:** `android-app/src/main/java/com/gavel/checklist/android/MainActivity.java`, `MainActivityDialogRouter.java`, `android-app/src/main/res/layout/activity_main.xml`, `android-app/src/main/java/com/gavel/checklist/android/ui/screens/SettingsActivity.java`, `android-app/src/main/java/com/gavel/checklist/android/sync/AndroidSyncSupport.java`
+- **Expected:** Tapping `Sync` immediately shows a slim indeterminate `LinearProgressIndicator` (`3dp`, `SteelBlue`) below the top toolbar, swaps the toolbar Sync icon for a small spinning `ProgressBar` (`actionView`) while in flight, updates the `SettingsActivity` `Sync Now` button text to `"Syncing..."` (disabled), and formats completion timestamps with seconds so fast manual syncs visibly confirm completion.
+- **Actual:** Tapping Sync gives no visible toolbar/progress feedback (compounded by `BUG-AND-58` and `BUG-AND-66`), and `HH:mm` timestamps do not visibly change on repeat syncs within the same minute.
+- **Root Cause / Notes:** `MainActivity` only changes the bottom status dot/text (which can be dropped by `BUG-AND-58`) without a top progress bar or toolbar spinner, `SettingsActivity` keeps `"Sync Now"` text unchanged, and `AndroidSyncSupport` formats timestamps as `HH:mm`.
+- **Decision:** Visual progress bar/spinner only (no Toast) + `"Syncing..."` Settings button label + timestamp with seconds.
+- **Resolution:** *(fill when fixed)*
 
 <!--
 ### BUG-001 — Short descriptive title
