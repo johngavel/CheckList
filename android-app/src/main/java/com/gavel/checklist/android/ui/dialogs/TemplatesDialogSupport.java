@@ -28,36 +28,38 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 
-/** Draft-item, apply, and item-editor helpers for {@link TemplatesDialog}. */
+/**
+ * Draft-item, apply, and item-editor helpers for {@link
+ * com.gavel.checklist.android.ui.screens.TemplatesActivity}.
+ */
 public final class TemplatesDialogSupport {
 
   private static final int ITEM_ROW_PAD_DP = 10;
 
   private TemplatesDialogSupport() {}
 
+  record TemplateDraft(TaskTemplate existing, String name, List<TemplateItem> items) {}
+
   record TemplateContext(
       Context context,
       ChecklistService service,
-      TemplatesDialog.TemplateDraft draft,
+      TemplateDraft draft,
       Runnable onDataChanged,
       Runnable onItemDone) {
     TemplateContext(
-        Context context,
-        ChecklistService service,
-        TemplatesDialog.TemplateDraft draft,
-        Runnable onDataChanged) {
+        Context context, ChecklistService service, TemplateDraft draft, Runnable onDataChanged) {
       this(context, service, draft, onDataChanged, null);
     }
 
     void reopenList() {
-      TemplatesDialog.show(context, service, onDataChanged);
+      if (onDataChanged != null) {
+        onDataChanged.run();
+      }
     }
 
     void reopenEditor() {
       if (onItemDone != null) {
         onItemDone.run();
-      } else {
-        TemplatesDialog.showTemplateEditor(context, service, draft, onDataChanged);
       }
     }
   }
@@ -75,11 +77,7 @@ public final class TemplatesDialogSupport {
       Runnable onItemsChanged) {
     showItemEditor(
         new TemplateContext(
-            context,
-            service,
-            new TemplatesDialog.TemplateDraft(null, "", items),
-            onItemsChanged,
-            onItemsChanged),
+            context, service, new TemplateDraft(null, "", items), onItemsChanged, onItemsChanged),
         editIndex);
   }
 
@@ -141,8 +139,7 @@ public final class TemplatesDialogSupport {
     return new TemplateContext(
         ctx.context,
         ctx.service,
-        new TemplatesDialog.TemplateDraft(
-            ctx.draft.existing(), nameField.getText().toString(), ctx.draft.items()),
+        new TemplateDraft(ctx.draft.existing(), nameField.getText().toString(), ctx.draft.items()),
         ctx.onDataChanged);
   }
 
@@ -175,7 +172,7 @@ public final class TemplatesDialogSupport {
   static boolean saveTemplate(
       Context context,
       ChecklistService service,
-      TemplatesDialog.TemplateDraft draft,
+      TemplateDraft draft,
       String name,
       Runnable onDataChanged) {
     try {
@@ -185,7 +182,6 @@ public final class TemplatesDialogSupport {
         service.updateTemplate(draft.existing().id(), name, draft.items());
       }
       onDataChanged.run();
-      TemplatesDialog.show(context, service, onDataChanged);
       return true;
     } catch (IllegalArgumentException | IOException ex) {
       DialogUiSupport.showError(context, "Could not save template", ex);
@@ -193,7 +189,7 @@ public final class TemplatesDialogSupport {
     }
   }
 
-  static Bundle buildTemplateDraftBundle(TemplatesDialog.TemplateDraft draft, String currentName) {
+  static Bundle buildTemplateDraftBundle(TemplateDraft draft, String currentName) {
     Bundle b = DialogUiSupport.kindBundle("templates");
     if (draft.existing() != null) {
       b.putString("tplId", draft.existing().id());
@@ -211,8 +207,7 @@ public final class TemplatesDialogSupport {
       List<TemplateItem> draftItems,
       Bundle draft,
       Runnable onItemsChanged) {
-    TemplatesDialog.TemplateDraft tplDraft =
-        new TemplatesDialog.TemplateDraft(null, "", draftItems);
+    TemplateDraft tplDraft = new TemplateDraft(null, "", draftItems);
     int editIndex = draft.getInt("itemEditIndex", -1);
     Integer offset = draft.containsKey("itemOffset") ? draft.getInt("itemOffset") : null;
     InitialItem initial =
@@ -279,7 +274,7 @@ public final class TemplatesDialogSupport {
   }
 
   private static Bundle buildItemDraftBundle(
-      TemplatesDialog.TemplateDraft draft, int editIndex, ItemEditorViews views) {
+      TemplateDraft draft, int editIndex, ItemEditorViews views) {
     Bundle b = buildTemplateDraftBundle(draft, draft.name());
     b.putString("dialogKind", "template_item_editor");
     b.putInt("itemEditIndex", editIndex);

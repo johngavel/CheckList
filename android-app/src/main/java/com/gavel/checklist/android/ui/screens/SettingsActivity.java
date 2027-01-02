@@ -10,15 +10,21 @@ import android.os.Bundle;
 import android.widget.Button;
 import android.widget.RadioGroup;
 import android.widget.TextView;
+import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import com.gavel.checklist.R;
-import com.gavel.checklist.android.MainActivityDialogRouter;
 import com.gavel.checklist.android.app.AndroidPreferences;
 import com.gavel.checklist.android.app.ChecklistApp;
 import com.gavel.checklist.android.sync.AndroidOAuthTokenProvider;
+import com.gavel.checklist.android.sync.AndroidSyncController;
 import com.gavel.checklist.android.sync.SyncStatusListener;
-import com.gavel.checklist.android.ui.dialogs.SettingsDialog;
+import com.gavel.checklist.android.ui.dialogs.DialogUiSupport;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.CommonStatusCodes;
 
 /** Full-screen Settings screen for Google Drive sync controls and Light/Dark/System theme. */
 public final class SettingsActivity extends BaseScreenActivity implements SyncStatusListener {
@@ -32,7 +38,7 @@ public final class SettingsActivity extends BaseScreenActivity implements SyncSt
       registerForActivityResult(
           new ActivityResultContracts.StartActivityForResult(),
           result -> {
-            MainActivityDialogRouter.handleGoogleSignInResult(this, syncController(), result);
+            handleGoogleSignInResult(result);
             refreshContent();
           });
 
@@ -45,11 +51,7 @@ public final class SettingsActivity extends BaseScreenActivity implements SyncSt
     this.syncNowBtn = findViewById(R.id.button_settings_sync_now);
     this.themeGroup = findViewById(R.id.radio_theme_group);
 
-    findViewById(R.id.button_settings_connect)
-        .setOnClickListener(
-            ignored ->
-                MainActivityDialogRouter.launchGoogleSignIn(
-                    this, syncController(), signInLauncher, this::reconcileIfSignedOut));
+    findViewById(R.id.button_settings_connect).setOnClickListener(ignored -> launchGoogleSignIn());
     disconnectBtn.setOnClickListener(
         ignored -> {
           syncController().disableDriveSync();
@@ -67,11 +69,48 @@ public final class SettingsActivity extends BaseScreenActivity implements SyncSt
   @Override
   protected void onStart() {
     super.onStart();
-    if (syncController() != null) {
-      syncController().setListener(this);
-    }
-    reconcileIfSignedOut();
     refreshContent();
+  }
+
+  @SuppressWarnings("deprecation")
+  private void launchGoogleSignIn() {
+    var signInClient = AndroidOAuthTokenProvider.buildSignInClient(this);
+    if (syncController() != null && syncController().isSyncEnabled()) {
+      signInClient
+          .signOut()
+          .addOnCompleteListener(
+              ignored -> {
+                if (DialogUiSupport.isContextAlive(this)) {
+                  signInLauncher.launch(signInClient.getSignInIntent());
+                } else {
+                  reconcileIfSignedOut();
+                }
+              });
+      return;
+    }
+    signInLauncher.launch(signInClient.getSignInIntent());
+  }
+
+  @SuppressWarnings("deprecation")
+  private void handleGoogleSignInResult(ActivityResult result) {
+    Intent data = result.getData();
+    if (result.getResultCode() == RESULT_CANCELED || data == null) {
+      reconcileIfSignedOut();
+      return;
+    }
+    try {
+      GoogleSignInAccount account =
+          GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
+      ChecklistApp.from(this).tokenProvider().recordConnectedAccount(account);
+      syncController().enableDriveSync();
+    } catch (ApiException ex) {
+      int code = ex.getStatusCode();
+      if (code == GoogleSignInStatusCodes.SIGN_IN_CANCELLED || code == CommonStatusCodes.CANCELED) {
+        reconcileIfSignedOut();
+        return;
+      }
+      DialogUiSupport.showError(this, "Google Sign-In failed (" + code + ")", ex);
+    }
   }
 
   private void reconcileIfSignedOut() {
@@ -80,14 +119,6 @@ public final class SettingsActivity extends BaseScreenActivity implements SyncSt
         && !ChecklistApp.from(this).tokenProvider().isConfigured()) {
       syncController().disableDriveSync();
     }
-  }
-
-  @Override
-  protected void onStop() {
-    if (syncController() != null) {
-      syncController().setListener(null);
-    }
-    super.onStop();
   }
 
   private void bindThemeGroup() {
@@ -118,11 +149,24 @@ public final class SettingsActivity extends BaseScreenActivity implements SyncSt
       return;
     }
     boolean enabled = syncController().isSyncEnabled();
+    boolean syncing = syncController().isSyncInFlight();
     AndroidOAuthTokenProvider provider = ChecklistApp.from(this).tokenProvider();
     String email = provider.connectedEmail();
-    syncSummaryView.setText(SettingsDialog.buildSyncSummary(syncController(), enabled, email));
+    syncSummaryView.setText(buildSyncSummary(syncController(), enabled, email));
     disconnectBtn.setEnabled(enabled);
-    syncNowBtn.setEnabled(enabled && !syncController().isSyncInFlight());
+    syncNowBtn.setText(syncing ? "Syncing..." : "Sync Now");
+    syncNowBtn.setEnabled(enabled && !syncing);
+  }
+
+  public static String buildSyncSummary(
+      AndroidSyncController controller, boolean enabled, String email) {
+    if (!enabled) {
+      return "Local-only (Drive sync disabled)";
+    }
+    String account = (email == null || email.isBlank()) ? "Signed in" : "Connected as " + email;
+    return controller.isSyncInFlight()
+        ? account + " (/GavelChecklistData/) — Syncing..."
+        : account + " (/GavelChecklistData/)";
   }
 
   @Override

@@ -19,7 +19,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Insert and create/edit form helpers for {@link CategoriesDialog}. */
+/** Insert and create/edit form helpers for CategoriesActivity. */
 public final class CategoriesDialogSupport {
 
   private CategoriesDialogSupport() {}
@@ -114,10 +114,7 @@ public final class CategoriesDialogSupport {
         form,
         (params.before ? "Insert Before '" : "Insert After '") + params.anchor.name() + "'",
         nameInput);
-    Runnable onDismiss =
-        reopenList
-            ? () -> CategoriesDialog.show(params.context, params.service, params.onDataChanged)
-            : null;
+    Runnable onDismiss = null;
     var dialog =
         DialogUiSupport.showManaged(
             params.context,
@@ -171,10 +168,7 @@ public final class CategoriesDialogSupport {
 
   private static void showCreateOrEdit(EditParams params, boolean reopenList) {
     EditViews views = buildEditViews(params);
-    Runnable onDismiss =
-        reopenList
-            ? () -> CategoriesDialog.show(params.context, params.service, params.onDataChanged)
-            : null;
+    Runnable onDismiss = null;
     var dialog =
         DialogUiSupport.showManaged(
             params.context,

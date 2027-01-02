@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Helper for applying a {@link TaskTemplate} with an optional Project override. */
-final class TemplatesApplySupport {
+public final class TemplatesApplySupport {
 
   private TemplatesApplySupport() {}
 
@@ -29,6 +29,33 @@ final class TemplatesApplySupport {
       TaskTemplate tpl,
       Runnable onDataChanged,
       boolean reopenList) {
+    showApplyDialogWithOverride(context, service, tpl, "", onDataChanged);
+  }
+
+  public static void showApplyDialogFromDraft(
+      Context context, ChecklistService service, android.os.Bundle draft, Runnable onDataChanged) {
+    String tplId = draft.getString("applyTemplateId", "");
+    String overrideId = draft.getString("applyOverrideProjectId", "");
+    try {
+      TaskTemplate tpl =
+          service.listTemplates().stream()
+              .filter(t -> t.id().equals(tplId))
+              .findFirst()
+              .orElse(null);
+      if (tpl != null) {
+        showApplyDialogWithOverride(context, service, tpl, overrideId, onDataChanged);
+      }
+    } catch (IOException ex) {
+      DialogUiSupport.showError(context, "Failed to restore template apply dialog", ex);
+    }
+  }
+
+  static void showApplyDialogWithOverride(
+      Context context,
+      ChecklistService service,
+      TaskTemplate tpl,
+      String initialOverrideId,
+      Runnable onDataChanged) {
     List<Project> projects;
     try {
       projects = service.listProjects();
@@ -38,22 +65,17 @@ final class TemplatesApplySupport {
     }
     LinearLayout form = DialogUiSupport.makeFormContainer(context);
     Spinner overrideSpinner =
-        DialogUiSupport.buildSpinner(context, buildOverrideChoices(projects), "");
+        DialogUiSupport.buildSpinner(
+            context,
+            buildOverrideChoices(projects),
+            initialOverrideId == null ? "" : initialOverrideId);
     DialogUiSupport.addLabeledField(context, form, "Override Project (optional)", overrideSpinner);
-    Runnable onDismiss =
-        reopenList ? () -> TemplatesDialog.show(context, service, onDataChanged) : null;
     DialogUiSupport.showManaged(
         context,
         new MaterialAlertDialogBuilder(context)
             .setTitle("Apply '" + tpl.name() + "'")
             .setView(DialogUiSupport.wrapInScroll(context, form))
-            .setNegativeButton(
-                "Cancel",
-                (ignored, w) -> {
-                  if (onDismiss != null) {
-                    onDismiss.run();
-                  }
-                })
+            .setNegativeButton("Cancel", null)
             .setPositiveButton(
                 "Apply",
                 (ignored, w) ->
@@ -63,8 +85,14 @@ final class TemplatesApplySupport {
                         tpl,
                         DialogUiSupport.selectedChoiceId(overrideSpinner),
                         onDataChanged)),
-        onDismiss,
-        () -> DialogUiSupport.kindBundle("templates"));
+        null,
+        () -> {
+          android.os.Bundle b = DialogUiSupport.kindBundle("templates");
+          b.putString("dialogKind", "template_apply");
+          b.putString("applyTemplateId", tpl.id());
+          b.putString("applyOverrideProjectId", DialogUiSupport.selectedChoiceId(overrideSpinner));
+          return b;
+        });
   }
 
   private static List<UiFormatters.ComboChoice> buildOverrideChoices(List<Project> projects) {

@@ -101,14 +101,28 @@ public final class SettingsDialog extends JDialog {
 
   private void applyLiveStatus(SyncStatusListener.SyncBannerState state, String message) {
     syncingNow = state == SyncStatusListener.SyncBannerState.SYNCING;
-    if (syncController.isSyncEnabled()) {
+    boolean enabled = syncController.isSyncEnabled();
+    boolean needsReauth = syncController.needsReauthentication();
+    if (needsReauth) {
+      driveStatusLabel.setText("Sign-in expired — click Reconnect Google Drive");
+      connectBtn.setText("Reconnect Google Drive");
+    } else if (enabled) {
       driveStatusLabel.setText("Connected (/GavelChecklistData/) — " + message);
+      connectBtn.setText("Connect Google Drive");
     } else if (syncingNow) {
       driveStatusLabel.setText(message);
+    } else {
+      refreshState();
+      return;
     }
-    connectBtn.setEnabled(!syncController.isSyncEnabled() && !connectInProgress);
-    disconnectBtn.setEnabled(syncController.isSyncEnabled() && !connectInProgress);
-    syncNowBtn.setEnabled(syncController.isSyncEnabled() && !syncingNow && !connectInProgress);
+    applyDriveButtonStates(enabled, needsReauth);
+  }
+
+  private void applyDriveButtonStates(boolean enabled, boolean needsReauth) {
+    connectBtn.setEnabled((!enabled || needsReauth) && !connectInProgress);
+    disconnectBtn.setEnabled(enabled && !connectInProgress);
+    syncNowBtn.setText(syncingNow ? "Syncing..." : "Sync Now");
+    syncNowBtn.setEnabled(enabled && !needsReauth && !syncingNow && !connectInProgress);
   }
 
   private void buildUi() {

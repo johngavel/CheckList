@@ -86,6 +86,12 @@ final class CatalogAndWaterfallService {
     clearSharedSyncTimestamp(existing.sharedFolderId());
   }
 
+  Project unshareSharedProjectToPrivate(String projectId) throws IOException {
+    requireActiveSharedProject(projectId);
+    return com.gavel.checklist.core.sync.SharedProjectRecovery.copySharedProjectToPrivate(
+        repository, projectId, clock.instant());
+  }
+
   private void clearSharedSyncTimestamp(String sharedFolderId) throws IOException {
     var state = repository.loadSyncState();
     if (!state.sharedLastSyncAt().containsKey(sharedFolderId)) {

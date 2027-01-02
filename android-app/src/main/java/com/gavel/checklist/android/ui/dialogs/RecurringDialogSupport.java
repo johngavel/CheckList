@@ -55,8 +55,9 @@ final class RecurringDialogSupport {
                         service.deleteRecurringTask(existing.id());
                         dialog.dismiss();
                         onDeleted.run();
-                      } catch (IOException ex) {
+                      } catch (IllegalArgumentException | IOException ex) {
                         DialogUiSupport.showError(context, "Failed to delete schedule", ex);
+                        onDeleted.run();
                       }
                     },
                     null));

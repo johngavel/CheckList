@@ -346,4 +346,33 @@ class ChecklistServiceTest {
         service.resolveNewTaskProjectId(
             null, projects.stream().filter(p -> !p.id().equals(work.id())).toList()));
   }
+
+  @Test
+  void unshareSharedProjectToPrivate_convertsToPrivateAndClearsRememberedProject()
+      throws Exception {
+    LocalRepository repo = new LocalRepository(tempDir.resolve("unshare-private"));
+    Instant t0 = FIXED_CLOCK.instant();
+    ChecklistService svc = new ChecklistService(repo, FIXED_CLOCK);
+    svc.initialize();
+    Project shared = svc.createProject("Shared Collab");
+    repo.saveProjects(
+        repo.loadProjects().stream()
+            .map(
+                p ->
+                    p.id().equals(shared.id())
+                        ? new Project(p.id(), p.name(), "folder-unshare", t0, false)
+                        : p)
+            .toList(),
+        t0);
+    Category high = svc.listCategories().get(0);
+    svc.createTask("Task A", shared.id(), high.id(), null);
+    assertEquals(shared.id(), svc.lastCreatedProjectId());
+
+    Project privateCopy = svc.unshareSharedProjectToPrivate(shared.id());
+    assertFalse(privateCopy.isShared());
+    assertEquals("Shared Collab", privateCopy.name());
+    assertEquals(null, svc.lastCreatedProjectId());
+    assertEquals(1, svc.listTasks().size());
+    assertEquals(privateCopy.id(), svc.listTasks().get(0).projectId());
+  }
 }

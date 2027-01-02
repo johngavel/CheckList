@@ -30,6 +30,7 @@ final class SyncSlotTracker {
     synchronized (lock) {
       if (!followUpSyncPending || !syncEnabled) {
         followUpSyncPending = false;
+        foregroundSyncInFlight = false;
         return false;
       }
       followUpSyncPending = false;
@@ -48,7 +49,7 @@ final class SyncSlotTracker {
 
   boolean tryBeginWorker() {
     synchronized (lock) {
-      if (foregroundSyncInFlight || sharedActionsInFlight > 0) {
+      if (workerSyncInFlight || foregroundSyncInFlight || sharedActionsInFlight > 0) {
         followUpSyncPending = true;
         return false;
       }

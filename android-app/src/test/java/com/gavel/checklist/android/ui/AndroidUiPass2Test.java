@@ -15,8 +15,6 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.ListView;
-import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
@@ -24,13 +22,10 @@ import com.gavel.checklist.R;
 import com.gavel.checklist.android.MainActivity;
 import com.gavel.checklist.android.app.ChecklistApp;
 import com.gavel.checklist.android.sync.SyncStatusListener.SyncBannerState;
-import com.gavel.checklist.android.ui.dialogs.CompletedLogDialog;
 import com.gavel.checklist.android.ui.dialogs.NotesDialog;
-import com.gavel.checklist.android.ui.dialogs.SettingsDialog;
 import com.gavel.checklist.android.ui.dialogs.TaskEditorDialog;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.service.ChecklistService;
-import com.google.android.material.chip.ChipGroup;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
@@ -95,29 +90,6 @@ public class AndroidUiPass2Test {
     assertNotNull(reopenedNotes);
     assertTrue(reopenedNotes.isShowing());
     reopenedNotes.dismiss();
-
-    // BUG-AND-17: Settings Drive action buttons live in wrapping ChipGroup.
-    SettingsDialog.show(
-        activity, app.preferences(), app.tokenProvider(), app.syncController(), () -> {});
-    AlertDialog settingsDialog = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertNotNull(settingsDialog);
-    assertTrue(!collectViews(settingsDialog.getWindow().getDecorView(), ChipGroup.class).isEmpty());
-    settingsDialog.dismiss();
-
-    // BUG-AND-22: CompletedLogDialog does not wrap ListView inside a ScrollView.
-    CompletedLogDialog.show(activity, service, (f, m, c) -> {});
-    AlertDialog logDialog = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertNotNull(logDialog);
-    ListView listView = collectViews(logDialog.getWindow().getDecorView(), ListView.class).get(0);
-    boolean wrappedInScroll = false;
-    for (Object cur = listView.getParent(); cur instanceof View v; cur = v.getParent()) {
-      if (v instanceof ScrollView) {
-        wrappedInScroll = true;
-        break;
-      }
-    }
-    assertTrue(!wrappedInScroll);
-    logDialog.dismiss();
   }
 
   @Test

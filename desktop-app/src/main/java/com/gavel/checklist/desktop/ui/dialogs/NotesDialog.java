@@ -317,8 +317,11 @@ public final class NotesDialog extends JDialog {
       resetEditor();
       onChanged.run();
       reloadNotesList(null);
-    } catch (IOException ex) {
+    } catch (IllegalArgumentException | IOException ex) {
       DialogSupport.showError(this, "Cannot delete note", ex);
+      resetEditor();
+      onChanged.run();
+      reloadNotesList(null);
     }
   }
 

@@ -73,7 +73,7 @@ abstract class BaseScreenActivity extends AppCompatActivity implements SyncStatu
   protected void onStart() {
     super.onStart();
     if (syncController != null) {
-      syncController.setSecondaryListener(this);
+      syncController.addListener(this);
       syncController.onActivityStart(false, false);
     }
   }
@@ -81,7 +81,7 @@ abstract class BaseScreenActivity extends AppCompatActivity implements SyncStatu
   @Override
   protected void onStop() {
     if (syncController != null) {
-      syncController.setSecondaryListener(null);
+      syncController.removeListener(this);
       syncController.onActivityStop();
     }
     super.onStop();

@@ -18,9 +18,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.gavel.checklist.R;
-import com.gavel.checklist.android.MainActivityDialogRouter;
 import com.gavel.checklist.android.ui.UiFormatters;
-import com.gavel.checklist.android.ui.dialogs.CompletedLogDialog;
 import com.gavel.checklist.android.ui.dialogs.DialogUiSupport;
 import com.gavel.checklist.core.model.CompletedLogEntry;
 import com.gavel.checklist.core.model.Project;
@@ -225,13 +223,31 @@ public final class CompletedLogActivity extends BaseScreenActivity {
     updatingFilters = true;
     try {
       bindSpinnerChoices(
-          projectSpinner,
-          CompletedLogDialog.buildProjectChoices(activeProjects, yearEntries),
-          requestedProj);
+          projectSpinner, buildProjectChoices(activeProjects, yearEntries), requestedProj);
     } finally {
       updatingFilters = false;
     }
     this.restoredProjectId = null;
+  }
+
+  public static List<UiFormatters.ComboChoice> buildProjectChoices(
+      List<Project> activeProjects, List<CompletedLogEntry> entries) {
+    java.util.Map<String, String> byId = new java.util.LinkedHashMap<>();
+    for (Project p : activeProjects) {
+      String label = p.isShared() ? p.name() + " [Shared]" : p.name();
+      byId.put(p.id(), label);
+    }
+    for (CompletedLogEntry e : entries) {
+      if (e.projectId() != null && !e.projectId().isBlank()) {
+        byId.putIfAbsent(e.projectId(), e.projectName());
+      }
+    }
+    List<UiFormatters.ComboChoice> choices = new ArrayList<>();
+    choices.add(new UiFormatters.ComboChoice("", "All Projects"));
+    for (var item : byId.entrySet()) {
+      choices.add(new UiFormatters.ComboChoice(item.getKey(), item.getValue()));
+    }
+    return choices;
   }
 
   private static String nonNull(String value) {
@@ -281,7 +297,13 @@ public final class CompletedLogActivity extends BaseScreenActivity {
           req.year() == loadedYear ? loadedYearEntries : service().listCompletedLogs(req.year());
       List<CompletedLogEntry> filtered = filterByProject(entries, req.projectId());
       String payload = req.json() ? LogExporter.toJson(filtered) : LogExporter.toCsv(filtered);
-      MainActivityDialogRouter.writeExportUri(this, uri, payload);
+      try (java.io.OutputStream out = getContentResolver().openOutputStream(uri)) {
+        if (out != null) {
+          out.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+          android.widget.Toast.makeText(this, "Export saved", android.widget.Toast.LENGTH_SHORT)
+              .show();
+        }
+      }
     } catch (IOException ex) {
       DialogUiSupport.showError(this, "Failed to export completed log", ex);
     }

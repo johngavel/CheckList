@@ -81,6 +81,16 @@ final class DesktopSyncSupport {
         throws AuthException, SyncException, SchemaVersionException;
 
     default void notifyOwnerLeavingSharedProject(String projectId) {}
+
+    default boolean leaveOrUnshareSharedProject(
+        String projectId, boolean keepPrivateCopy, ChecklistService service) throws IOException {
+      if (keepPrivateCopy) {
+        service.unshareSharedProjectToPrivate(projectId);
+      } else {
+        service.leaveSharedProject(projectId);
+      }
+      return true;
+    }
   }
 
   static void persistSyncEnabled(LocalRepository repository, boolean enabled) throws IOException {
@@ -174,6 +184,12 @@ final class DesktopSyncSupport {
     @Override
     public void notifyOwnerLeavingSharedProject(String projectId) {
       engine.notifyOwnerLeavingSharedProject(projectId);
+    }
+
+    @Override
+    public boolean leaveOrUnshareSharedProject(
+        String projectId, boolean keepPrivateCopy, ChecklistService service) throws IOException {
+      return engine.leaveOrUnshareSharedProject(projectId, keepPrivateCopy, service);
     }
   }
 

@@ -131,7 +131,7 @@ public class AndroidSyncBugFixesTest {
     Shadows.shadowOf(Looper.getMainLooper()).idle();
 
     List<SyncBannerState> states = new ArrayList<>();
-    controller.setListener(
+    controller.addListener(
         new SyncStatusListener() {
           @Override
           public void onSyncStatusChanged(SyncBannerState state, String message) {
@@ -198,7 +198,7 @@ public class AndroidSyncBugFixesTest {
             tok -> {});
     AndroidSyncController controller = new AndroidSyncController(ctx, repo, svc, authFailProvider);
     List<SyncBannerState> states = new ArrayList<>();
-    controller.setListener(
+    controller.addListener(
         new SyncStatusListener() {
           @Override
           public void onSyncStatusChanged(SyncBannerState state, String message) {

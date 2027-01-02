@@ -18,7 +18,6 @@ import com.gavel.checklist.R;
 import com.gavel.checklist.android.app.ChecklistApp;
 import com.gavel.checklist.android.app.DiagnosticLogManager;
 import com.gavel.checklist.android.ui.dialogs.DialogUiSupport;
-import com.gavel.checklist.android.ui.dialogs.HelpAboutDialog;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.ExecutorService;
@@ -35,7 +34,6 @@ public final class TextViewerActivity extends BaseScreenActivity {
   }
 
   private static final String EXTRA_TITLE = "viewer_title";
-  private static final String EXTRA_BODY = "viewer_body";
   private static final String EXTRA_SOURCE = "viewer_source";
   private static final String EXTRA_MONOSPACE = "viewer_monospace";
   private static final String EXTRA_SHAREABLE = "viewer_shareable";
@@ -68,16 +66,6 @@ public final class TextViewerActivity extends BaseScreenActivity {
     context.startActivity(intent);
   }
 
-  static void open(
-      Context context, String title, String body, boolean monospace, boolean allowShare) {
-    Intent intent = new Intent(context, TextViewerActivity.class);
-    intent.putExtra(EXTRA_TITLE, title);
-    intent.putExtra(EXTRA_BODY, body);
-    intent.putExtra(EXTRA_MONOSPACE, monospace);
-    intent.putExtra(EXTRA_SHAREABLE, allowShare);
-    context.startActivity(intent);
-  }
-
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
@@ -91,18 +79,12 @@ public final class TextViewerActivity extends BaseScreenActivity {
     String sourceName = getIntent().getStringExtra(EXTRA_SOURCE);
     if (sourceName != null) {
       loadFromSource(Source.valueOf(sourceName), body);
-    } else {
-      this.bodyText = nonNull(getIntent().getStringExtra(EXTRA_BODY));
-      body.setText(bodyText);
     }
   }
 
   private void loadFromSource(Source source, TextView bodyView) {
-    if (source == Source.QUICK_HELP || source == Source.LICENSES) {
-      this.bodyText =
-          source == Source.QUICK_HELP
-              ? HelpAboutDialog.quickHelpText()
-              : HelpAboutDialog.readBundledNotices(this);
+    if (source == Source.QUICK_HELP) {
+      this.bodyText = HelpAboutActivity.quickHelpText();
       bodyView.setText(bodyText);
       return;
     }
@@ -125,7 +107,7 @@ public final class TextViewerActivity extends BaseScreenActivity {
 
   private String readSourceAsync(Source source, Path dataDir) {
     if (source == Source.LICENSES) {
-      return HelpAboutDialog.readBundledNotices(this);
+      return HelpAboutActivity.readBundledNotices(this);
     }
     try {
       return DiagnosticLogManager.readRecentLogTail(dataDir);

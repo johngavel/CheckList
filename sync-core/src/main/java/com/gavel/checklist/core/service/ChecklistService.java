@@ -80,14 +80,23 @@ public final class ChecklistService {
 
   /** Removes a shared project and its local items without deleting the owner's Drive folder. */
   public void leaveSharedProject(String projectId) throws IOException {
-    repository.runLocked(
-        () -> {
-          catalogService.requireActiveSharedProject(projectId);
-          taskService.discardReceiptsForProject(projectId);
-          catalogService.leaveSharedProject(projectId);
-          taskService.clearRememberedProject(projectId);
-          return null;
-        });
+    repository.runLocked(() -> leaveOrUnshare(projectId, false));
+  }
+
+  /** Unshares a shared project into a new private copy without deleting the Drive folder. */
+  public Project unshareSharedProjectToPrivate(String projectId) throws IOException {
+    return repository.runLocked(() -> leaveOrUnshare(projectId, true));
+  }
+
+  private Project leaveOrUnshare(String projectId, boolean keepPrivate) throws IOException {
+    catalogService.requireActiveSharedProject(projectId);
+    taskService.discardReceiptsForProject(projectId);
+    Project copy = keepPrivate ? catalogService.unshareSharedProjectToPrivate(projectId) : null;
+    if (!keepPrivate) {
+      catalogService.leaveSharedProject(projectId);
+    }
+    taskService.clearRememberedProject(projectId);
+    return copy;
   }
 
   /** Returns active categories sorted by sortOrder and name. */

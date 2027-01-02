@@ -20,7 +20,7 @@ public final class DateFormats {
       DateTimeFormatter.ofPattern("MM/dd/uuuu").withResolverStyle(ResolverStyle.STRICT);
   private static final DateTimeFormatter US_DATE_TIME =
       DateTimeFormatter.ofPattern("MM/dd/yyyy HH:mm");
-  private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("HH:mm");
+  private static final DateTimeFormatter LOCAL_TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
   /** Visual urgency bucket for an open task's due date. */
   public enum DueUrgency {

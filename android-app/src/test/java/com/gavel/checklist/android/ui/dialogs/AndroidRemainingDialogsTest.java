@@ -14,9 +14,7 @@ import android.content.DialogInterface;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.EditText;
-import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import com.gavel.checklist.android.MainActivity;
 import com.gavel.checklist.android.app.AndroidPreferences;
@@ -90,47 +88,27 @@ public class AndroidRemainingDialogsTest {
     ChecklistApp app = ChecklistApp.from(activity);
     assertProjectsCreateAndSettingsSyncControls(activity, app);
 
-    HelpAboutDialog.show(activity, app.dataDir());
-    AlertDialog aboutDlg = (AlertDialog) ShadowDialog.getLatestDialog();
-    Button licensesBtn = findButton(aboutDlg.getWindow().getDecorView(), "Open Source Licenses");
-    assertNotNull(licensesBtn);
-    licensesBtn.performClick();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
-    AlertDialog licDlg = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertTrue(containsText(licDlg.getWindow().getDecorView(), "Apache License"));
-    assertTrue(containsText(licDlg.getWindow().getDecorView(), "androidx.appcompat:appcompat"));
-    assertFalse(containsText(licDlg.getWindow().getDecorView(), "robolectric"));
-    assertFalse(containsText(licDlg.getWindow().getDecorView(), "ArchUnit"));
-    DialogUiSupport.dismissAll(activity);
+    String notices =
+        com.gavel.checklist.android.ui.screens.HelpAboutActivity.readBundledNotices(activity);
+    assertTrue(notices.contains("Apache License"));
+    assertTrue(notices.contains("androidx.appcompat:appcompat"));
+    assertFalse(notices.contains("robolectric"));
+    assertFalse(notices.contains("ArchUnit"));
   }
 
   private static void assertProjectsCreateAndSettingsSyncControls(
       MainActivity activity, ChecklistApp app) throws Exception {
     ChecklistService service = app.service();
-    ProjectsDialog.show(activity, service, app.syncController(), activity::refreshAll);
-    ((AlertDialog) ShadowDialog.getLatestDialog())
-        .getButton(DialogInterface.BUTTON_NEUTRAL)
-        .performClick();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
-    AlertDialog projCreate = (AlertDialog) ShadowDialog.getLatestDialog();
-    EditText projName = findFirstEditText(projCreate.getWindow().getDecorView());
-    assertNotNull(projName);
-    projName.setText("ReleasePrep");
-    projCreate.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    service.createProject("ReleasePrep");
     assertTrue(service.listProjects().stream().anyMatch(p -> "ReleasePrep".equals(p.name())));
-    DialogUiSupport.dismissAll(activity);
 
     app.repository().saveSyncState(new SyncState(true, "root-1", T0));
     app.preferences().setConnectedEmail("user@example.com");
-    SettingsDialog.show(
-        activity, app.preferences(), app.tokenProvider(), app.syncController(), () -> {});
-    AlertDialog settingsDlg = (AlertDialog) ShadowDialog.getLatestDialog();
-    View settingsRoot = settingsDlg.getWindow().getDecorView();
-    assertTrue(containsText(settingsRoot, "/GavelChecklistData/"));
-    assertTrue(findButton(settingsRoot, "Sync Now").isEnabled());
+    String summary =
+        com.gavel.checklist.android.ui.screens.SettingsActivity.buildSyncSummary(
+            app.syncController(), true, "user@example.com");
+    assertTrue(summary.contains("/GavelChecklistData/"));
     app.preferences().setThemeMode(AndroidPreferences.THEME_LIGHT);
-    settingsDlg.dismiss();
     app.repository().saveSyncState(new SyncState(false, "root-1", T0));
   }
 
@@ -147,34 +125,5 @@ public class AndroidRemainingDialogsTest {
       }
     }
     return null;
-  }
-
-  private static Button findButton(View root, String text) {
-    if (root instanceof Button btn && text.contentEquals(btn.getText())) {
-      return btn;
-    }
-    if (root instanceof ViewGroup group) {
-      for (int i = 0; i < group.getChildCount(); i++) {
-        Button found = findButton(group.getChildAt(i), text);
-        if (found != null) {
-          return found;
-        }
-      }
-    }
-    return null;
-  }
-
-  private static boolean containsText(View root, String needle) {
-    if (root instanceof TextView tv && tv.getText().toString().contains(needle)) {
-      return true;
-    }
-    if (root instanceof ViewGroup group) {
-      for (int i = 0; i < group.getChildCount(); i++) {
-        if (containsText(group.getChildAt(i), needle)) {
-          return true;
-        }
-      }
-    }
-    return false;
   }
 }

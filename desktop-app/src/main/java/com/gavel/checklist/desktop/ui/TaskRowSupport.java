@@ -11,6 +11,7 @@ import com.gavel.checklist.desktop.app.DesktopSettingsStore;
 import com.gavel.checklist.desktop.app.SingleInstanceLock;
 import com.gavel.checklist.desktop.sync.DesktopSyncController;
 import com.gavel.checklist.desktop.theme.ThemeManager;
+import com.gavel.checklist.desktop.theme.VectorIcons;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -37,7 +38,9 @@ import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -60,6 +63,11 @@ final class TaskRowSupport {
 
   private static final int CARD_ARC = 12;
   private static final int PILL_ARC = 10;
+  private static final int EMPTY_PAD = 24;
+  private static final float EMPTY_HEADING_DELTA = 4.0f;
+  private static final int EMPTY_ICON_GAP = 10;
+  private static final int EMPTY_SUB_GAP = 6;
+  private static final int EMPTY_CTA_GAP = 14;
   private static final int SUBHEADER_HEIGHT = 24;
   private static final int SEL_BAR_WIDTH = 4;
   private static final int PILL_PAD_H = 7;
@@ -255,6 +263,77 @@ final class TaskRowSupport {
       if (muted != null) {
         summaryLabel.setForeground(muted);
       }
+    }
+  }
+
+  record ThemeTargets(
+      Container contentPane,
+      JPanel sections,
+      JPanel statusBar,
+      JLabel summaryLabel,
+      MainFrameChrome.ResponsiveHeader header) {}
+
+  static void applyWindowTheme(boolean darkMode, ThemeTargets targets) {
+    ThemeManager.applyTheme(darkMode);
+    applyContainerTheme(
+        targets.contentPane(), targets.sections(), targets.statusBar(), targets.summaryLabel());
+    targets.header().applyThemeBackground();
+  }
+
+  static JPanel buildEmptyState(Runnable onNewTask) {
+    JPanel wrapper = new JPanel(new java.awt.GridBagLayout());
+    wrapper.setOpaque(false);
+    JPanel box = new JPanel();
+    box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
+    box.setOpaque(false);
+    box.setBorder(BorderFactory.createEmptyBorder(EMPTY_PAD, EMPTY_PAD, EMPTY_PAD, EMPTY_PAD));
+    JLabel icon = new JLabel(VectorIcons.emptyBadge());
+    icon.setAlignmentX(JComponent.CENTER_ALIGNMENT);
+    JLabel heading = new JLabel("All clear for now");
+    heading.setAlignmentX(JComponent.CENTER_ALIGNMENT);
+    heading.setFont(
+        heading
+            .getFont()
+            .deriveFont(Font.BOLD, heading.getFont().getSize2D() + EMPTY_HEADING_DELTA));
+    JLabel sub = new JLabel("Press Ctrl+N or click below to create a task.");
+    sub.setAlignmentX(JComponent.CENTER_ALIGNMENT);
+    Color muted = UIManager.getColor("Label.disabledForeground");
+    if (muted != null) {
+      sub.setForeground(muted);
+    }
+    JButton cta = new JButton("Create Task", VectorIcons.plus(Color.WHITE));
+    ThemeManager.stylePrimaryButton(cta);
+    cta.setAlignmentX(JComponent.CENTER_ALIGNMENT);
+    cta.addActionListener(ignored -> onNewTask.run());
+    box.add(icon);
+    box.add(Box.createRigidArea(new Dimension(0, EMPTY_ICON_GAP)));
+    box.add(heading);
+    box.add(Box.createRigidArea(new Dimension(0, EMPTY_SUB_GAP)));
+    box.add(sub);
+    box.add(Box.createRigidArea(new Dimension(0, EMPTY_CTA_GAP)));
+    box.add(cta);
+    wrapper.add(box);
+    return wrapper;
+  }
+
+  /** Functional interface for UI mutations that may throw {@link IOException}. */
+  @FunctionalInterface
+  public interface ThrowingIoAction {
+    void run() throws IOException;
+  }
+
+  static void runIoAction(
+      Component parent,
+      String errorTitle,
+      ThrowingIoAction action,
+      Runnable onSuccess,
+      Runnable onError) {
+    try {
+      action.run();
+      onSuccess.run();
+    } catch (IOException | IllegalArgumentException | IllegalStateException ex) {
+      com.gavel.checklist.desktop.ui.dialogs.DialogSupport.showError(parent, errorTitle, ex);
+      onError.run();
     }
   }
 

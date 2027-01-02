@@ -20,7 +20,7 @@ import com.gavel.checklist.core.service.ChecklistService;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.IOException;
 
-/** Share, join, delete, leave, and rename dialog helpers for {@link ProjectsDialog}. */
+/** Share, join, delete, leave, and rename dialog helpers for ProjectsActivity. */
 public final class ProjectsDialogSupport {
 
   private ProjectsDialogSupport() {}
@@ -48,9 +48,7 @@ public final class ProjectsDialogSupport {
     }
 
     void reopenList() {
-      if (reopen) {
-        ProjectsDialog.show(context, service, syncController, onDataChanged);
-      }
+      // Full-screen ProjectsActivity refreshes via onDataChanged.
     }
   }
 
@@ -71,40 +69,79 @@ public final class ProjectsDialogSupport {
         ctx::reopenList);
   }
 
+  private static final java.util.concurrent.atomic.AtomicBoolean LEAVE_IN_PROGRESS =
+      new java.util.concurrent.atomic.AtomicBoolean(false);
+
   public static void confirmLeave(DialogContext ctx, Project project) {
     DialogUiSupport.showManaged(
         ctx.context,
         new MaterialAlertDialogBuilder(ctx.context)
             .setTitle("Leave Shared Project")
             .setMessage(
-                "Leave '"
+                "Leave or unshare '"
                     + project.name()
-                    + "'? Your local copy will be removed, while the owner's Drive folder stays intact.")
+                    + "'?\n\n• Unshare (Keep Private Copy): keeps your local items privately.\n"
+                    + "• Leave & Remove Locally: removes this shared project from this device.")
             .setNegativeButton("Cancel", (ignored, w) -> ctx.reopenList())
-            .setPositiveButton("Leave", (ignored, w) -> executeLeave(ctx, project)),
+            .setNeutralButton(
+                "Leave & Remove Locally", (ignored, w) -> executeLeave(ctx, project, false))
+            .setPositiveButton(
+                "Unshare (Keep Private Copy)", (ignored, w) -> executeLeave(ctx, project, true)),
         ctx::reopenList,
         () -> DialogUiSupport.kindBundle("projects"));
   }
 
-  private static void executeLeave(DialogContext ctx, Project project) {
-    if (ctx.syncController != null) {
-      ctx.syncController.leaveSharedProject(
-          project.id(),
-          () -> {
-            ctx.onDataChanged.run();
-            ctx.reopenList();
-          },
-          err ->
-              DialogUiSupport.showError(
-                  ctx.context, "Cannot leave shared project: " + err, null, ctx::reopenList));
+  private static void executeLeave(DialogContext ctx, Project project, boolean keepPrivateCopy) {
+    if (!LEAVE_IN_PROGRESS.compareAndSet(false, true)) {
       return;
     }
+    if (ctx.syncController == null) {
+      executeLocalLeave(ctx, project, keepPrivateCopy);
+      return;
+    }
+    ctx.syncController.leaveSharedProject(
+        project.id(),
+        keepPrivateCopy,
+        ownerNotified -> onRemoteLeaveSuccess(ctx, ownerNotified),
+        err -> {
+          LEAVE_IN_PROGRESS.set(false);
+          if (DialogUiSupport.isContextAlive(ctx.context)) {
+            DialogUiSupport.showError(
+                ctx.context, "Cannot leave shared project: " + err, null, ctx::reopenList);
+          }
+        });
+  }
+
+  private static void onRemoteLeaveSuccess(DialogContext ctx, boolean ownerNotified) {
+    LEAVE_IN_PROGRESS.set(false);
+    if (!DialogUiSupport.isContextAlive(ctx.context)) {
+      return;
+    }
+    if (!ownerNotified && ctx.syncController.isSyncEnabled()) {
+      android.widget.Toast.makeText(
+              ctx.context,
+              "Saved locally; collaborators will update when online.",
+              android.widget.Toast.LENGTH_SHORT)
+          .show();
+    }
+    ctx.onDataChanged.run();
+    ctx.reopenList();
+  }
+
+  private static void executeLocalLeave(
+      DialogContext ctx, Project project, boolean keepPrivateCopy) {
     try {
-      ctx.service.leaveSharedProject(project.id());
+      if (keepPrivateCopy) {
+        ctx.service.unshareSharedProjectToPrivate(project.id());
+      } else {
+        ctx.service.leaveSharedProject(project.id());
+      }
       ctx.onDataChanged.run();
       ctx.reopenList();
     } catch (IllegalArgumentException | IllegalStateException | IOException ex) {
       DialogUiSupport.showError(ctx.context, "Cannot leave shared project", ex, ctx::reopenList);
+    } finally {
+      LEAVE_IN_PROGRESS.set(false);
     }
   }
 
@@ -178,13 +215,8 @@ public final class ProjectsDialogSupport {
     if (dialog.isShowing()) {
       dialog.dismiss();
     }
-    if (ctx.reopen) {
-      ProjectsDialog.showShareResult(
-          ctx.context, ctx.service, ctx.syncController, result, ctx.onDataChanged);
-    } else {
-      ctx.onDataChanged.run();
-      showStandaloneShareResult(ctx.context, result);
-    }
+    ctx.onDataChanged.run();
+    showStandaloneShareResult(ctx.context, result);
   }
 
   public static void showStandaloneShareResult(

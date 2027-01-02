@@ -192,6 +192,26 @@ class DesktopSyncControllerTest {
     controller.shutdown();
   }
 
+  @Test
+  void connectDrive_whenAlreadyEnabledAndConnectFails_preservesAuthRequired() throws Exception {
+    LocalRepository repo = new LocalRepository(tempDir.resolve("reconnect-fail"));
+    repo.saveSyncState(new SyncState(true, "folder-1", null));
+    ChecklistService svc = new ChecklistService(repo);
+    svc.initialize();
+    FakeGateway gateway = new FakeGateway();
+    gateway.connectError = new AuthException("Sign-in cancelled");
+    RecordingListener listener = new RecordingListener();
+    DesktopSyncController controller = new DesktopSyncController(repo, svc, gateway, listener);
+
+    CountDownLatch errLatch = new CountDownLatch(1);
+    controller.connectDrive(() -> {}, err -> errLatch.countDown());
+    assertTrue(errLatch.await(WAIT_MS, TimeUnit.MILLISECONDS));
+    flushEdt();
+    assertTrue(controller.needsReauthentication());
+    assertEquals(SyncBannerState.AUTH_REQUIRED, listener.states.get(listener.states.size() - 1));
+    controller.shutdown();
+  }
+
   private static void countMsg(String msg, AtomicReference<String> ref, CountDownLatch latch) {
     ref.set(msg);
     latch.countDown();

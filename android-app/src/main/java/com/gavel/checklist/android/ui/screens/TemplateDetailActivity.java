@@ -34,6 +34,7 @@ public final class TemplateDetailActivity extends BaseScreenActivity {
   public static final String EXTRA_TEMPLATE_ID = "extra_template_id";
   private static final String STATE_TPL_NAME = "state_tpl_name";
   private static final String STATE_TPL_ITEMS_JSON = "state_tpl_items_json";
+  private static final String STATE_EXISTING_TEMPLATE_ID = "tpl_existing_id";
 
   private EditText nameField;
   private TemplateItemsAdapter adapter;
@@ -97,11 +98,15 @@ public final class TemplateDetailActivity extends BaseScreenActivity {
   }
 
   private void loadInitialTemplate(String tplId, Bundle savedState) {
-    if (tplId != null) {
+    String effectiveId =
+        tplId != null
+            ? tplId
+            : (savedState != null ? savedState.getString(STATE_EXISTING_TEMPLATE_ID) : null);
+    if (effectiveId != null) {
       try {
         this.existing =
             service().listTemplates().stream()
-                .filter(t -> t.id().equals(tplId))
+                .filter(t -> t.id().equals(effectiveId))
                 .findFirst()
                 .orElse(null);
       } catch (IOException ex) {
@@ -127,6 +132,9 @@ public final class TemplateDetailActivity extends BaseScreenActivity {
   @Override
   protected void onSaveInstanceState(@NonNull Bundle outState) {
     super.onSaveInstanceState(outState);
+    if (existing != null) {
+      outState.putString(STATE_EXISTING_TEMPLATE_ID, existing.id());
+    }
     outState.putString(STATE_TPL_NAME, nameField.getText().toString());
     outState.putString(
         STATE_TPL_ITEMS_JSON, new JsonStore().toListJson(draftItems, TemplateItem.class));
@@ -183,6 +191,9 @@ public final class TemplateDetailActivity extends BaseScreenActivity {
     if ("template_item_editor".equals(draft.getString("dialogKind"))) {
       TemplatesDialogSupport.showStandaloneItemEditorFromDraft(
           this, service(), draftItems, draft, this::refreshContent);
+    } else if ("template_apply".equals(draft.getString("dialogKind"))) {
+      com.gavel.checklist.android.ui.dialogs.TemplatesApplySupport.showApplyDialogFromDraft(
+          this, service(), draft, this::onLocalEdit);
     }
   }
 

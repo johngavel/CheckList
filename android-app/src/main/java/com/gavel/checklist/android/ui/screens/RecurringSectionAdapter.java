@@ -210,7 +210,7 @@ final class RecurringSectionAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     void bind(ScheduleRow row) {
       this.bound = row.schedule;
       nextRun.setText(UiFormatters.formatUsDate(row.schedule.nextRunDate()));
-      frequency.setText(UiFormatters.formatFrequencyLabel(row.schedule));
+      frequency.setText(UiFormatters.frequencyPillLabel(row.schedule));
       project.setText(row.projectName);
       title.setText(row.schedule.title());
       itemView.setBackgroundResource(

@@ -141,4 +141,85 @@ final class DesktopSyncWorkers {
       callbacks.onError().accept(cause.getMessage());
     }
   }
+
+  static BackgroundTask<Boolean> leaveSharedTask(
+      SyncGateway gateway,
+      String projectId,
+      boolean keepPrivateCopy,
+      com.gavel.checklist.core.service.ChecklistService service,
+      boolean syncEnabled) {
+    return new BackgroundTask<>(
+        () -> gateway.leaveOrUnshareSharedProject(projectId, keepPrivateCopy, service),
+        "Cannot leave shared project",
+        syncEnabled
+            ? SyncStatusListener.SyncBannerState.OFFLINE
+            : SyncStatusListener.SyncBannerState.LOCAL_ONLY,
+        syncEnabled ? "Offline — saved locally" : "Local-only");
+  }
+
+  static BackgroundTask<Void> connectTask(
+      java.util.concurrent.Callable<Void> action, boolean alreadyEnabled) {
+    return new BackgroundTask<>(
+        action,
+        "Google Drive connect failed",
+        alreadyEnabled
+            ? SyncStatusListener.SyncBannerState.AUTH_REQUIRED
+            : SyncStatusListener.SyncBannerState.LOCAL_ONLY,
+        alreadyEnabled ? "Sign-in expired — check Settings" : "Local-only");
+  }
+
+  static boolean loadInitialSyncEnabled(com.gavel.checklist.core.storage.LocalRepository repo) {
+    try {
+      return repo.loadSyncState().syncEnabled();
+    } catch (java.io.IOException ex) {
+      LOGGER.log(Level.WARNING, "Failed to read initial sync state", ex);
+      return false;
+    }
+  }
+
+  static boolean finishShutdownAndFlush(
+      boolean hadPendingWork,
+      java.util.Set<SwingWorker<?, ?>> activeWorkers,
+      SyncGateway gateway,
+      boolean syncEnabled,
+      long shutdownWaitMs) {
+    long deadlineNanos =
+        System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(shutdownWaitMs);
+    boolean workersIdle = DesktopSyncSupport.awaitActiveWorkers(activeWorkers, deadlineNanos);
+    if (hadPendingWork && workersIdle && syncEnabled) {
+      DesktopSyncSupport.flushBoundedSyncOnExit(gateway, deadlineNanos);
+    }
+    return !workersIdle;
+  }
+
+  static TaskCallbacks<Boolean> leaveSharedCallbacks(
+      boolean keepPrivateCopy,
+      Runnable scheduleDebounced,
+      java.util.function.Consumer<Boolean> onSuccess,
+      java.util.function.Consumer<String> onError) {
+    return new TaskCallbacks<>(
+        false,
+        notified -> {
+          if (keepPrivateCopy) {
+            scheduleDebounced.run();
+          }
+          if (onSuccess != null) {
+            onSuccess.accept(notified);
+          }
+        },
+        onError);
+  }
+
+  static TaskCallbacks<Void> connectCallbacks(
+      Runnable onComplete, Runnable triggerSyncNow, java.util.function.Consumer<String> onError) {
+    return new TaskCallbacks<>(
+        false,
+        ignored -> {
+          if (onComplete != null) {
+            onComplete.run();
+          }
+          triggerSyncNow.run();
+        },
+        onError);
+  }
 }

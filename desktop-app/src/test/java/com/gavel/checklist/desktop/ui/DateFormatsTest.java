@@ -37,6 +37,6 @@ class DateFormatsTest {
 
     Instant ts = Instant.parse("2026-12-21T14:05:00Z");
     assertEquals("12/21/2026 14:05", DateFormats.formatLocalTimestamp(ts, ZoneOffset.UTC));
-    assertEquals("14:05", DateFormats.formatLocalTime(ts, ZoneOffset.UTC));
+    assertEquals("14:05:00", DateFormats.formatLocalTime(ts, ZoneOffset.UTC));
   }
 }

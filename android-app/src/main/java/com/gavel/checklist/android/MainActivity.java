@@ -5,9 +5,7 @@
 
 package com.gavel.checklist.android;
 
-import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -16,9 +14,6 @@ import android.widget.AdapterView;
 import android.widget.CheckBox;
 import android.widget.Spinner;
 import android.widget.TextView;
-import androidx.activity.result.ActivityResult;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
@@ -64,32 +59,19 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   private TextView summaryView;
   private TextView syncStatusView;
   private View syncDotView;
+  private View progressSync;
   private boolean updatingFilters;
   private boolean suppressStartSyncOnce;
   private String lastSelectedProjectFilter = "";
   private String lastSelectedCategoryFilter = "";
-  private String pendingExportPayload;
   private boolean skipNextStartRefresh;
   private Menu toolbarMenu;
-
-  private final ActivityResultLauncher<Intent> signInLauncher =
-      registerForActivityResult(
-          new ActivityResultContracts.StartActivityForResult(), this::handleGoogleSignInResult);
-
-  private final ActivityResultLauncher<String> exportCsvLauncher =
-      registerForActivityResult(
-          new ActivityResultContracts.CreateDocument("text/csv"), this::writeExportUri);
-
-  private final ActivityResultLauncher<String> exportJsonLauncher =
-      registerForActivityResult(
-          new ActivityResultContracts.CreateDocument("application/json"), this::writeExportUri);
 
   @Override
   protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     setContentView(R.layout.activity_main);
     if (savedInstanceState != null) {
-      this.pendingExportPayload = savedInstanceState.getString(STATE_EXPORT_PAYLOAD);
       this.suppressStartSyncOnce = true;
     }
     ChecklistApp app = ChecklistApp.from(this);
@@ -116,7 +98,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
       refreshAll();
     }
     if (syncController != null) {
-      syncController.setListener(this);
+      syncController.addListener(this);
       boolean syncIfColdStart = !suppressStartSyncOnce;
       suppressStartSyncOnce = false;
       syncController.onActivityStart(true, syncIfColdStart);
@@ -128,7 +110,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   protected void onStop() {
     if (syncController != null) {
       syncController.onActivityStop();
-      syncController.setListener(null);
+      syncController.removeListener(this);
     }
     super.onStop();
   }
@@ -136,9 +118,6 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   @Override
   protected void onSaveInstanceState(@NonNull Bundle outState) {
     super.onSaveInstanceState(outState);
-    if (pendingExportPayload != null) {
-      outState.putString(STATE_EXPORT_PAYLOAD, pendingExportPayload);
-    }
     Bundle dialogDraft = DialogUiSupport.captureTopDraft(this);
     if (dialogDraft != null) {
       outState.putBundle(STATE_DIALOG_DRAFT, dialogDraft);
@@ -149,7 +128,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   protected void onDestroy() {
     DialogUiSupport.dismissAll(this);
     if (syncController != null) {
-      syncController.setListener(null);
+      syncController.removeListener(this);
     }
     super.onDestroy();
   }
@@ -158,7 +137,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
   public boolean onCreateOptionsMenu(Menu menu) {
     getMenuInflater().inflate(R.menu.main_menu, menu);
     this.toolbarMenu = menu;
-    MainActivityDialogRouter.updateToolbarMenuState(toolbarMenu, service, syncController);
+    MainActivityDialogRouter.updateToolbarMenuState(toolbarMenu, service, syncController, this);
     return true;
   }
 
@@ -172,11 +151,14 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
 
   @Override
   public void onSyncStatusChanged(SyncBannerState state, String message) {
+    if (progressSync != null) {
+      progressSync.setVisibility(state == SyncBannerState.SYNCING ? View.VISIBLE : View.GONE);
+    }
     syncStatusView.setText(message);
     if (syncDotView.getBackground() instanceof GradientDrawable dot) {
       dot.setColor(ContextCompat.getColor(this, MainActivityDialogRouter.syncDotColorRes(state)));
     }
-    MainActivityDialogRouter.updateToolbarMenuState(toolbarMenu, service, syncController);
+    MainActivityDialogRouter.updateToolbarMenuState(toolbarMenu, service, syncController, this);
   }
 
   @Override
@@ -204,6 +186,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     recyclerView = findViewById(R.id.recycler_tasks);
     emptyStateView = findViewById(R.id.empty_state_container);
     summaryView = findViewById(R.id.text_task_summary);
+    progressSync = findViewById(R.id.progress_sync);
     syncStatusView = findViewById(R.id.text_sync_status);
     syncDotView = findViewById(R.id.view_sync_dot);
   }
@@ -298,7 +281,7 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     emptyStateView.setVisibility(empty ? View.VISIBLE : View.GONE);
     summaryView.setText(
         getResources().getQuantityString(R.plurals.task_count, tasks.size(), tasks.size()));
-    MainActivityDialogRouter.updateToolbarMenuState(toolbarMenu, service, syncController);
+    MainActivityDialogRouter.updateToolbarMenuState(toolbarMenu, service, syncController, this);
   }
 
   private void populateFilterSpinners(List<Project> projects, List<Category> categories) {
@@ -358,37 +341,8 @@ public final class MainActivity extends AppCompatActivity implements SyncStatusL
     syncController.scheduleDebouncedSync();
   }
 
-  void requestSafExport(String fileName, String mimeType, String payload) {
-    this.pendingExportPayload = payload;
-    this.suppressStartSyncOnce = true;
-    if ("application/json".equals(mimeType)) {
-      exportJsonLauncher.launch(fileName);
-    } else {
-      exportCsvLauncher.launch(fileName);
-    }
-  }
-
-  void writeExportUri(Uri uri) {
-    String payload = pendingExportPayload;
-    pendingExportPayload = null;
-    MainActivityDialogRouter.writeExportUri(this, uri, payload);
-  }
-
-  private void launchGoogleSignIn() {
-    this.suppressStartSyncOnce = true;
-    MainActivityDialogRouter.launchGoogleSignIn(
-        this, syncController, signInLauncher, () -> this.suppressStartSyncOnce = false);
-  }
-
-  private void handleGoogleSignInResult(ActivityResult result) {
-    this.suppressStartSyncOnce = false;
-    MainActivityDialogRouter.handleGoogleSignInResult(this, syncController, result);
-  }
-
   private MainActivityDialogRouter dialogRouter() {
-    var callbacks =
-        new MainActivityDialogRouter.Callbacks(
-            this::onLocalEdit, this::performUndo, this::launchGoogleSignIn, this::requestSafExport);
+    var callbacks = new MainActivityDialogRouter.Callbacks(this::onLocalEdit, this::performUndo);
     return new MainActivityDialogRouter(this, service, preferences, syncController, callbacks);
   }
 

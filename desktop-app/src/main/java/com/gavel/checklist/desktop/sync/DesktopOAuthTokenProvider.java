@@ -136,8 +136,8 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
       return true;
     }
     if (ex instanceof HttpResponseException httpEx) {
-      int code = httpEx.getStatusCode();
-      return code == HTTP_BAD_REQUEST || code == HTTP_UNAUTHORIZED || code == HTTP_FORBIDDEN;
+      return java.util.Set.of(HTTP_BAD_REQUEST, HTTP_UNAUTHORIZED, HTTP_FORBIDDEN)
+          .contains(httpEx.getStatusCode());
     }
     return false;
   }
@@ -179,24 +179,20 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
         pendingReceiver = receiver;
       }
       try {
-        AuthorizationCodeFlow flow;
         long startGen;
+        AuthorizationCodeFlow flow;
         synchronized (tokenIoLock) {
           startGen = disconnectGeneration;
           flow = buildFlow(creds);
+          invalidatedToken = null;
+          flow.getCredentialDataStore().delete(USER_KEY);
+          flow.getCredentialDataStore().delete(LEGACY_USER_KEY);
         }
         Credential credential = createInstalledApp(flow, receiver).authorize(USER_KEY);
         if (credential == null || credential.getAccessToken() == null) {
           throw new AuthException("OAuth sign-in did not complete");
         }
-        synchronized (tokenIoLock) {
-          if (disconnectGeneration != startGen) {
-            flow.getCredentialDataStore().delete(USER_KEY);
-            throw new AuthException("Interactive Google Drive sign-in was cancelled");
-          }
-          invalidatedToken = null;
-          flow.getCredentialDataStore().delete(LEGACY_USER_KEY);
-        }
+        finalizeConnect(flow, startGen);
       } catch (IOException ex) {
         throw new AuthException("Interactive Google Drive sign-in failed: " + ex.getMessage(), ex);
       } finally {
@@ -207,6 +203,18 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
         }
         stopReceiverQuietly(receiver);
       }
+    }
+  }
+
+  private void finalizeConnect(AuthorizationCodeFlow flow, long startGen)
+      throws IOException, AuthException {
+    synchronized (tokenIoLock) {
+      if (disconnectGeneration != startGen) {
+        flow.getCredentialDataStore().delete(USER_KEY);
+        throw new AuthException("Interactive Google Drive sign-in was cancelled");
+      }
+      invalidatedToken = null;
+      flow.getCredentialDataStore().delete(LEGACY_USER_KEY);
     }
   }
 
@@ -345,11 +353,11 @@ public final class DesktopOAuthTokenProvider implements AuthTokenProvider {
 
   private static String readString(JsonObject obj, String primaryKey, String secondaryKey) {
     JsonElement el = obj.has(primaryKey) ? obj.get(primaryKey) : obj.get(secondaryKey);
-    if (el == null || !el.isJsonPrimitive()) {
-      return null;
+    if (el != null && el.isJsonPrimitive()) {
+      String value = el.getAsString().trim();
+      return value.isEmpty() ? null : value;
     }
-    String value = el.getAsString();
-    return value == null || value.isBlank() ? null : value.trim();
+    return null;
   }
 
   private AuthorizationCodeFlow buildFlow(ClientCredentials creds) throws IOException {

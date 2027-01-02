@@ -41,18 +41,9 @@ public final class ProjectsActivity extends BaseScreenActivity implements SyncSt
   protected void onStart() {
     super.onStart();
     if (syncController() != null) {
-      syncController().setListener(this);
       deliverPendingOutcome();
     }
     refreshContent();
-  }
-
-  @Override
-  protected void onStop() {
-    if (syncController() != null) {
-      syncController().setListener(null);
-    }
-    super.onStop();
   }
 
   @Override

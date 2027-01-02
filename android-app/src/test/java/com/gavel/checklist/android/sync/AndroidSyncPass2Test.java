@@ -215,7 +215,7 @@ public class AndroidSyncPass2Test {
 
   private static void attachShareOutcomeListener(
       AndroidSyncController controller, AtomicInteger liveNotifications) {
-    controller.setListener(
+    controller.addListener(
         new SyncStatusListener() {
           @Override
           public void onSyncStatusChanged(SyncBannerState state, String message) {}

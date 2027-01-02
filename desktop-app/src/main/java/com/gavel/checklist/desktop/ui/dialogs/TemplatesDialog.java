@@ -136,18 +136,15 @@ public final class TemplatesDialog extends JDialog {
     DialogSupport.addFormRow(form, row++, "Due Offset (days):", dueOffsetField);
     JPanel itemBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT));
     JButton addItemBtn = btn("Add Item", () -> saveItem(false));
-    moveItemUpBtn.setEnabled(false);
     moveItemUpBtn.addActionListener(ignored -> moveSelectedItem(-1));
-    moveItemDownBtn.setEnabled(false);
     moveItemDownBtn.addActionListener(ignored -> moveSelectedItem(1));
-    updateItemBtn.setEnabled(false);
     updateItemBtn.addActionListener(ignored -> saveItem(true));
-    removeItemBtn.setEnabled(false);
     removeItemBtn.addActionListener(ignored -> removeSelectedItem());
-    itemBtns.add(moveItemUpBtn);
-    itemBtns.add(moveItemDownBtn);
-    itemBtns.add(removeItemBtn);
-    itemBtns.add(updateItemBtn);
+    for (JButton actionBtn :
+        List.of(moveItemUpBtn, moveItemDownBtn, removeItemBtn, updateItemBtn)) {
+      actionBtn.setEnabled(false);
+      itemBtns.add(actionBtn);
+    }
     itemBtns.add(addItemBtn);
     DialogSupport.addFormRow(form, row++, "", itemBtns);
     return form;
@@ -352,12 +349,20 @@ public final class TemplatesDialog extends JDialog {
     }
     try {
       service.deleteTemplate(selected.template().id());
-      nameField.setText("");
-      itemModel.clear();
-      onChanged.run();
+    } catch (IllegalArgumentException | IOException ex) {
+      DialogSupport.showError(this, "Cannot delete template", ex);
+    }
+    resetTemplateSelection();
+  }
+
+  private void resetTemplateSelection() {
+    nameField.setText("");
+    itemModel.clear();
+    onChanged.run();
+    try {
       refreshTemplateList(null);
     } catch (IOException ex) {
-      DialogSupport.showError(this, "Cannot delete template", ex);
+      DialogSupport.showError(this, "Failed to reload templates", ex);
     }
   }
 
@@ -366,11 +371,10 @@ public final class TemplatesDialog extends JDialog {
     if (selected == null) {
       return;
     }
-    DialogSupport.ComboChoice override =
-        (DialogSupport.ComboChoice) overrideProjectCombo.getSelectedItem();
-    String overrideId = override == null ? null : override.id();
+    var override = (DialogSupport.ComboChoice) overrideProjectCombo.getSelectedItem();
     try {
-      List<Task> created = service.applyTemplate(selected.template().id(), overrideId);
+      List<Task> created =
+          service.applyTemplate(selected.template().id(), override == null ? null : override.id());
       onChanged.run();
       JOptionPane.showMessageDialog(this, "Created " + created.size() + " tasks from template.");
     } catch (IllegalArgumentException | IOException ex) {
@@ -388,9 +392,8 @@ public final class TemplatesDialog extends JDialog {
   private record ItemRow(TemplateItem item) {
     @Override
     public String toString() {
-      String offset =
-          item.dueOffsetDays() == null ? "no due date" : "+" + item.dueOffsetDays() + "d";
-      return item.title() + " (" + offset + ")";
+      String off = item.dueOffsetDays() == null ? "no due date" : "+" + item.dueOffsetDays() + "d";
+      return item.title() + " (" + off + ")";
     }
   }
 }

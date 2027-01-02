@@ -13,17 +13,15 @@ import com.gavel.checklist.desktop.theme.ThemeManager;
 import com.gavel.checklist.desktop.theme.VectorIcons;
 import com.gavel.checklist.desktop.ui.dialogs.CategoriesDialog;
 import com.gavel.checklist.desktop.ui.dialogs.CompletedLogDialog;
+import com.gavel.checklist.desktop.ui.dialogs.DialogSupport;
 import com.gavel.checklist.desktop.ui.dialogs.HelpAboutDialog;
 import com.gavel.checklist.desktop.ui.dialogs.NotesDialog;
-import com.gavel.checklist.desktop.ui.dialogs.RecurringTasksDialog;
 import com.gavel.checklist.desktop.ui.dialogs.TemplatesDialog;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
 import java.awt.Frame;
-import java.awt.GridBagLayout;
 import java.awt.Taskbar;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
@@ -32,8 +30,6 @@ import java.nio.file.Path;
 import java.util.List;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -42,9 +38,11 @@ import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
+import javax.swing.JProgressBar;
 import javax.swing.JRootPane;
 import javax.swing.KeyStroke;
 import javax.swing.UIManager;
+import javax.swing.WindowConstants;
 import javax.swing.border.Border;
 
 /**
@@ -57,9 +55,8 @@ final class MainFrameChrome {
   private static final int BAR_PAD_V = 6;
   private static final int BAR_PAD_H = 12;
   private static final int NAV_GAP = 4;
-  private static final int EMPTY_GAP = 10;
-  private static final int EMPTY_PAD = 32;
-  private static final float EMPTY_HEADING_DELTA = 3.0f;
+  private static final int PROGRESS_W = 80;
+  private static final int PROGRESS_H = 10;
   private static final Color SYNC_GREEN = Color.decode("#22C55E");
   private static final Color SYNC_AMBER = Color.decode("#F59E0B");
   private static final Color SYNC_GRAY = Color.decode("#94A3B8");
@@ -73,8 +70,19 @@ final class MainFrameChrome {
       Runnable onUndo,
       Runnable onLocalEdit,
       Runnable onSyncNow,
+      Runnable onOpenRecurring,
       Runnable onOpenProjects,
-      Runnable onOpenSettings) {}
+      Runnable onOpenSettings) {
+    ToolbarCallbacks(
+        Runnable onNewTask,
+        Runnable onUndo,
+        Runnable onLocalEdit,
+        Runnable onSyncNow,
+        Runnable onOpenProjects,
+        Runnable onOpenSettings) {
+      this(onNewTask, onUndo, onLocalEdit, onSyncNow, () -> {}, onOpenProjects, onOpenSettings);
+    }
+  }
 
   record ShortcutCallbacks(
       Runnable onNewTask,
@@ -113,6 +121,13 @@ final class MainFrameChrome {
     void applyThemeBackground() {
       panel.setBackground(ThemeManager.cardBackground());
     }
+  }
+
+  static void configureWindow(
+      JFrame frame, DesktopSettings settings, Runnable onClose, Runnable onResize) {
+    frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+    applyWindowDefaults(frame, settings);
+    DialogSupport.attachWindowLifecycle(frame, onClose, onResize);
   }
 
   static void applyWindowDefaults(JFrame frame, DesktopSettings settings) {
@@ -206,10 +221,7 @@ final class MainFrameChrome {
             NavIcons.template(),
             () -> new TemplatesDialog(owner, service, onEdit).setVisible(true)),
         new NavEntry(
-            "Recurring",
-            "Recurring Tasks",
-            NavIcons.repeat(),
-            () -> new RecurringTasksDialog(owner, service, onEdit).setVisible(true)),
+            "Recurring", "Recurring Tasks", NavIcons.repeat(), callbacks.onOpenRecurring()),
         new NavEntry("Projects", "Projects", NavIcons.folder(), callbacks.onOpenProjects()),
         new NavEntry(
             "Categories",
@@ -271,7 +283,8 @@ final class MainFrameChrome {
         BorderFactory.createEmptyBorder(BAR_PAD_V, BAR_PAD_H, BAR_PAD_V, BAR_PAD_H));
   }
 
-  static JPanel buildStatusBar(JLabel summaryLabel, JButton syncBtn, JLabel syncStatusLabel) {
+  static JPanel buildStatusBar(
+      JLabel summaryLabel, JButton syncBtn, JLabel syncStatusLabel, JProgressBar progressBar) {
     JPanel footer = new JPanel(new BorderLayout());
     footer.setBackground(ThemeManager.cardBackground());
     footer.setBorder(statusBarBorder());
@@ -283,6 +296,10 @@ final class MainFrameChrome {
 
     JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, BAR_PAD_V, 0));
     right.setOpaque(false);
+    progressBar.setIndeterminate(true);
+    progressBar.setPreferredSize(new Dimension(PROGRESS_W, PROGRESS_H));
+    progressBar.setVisible(false);
+    right.add(progressBar);
     syncStatusLabel.setIcon(VectorIcons.statusDot(SYNC_GRAY));
     right.add(syncStatusLabel);
     syncBtn.setIcon(VectorIcons.sync());
@@ -302,42 +319,18 @@ final class MainFrameChrome {
     };
   }
 
-  static JPanel buildEmptyState(Runnable onNewTask) {
-    JPanel wrapper = new JPanel(new GridBagLayout());
-    wrapper.setOpaque(false);
-    JPanel box = new JPanel();
-    box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
-    box.setOpaque(false);
-    box.setBorder(BorderFactory.createEmptyBorder(EMPTY_PAD, EMPTY_PAD, EMPTY_PAD, EMPTY_PAD));
-
-    JLabel icon = new JLabel(VectorIcons.emptyBadge());
-    icon.setAlignmentX(JComponent.CENTER_ALIGNMENT);
-    JLabel heading = new JLabel("All clear for now");
-    heading.setAlignmentX(JComponent.CENTER_ALIGNMENT);
-    heading.setFont(
-        heading
-            .getFont()
-            .deriveFont(Font.BOLD, heading.getFont().getSize2D() + EMPTY_HEADING_DELTA));
-    JLabel sub = new JLabel("Press Ctrl+N or click below to create a task.");
-    sub.setAlignmentX(JComponent.CENTER_ALIGNMENT);
-    Color muted = UIManager.getColor("Label.disabledForeground");
-    if (muted != null) {
-      sub.setForeground(muted);
-    }
-    JButton cta = new JButton("Create Task", VectorIcons.plus(Color.WHITE));
-    ThemeManager.stylePrimaryButton(cta);
-    cta.setAlignmentX(JComponent.CENTER_ALIGNMENT);
-    cta.addActionListener(ignored -> onNewTask.run());
-
-    box.add(icon);
-    box.add(Box.createRigidArea(new Dimension(0, EMPTY_GAP)));
-    box.add(heading);
-    box.add(Box.createRigidArea(new Dimension(0, BAR_PAD_V)));
-    box.add(sub);
-    box.add(Box.createRigidArea(new Dimension(0, BAR_PAD_H)));
-    box.add(cta);
-    wrapper.add(box);
-    return wrapper;
+  static void applySyncBanner(
+      JProgressBar progressBar,
+      ToolbarWidgets widgets,
+      SyncStatusListener.SyncBannerState state,
+      String message,
+      boolean syncEnabled) {
+    boolean syncing = state == SyncStatusListener.SyncBannerState.SYNCING;
+    progressBar.setVisible(syncing);
+    widgets.syncStatusLabel().setText(message);
+    widgets.syncStatusLabel().setIcon(VectorIcons.statusDot(statusColor(state)));
+    widgets.syncButton().setText(syncing ? "Syncing..." : "Sync");
+    widgets.syncButton().setEnabled(!syncing && syncEnabled);
   }
 
   static void registerShortcuts(JRootPane pane, ShortcutCallbacks callbacks) {

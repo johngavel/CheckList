@@ -136,4 +136,17 @@ public final class WrapLayout extends FlowLayout {
       return false;
     }
   }
+
+  static JScrollPane createBoardScrollPane(
+      ViewportTrackingPanel sectionsContainer, int pad, Runnable clearSelection) {
+    JScrollPane scrollPane = createCanvasScrollPane(sectionsContainer, pad);
+    sectionsContainer.setBackground(
+        com.gavel.checklist.desktop.theme.ThemeManager.canvasBackground());
+    scrollPane
+        .getViewport()
+        .setBackground(com.gavel.checklist.desktop.theme.ThemeManager.canvasBackground());
+    TaskRowSupport.installBackgroundClearListener(sectionsContainer, clearSelection);
+    TaskRowSupport.installBackgroundClearListener(scrollPane.getViewport(), clearSelection);
+    return scrollPane;
+  }
 }

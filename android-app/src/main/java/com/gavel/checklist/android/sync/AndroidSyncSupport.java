@@ -38,29 +38,22 @@ final class AndroidSyncSupport {
   private static final String IMMEDIATE_WORK_NAME = "checklist-drive-sync-now";
   private static final long WORK_INTERVAL_MINUTES = 15L;
   private static final long MIDNIGHT_BUFFER_MS = 1_500L;
-  private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+  private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
   private AndroidSyncSupport() {}
 
   static void dispatchStatus(
-      SyncStatusListener primary,
-      SyncStatusListener secondary,
+      java.util.Collection<SyncStatusListener> listeners,
       SyncStatusListener.SyncBannerState state,
       String message) {
-    if (primary != null) {
-      primary.onSyncStatusChanged(state, message);
-    }
-    if (secondary != null) {
-      secondary.onSyncStatusChanged(state, message);
+    for (SyncStatusListener listener : listeners) {
+      listener.onSyncStatusChanged(state, message);
     }
   }
 
-  static void dispatchDataUpdated(SyncStatusListener primary, SyncStatusListener secondary) {
-    if (primary != null) {
-      primary.onDataUpdated();
-    }
-    if (secondary != null) {
-      secondary.onDataUpdated();
+  static void dispatchDataUpdated(java.util.Collection<SyncStatusListener> listeners) {
+    for (SyncStatusListener listener : listeners) {
+      listener.onDataUpdated();
     }
   }
 
@@ -114,30 +107,47 @@ final class AndroidSyncSupport {
       com.gavel.checklist.core.sync.DriveSyncEngine syncEngine,
       Object engineLock,
       boolean syncEnabled,
-      String projectId) {}
+      String projectId,
+      boolean keepPrivateCopy,
+      Runnable onSlotDone) {}
 
   static void runLeaveShared(
       LeaveSharedRequest req,
       Handler mainHandler,
       Runnable onDataUpdated,
-      Runnable onSuccess,
+      java.util.function.Consumer<Boolean> onSuccess,
       java.util.function.Consumer<String> onError) {
     try {
-      if (req.syncEnabled()) {
-        synchronized (req.engineLock()) {
-          req.syncEngine().notifyOwnerLeavingSharedProject(req.projectId());
-        }
+      boolean ownerNotified;
+      synchronized (req.engineLock()) {
+        ownerNotified =
+            req.syncEngine()
+                .leaveOrUnshareSharedProject(req.projectId(), req.keepPrivateCopy(), req.service());
       }
-      req.service().leaveSharedProject(req.projectId());
       onDataUpdated.run();
       if (onSuccess != null) {
-        mainHandler.post(onSuccess);
+        mainHandler.post(() -> onSuccess.accept(ownerNotified));
       }
     } catch (Exception ex) {
       if (onError != null) {
         String msg = ex.getMessage() == null ? "Leave failed" : ex.getMessage();
         mainHandler.post(() -> onError.accept(msg));
       }
+    } finally {
+      req.onSlotDone().run();
+    }
+  }
+
+  static void handleLeaveSuccess(
+      boolean keepPrivateCopy,
+      boolean ownerNotified,
+      Runnable scheduleDebouncedSync,
+      java.util.function.Consumer<Boolean> onSuccess) {
+    if (keepPrivateCopy) {
+      scheduleDebouncedSync.run();
+    }
+    if (onSuccess != null) {
+      onSuccess.accept(ownerNotified);
     }
   }
 
@@ -214,6 +224,46 @@ final class AndroidSyncSupport {
         Math.max(
             MIDNIGHT_BUFFER_MS, ChronoUnit.MILLIS.between(now, nextMidnight) + MIDNIGHT_BUFFER_MS);
     mainHandler.postDelayed(midnightTask, delayMs);
+  }
+
+  static void refreshLocalRecurringSafely(
+      com.gavel.checklist.core.service.ChecklistService service, Runnable notifyDataUpdated) {
+    try {
+      service.generateDueRecurringTasks();
+      notifyDataUpdated.run();
+    } catch (IOException ex) {
+      LOGGER.log(Level.WARNING, "Recurring task refresh failed", ex);
+    }
+  }
+
+  static void runMidnightTick(
+      com.gavel.checklist.core.service.ChecklistService service,
+      Runnable notifyDataUpdated,
+      Runnable onForegroundSync,
+      Handler mainHandler,
+      Runnable midnightTask) {
+    refreshLocalRecurringSafely(service, notifyDataUpdated);
+    if (onForegroundSync != null) {
+      onForegroundSync.run();
+      mainHandler.post(() -> scheduleNextMidnightTick(mainHandler, midnightTask));
+    }
+  }
+
+  static void cancelAndDisableSync(
+      Context appContext,
+      com.gavel.checklist.core.storage.LocalRepository repository,
+      AndroidOAuthTokenProvider tokenProvider,
+      java.util.function.BooleanSupplier isSyncEnabled,
+      java.util.function.BiConsumer<SyncStatusListener.SyncBannerState, String> publishStatus) {
+    saveSyncEnabled(repository, false);
+    cancelScheduledWork(appContext);
+    publishStatus.accept(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
+    tokenProvider.disconnect(
+        () -> {
+          if (!isSyncEnabled.getAsBoolean()) {
+            publishStatus.accept(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
+          }
+        });
   }
 
   static String formatSyncedLabel(Instant syncedAt) {

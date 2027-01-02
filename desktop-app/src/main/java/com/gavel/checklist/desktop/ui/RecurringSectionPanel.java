@@ -213,7 +213,8 @@ public final class RecurringSectionPanel extends JPanel {
     row.add(scheduleCol);
 
     TaskRowSupport.applyRowState(row, rt.id().equals(selectedScheduleId), false);
-    row.addMouseListener(
+    TaskRowSupport.attachRowMouseListener(
+        row,
         new MouseAdapter() {
           @Override
           public void mousePressed(MouseEvent event) {
@@ -229,8 +230,10 @@ public final class RecurringSectionPanel extends JPanel {
     JPanel scheduleCol = new JPanel();
     scheduleCol.setLayout(new BoxLayout(scheduleCol, BoxLayout.Y_AXIS));
     scheduleCol.setOpaque(false);
+    scheduleCol.setMinimumSize(new Dimension(0, ROW_HEIGHT));
     JLabel titleLabel = new JLabel(rt.title());
     titleLabel.setToolTipText(rt.title());
+    titleLabel.setMinimumSize(new Dimension(0, titleLabel.getPreferredSize().height));
     scheduleCol.add(titleLabel);
     JLabel projPill =
         TaskRowSupport.createPillLabel(
@@ -285,5 +288,52 @@ public final class RecurringSectionPanel extends JPanel {
       }
     }
     return orphans;
+  }
+
+  public static Category uncategorizedCategory() {
+    return new Category(
+        "__uncategorized__",
+        "Uncategorized",
+        Integer.MAX_VALUE,
+        null,
+        java.time.Instant.EPOCH,
+        false);
+  }
+
+  public static void populateProjectCombos(
+      javax.swing.JComboBox<com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice>
+          editor,
+      javax.swing.JComboBox<com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice>
+          filter,
+      List<Project> projects) {
+    editor.removeAllItems();
+    filter.removeAllItems();
+    filter.addItem(
+        new com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice("", "All Projects"));
+    for (Project p : projects) {
+      editor.addItem(
+          new com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice(p.id(), p.name()));
+      String label = p.isShared() ? p.name() + " [Shared]" : p.name();
+      filter.addItem(
+          new com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice(p.id(), label));
+    }
+  }
+
+  public static void populateCategoryCombos(
+      javax.swing.JComboBox<com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice>
+          editor,
+      javax.swing.JComboBox<com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice>
+          filter,
+      List<Category> categories) {
+    editor.removeAllItems();
+    filter.removeAllItems();
+    filter.addItem(
+        new com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice("", "All Categories"));
+    for (Category c : categories) {
+      var choice =
+          new com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice(c.id(), c.name());
+      editor.addItem(choice);
+      filter.addItem(choice);
+    }
   }
 }

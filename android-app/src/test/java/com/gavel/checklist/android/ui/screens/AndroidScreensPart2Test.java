@@ -105,7 +105,7 @@ public class AndroidScreensPart2Test {
   }
 
   @Test
-  public void settingsHelpAboutAndTextViewerActivities_workEndToEnd() {
+  public void settingsHelpAboutAndTextViewerActivities_workEndToEnd() throws Exception {
     var settingsCtrl = Robolectric.buildActivity(SettingsActivity.class).create().start().resume();
     SettingsActivity settings = settingsCtrl.get();
     RadioGroup themeGroup = settings.findViewById(R.id.radio_theme_group);
@@ -113,6 +113,7 @@ public class AndroidScreensPart2Test {
     assertEquals(
         AndroidPreferences.THEME_DARK, ChecklistApp.from(settings).preferences().themeMode());
     assertFalse(settings.findViewById(R.id.button_settings_disconnect).isEnabled());
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
     settingsCtrl.destroy();
 
     var aboutCtrl = Robolectric.buildActivity(HelpAboutActivity.class).create().start().resume();
@@ -125,6 +126,12 @@ public class AndroidScreensPart2Test {
     var viewerCtrl =
         Robolectric.buildActivity(TextViewerActivity.class, viewerIntent).create().start().resume();
     TextView body = viewerCtrl.get().findViewById(R.id.text_viewer_body);
+    long deadline = System.currentTimeMillis() + 2000L;
+    while ("Loading...".contentEquals(body.getText()) && System.currentTimeMillis() < deadline) {
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      Thread.sleep(10L);
+    }
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
     assertTrue(body.getText().toString().contains("Apache"));
     assertTrue(viewerCtrl.get().onOptionsItemSelected(new RoboMenuItem(R.id.menu_viewer_copy)));
     viewerCtrl.destroy();

@@ -68,15 +68,16 @@ public class UiMockupTest {
 
     View headerXml = inflater.inflate(R.layout.item_category_header, null, false);
     ((TextView) headerXml.findViewById(R.id.text_category_title)).setText("High Priority");
-    ((TextView) headerXml.findViewById(R.id.text_category_count)).setText("3");
+    ((TextView) headerXml.findViewById(R.id.text_category_count)).setText("3 tasks");
     assertValidPng(renderWrappedWidthPng(headerXml, backgroundColor, "item_category_header.png"));
 
     View rowXml = inflater.inflate(R.layout.item_task_row, null, false);
     TextView dueView = rowXml.findViewById(R.id.text_task_due);
-    dueView.setText("12/27/2026");
+    dueView.setText("01/05/2027");
     dueView.setBackgroundResource(R.drawable.bg_pill);
     dueView.setTextColor(ContextCompat.getColor(themedContext, R.color.soon_fg));
-    ((TextView) rowXml.findViewById(R.id.text_task_project)).setText("Release");
+    TextView projView = rowXml.findViewById(R.id.text_task_project);
+    projView.setText("Release");
     ((TextView) rowXml.findViewById(R.id.text_task_title))
         .setText("Verify signed Android APK and desktop DEB package");
     assertValidPng(renderWrappedWidthPng(rowXml, backgroundColor, "item_task_row.png"));

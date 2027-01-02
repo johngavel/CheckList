@@ -6,29 +6,21 @@
 package com.gavel.checklist.android;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Dialog;
-import android.content.DialogInterface;
-import android.os.Bundle;
 import android.os.Looper;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.CheckBox;
-import android.widget.EditText;
 import android.widget.Spinner;
 import android.widget.TextView;
-import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.RecyclerView;
 import com.gavel.checklist.R;
 import com.gavel.checklist.android.app.ChecklistApp;
 import com.gavel.checklist.core.model.Category;
 import com.gavel.checklist.core.model.Project;
 import com.gavel.checklist.core.model.Task;
-import com.gavel.checklist.core.model.TaskTemplate;
 import com.gavel.checklist.core.service.ChecklistService;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -107,16 +99,7 @@ public class MainActivityTest {
     projSpinner.setSelection(2);
     Shadows.shadowOf(Looper.getMainLooper()).idle();
     assertEquals("1 task", summary.getText().toString());
-
-    activity.requestSafExport("log.csv", "text/csv", "a,b,c");
-    Bundle pendingState = new Bundle();
-    controller.saveInstanceState(pendingState);
-    assertEquals("a,b,c", pendingState.getString("pending_export_payload"));
-
-    activity.writeExportUri(null);
-    Bundle clearedState = new Bundle();
-    controller.saveInstanceState(clearedState).destroy();
-    assertFalse(clearedState.containsKey("pending_export_payload"));
+    controller.destroy();
   }
 
   @Test
@@ -150,138 +133,5 @@ public class MainActivityTest {
       assertNotNull(started);
       assertEquals(entry.getValue(), started.getComponent().getClassName());
     }
-  }
-
-  @Test
-  public void templatesDialog_newTemplateAddReorderEditAndSave_succeedsWithoutCrash()
-      throws IOException {
-    MainActivity activity = Robolectric.buildActivity(MainActivity.class).create().start().get();
-    com.gavel.checklist.android.ui.dialogs.TemplatesDialog.show(
-        activity, ChecklistApp.from(activity).service(), activity::refreshAll);
-
-    AlertDialog listDialog = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertNotNull(listDialog);
-    clickDialogButton(listDialog, DialogInterface.BUTTON_NEUTRAL);
-
-    AlertDialog editorDialog = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertNotNull(editorDialog);
-    EditText nameField = findFirstEditText(editorDialog.getWindow().getDecorView());
-    assertNotNull(nameField);
-    nameField.setText("Morning Routine");
-
-    clickDialogButton(editorDialog, DialogInterface.BUTTON_NEUTRAL);
-    addDraftItem("Review inbox");
-
-    AlertDialog reopenedEditor = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertNotNull(reopenedEditor);
-    clickDialogButton(reopenedEditor, DialogInterface.BUTTON_NEUTRAL);
-    addDraftItem("Temp item");
-
-    AlertDialog twoItemsEditor = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertNotNull(twoItemsEditor);
-    EditText reopenedName = findFirstEditText(twoItemsEditor.getWindow().getDecorView());
-    assertNotNull(reopenedName);
-    assertEquals("Morning Routine", reopenedName.getText().toString());
-    reorderDeleteEditAndSaveTemplate(twoItemsEditor);
-    ChecklistService service = ChecklistApp.from(activity).service();
-    List<TaskTemplate> templates = service.listTemplates();
-    assertEquals(1, templates.size());
-    assertEquals("Morning Routine", templates.get(0).name());
-    assertEquals(1, templates.get(0).items().size());
-    assertEquals("Triage inbox", templates.get(0).items().get(0).title());
-  }
-
-  private void reorderDeleteEditAndSaveTemplate(AlertDialog twoItemsEditor) {
-    clickButtonByText(twoItemsEditor.getWindow().getDecorView(), "↑");
-    AlertDialog reorderedEditor = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertNotNull(reorderedEditor);
-    tapTextStartingWith(reorderedEditor.getWindow().getDecorView(), "1. Temp item");
-    clickDialogButton((AlertDialog) ShadowDialog.getLatestDialog(), DialogInterface.BUTTON_NEUTRAL);
-    AlertDialog remainingEditor = (AlertDialog) ShadowDialog.getLatestDialog();
-    tapTextStartingWith(remainingEditor.getWindow().getDecorView(), "1. Review inbox");
-    AlertDialog editItemDialog = (AlertDialog) ShadowDialog.getLatestDialog();
-    EditText editTitleField = findFirstEditText(editItemDialog.getWindow().getDecorView());
-    assertNotNull(editTitleField);
-    assertEquals("Review inbox", editTitleField.getText().toString());
-    editTitleField.setText("Triage inbox");
-    clickDialogButton(editItemDialog, DialogInterface.BUTTON_POSITIVE);
-    clickDialogButton(
-        (AlertDialog) ShadowDialog.getLatestDialog(), DialogInterface.BUTTON_POSITIVE);
-    ShadowDialog.getLatestDialog().dismiss();
-  }
-
-  private static void tapTextStartingWith(View root, String prefix) {
-    TextView found = findTextStartingWith(root, prefix);
-    assertNotNull(found);
-    found.performClick();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
-  }
-
-  private static TextView findTextStartingWith(View root, String prefix) {
-    if (root instanceof TextView tv
-        && !(root instanceof Button)
-        && tv.getText().toString().startsWith(prefix)) {
-      return tv;
-    }
-    if (root instanceof ViewGroup group) {
-      for (int i = 0; i < group.getChildCount(); i++) {
-        TextView found = findTextStartingWith(group.getChildAt(i), prefix);
-        if (found != null) {
-          return found;
-        }
-      }
-    }
-    return null;
-  }
-
-  private static void clickButtonByText(View root, String text) {
-    Button found = findButtonByText(root, text);
-    assertNotNull(found);
-    found.performClick();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
-  }
-
-  private static Button findButtonByText(View root, String text) {
-    if (root instanceof Button btn && btn.isEnabled() && text.contentEquals(btn.getText())) {
-      return btn;
-    }
-    if (root instanceof ViewGroup group) {
-      for (int i = 0; i < group.getChildCount(); i++) {
-        Button found = findButtonByText(group.getChildAt(i), text);
-        if (found != null) {
-          return found;
-        }
-      }
-    }
-    return null;
-  }
-
-  private static void addDraftItem(String title) {
-    AlertDialog addItemDialog = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertNotNull(addItemDialog);
-    EditText itemTitleField = findFirstEditText(addItemDialog.getWindow().getDecorView());
-    assertNotNull(itemTitleField);
-    itemTitleField.setText(title);
-    clickDialogButton(addItemDialog, DialogInterface.BUTTON_POSITIVE);
-  }
-
-  private static void clickDialogButton(AlertDialog dialog, int whichButton) {
-    dialog.getButton(whichButton).performClick();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
-  }
-
-  private static EditText findFirstEditText(View root) {
-    if (root instanceof EditText editText) {
-      return editText;
-    }
-    if (root instanceof ViewGroup group) {
-      for (int i = 0; i < group.getChildCount(); i++) {
-        EditText found = findFirstEditText(group.getChildAt(i));
-        if (found != null) {
-          return found;
-        }
-      }
-    }
-    return null;
   }
 }

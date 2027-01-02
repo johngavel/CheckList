@@ -162,7 +162,9 @@ public final class HelpAboutDialog extends JDialog {
           1. Both users connect Google Drive in Settings (personal data stays private in /GavelChecklistData/).
           2. Owner opens Projects -> Share... to share a project folder and send the link/ID.
           3. Collaborator opens Projects -> Join Shared... and pastes the folder link/ID.
-          4. Edits sync automatically; Leave Shared removes the local copy without deleting Drive data.
+          4. Edits sync automatically; Unshare (Keep Private Copy) converts to a private project,
+             Leave & Remove Locally deletes the local copy, and if an owner leaves or revokes
+             Drive access, collaborators automatically keep a private copy.
         - Keyboard Shortcuts:
           * Ctrl+N: New Task
           * Ctrl+Z: Undo last completion

@@ -81,7 +81,16 @@ final class DesktopUiMockupTest {
     List<Task> tasks = svc.listTasks();
     List<RecurringTask> schedules = svc.listRecurringTasks();
     Map<String, Project> projMap = TaskFilterHelper.mapProjectsById(svc.listProjects());
+    renderAllDesktopMockups(svc, high, tasks, schedules, projMap);
+  }
 
+  private static void renderAllDesktopMockups(
+      ChecklistService svc,
+      Category high,
+      List<Task> tasks,
+      List<RecurringTask> schedules,
+      Map<String, Project> projMap)
+      throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
           try {
@@ -89,6 +98,16 @@ final class DesktopUiMockupTest {
                 buildTaskCanvas(high, tasks, projMap, 900), 900, 640, "desktop_main_wide.png");
             renderSectionMockup(
                 buildTaskCanvas(high, tasks, projMap, 380), 380, 560, "desktop_main_narrow.png");
+            renderSectionMockup(
+                buildFrameChromeCanvas(svc, high, tasks, projMap, 900),
+                900,
+                640,
+                "desktop_frame_wide.png");
+            renderSectionMockup(
+                buildFrameChromeCanvas(svc, high, tasks, projMap, 380),
+                380,
+                560,
+                "desktop_frame_narrow.png");
             renderSectionMockup(
                 buildRecurringCanvas(high, schedules, projMap),
                 880,
@@ -119,6 +138,57 @@ final class DesktopUiMockupTest {
             new CategorySectionPanel.SectionCallbacks(c -> {}, t -> {}, t -> {}, t -> {})));
     root.add(stack, BorderLayout.NORTH);
     return root;
+  }
+
+  private static JPanel buildFrameChromeCanvas(
+      ChecklistService svc, Category cat, List<Task> tasks, Map<String, Project> projMap, int width)
+      throws IOException {
+    JPanel root = new JPanel(new BorderLayout());
+    root.setBackground(ThemeManager.canvasBackground());
+    var undoBtn = new javax.swing.JButton("Undo");
+    var syncBtn = new javax.swing.JButton("Sync");
+    var statusLabel = new javax.swing.JLabel("Local-only");
+    var progressBar = new javax.swing.JProgressBar();
+    var header =
+        MainFrameChrome.buildHeader(
+            null,
+            Path.of("."),
+            svc,
+            new MainFrameChrome.ToolbarWidgets(undoBtn, syncBtn, statusLabel),
+            new MainFrameChrome.ToolbarCallbacks(
+                () -> {}, () -> {}, () -> {}, () -> {}, () -> {}, () -> {}));
+    header.updateWidth(width);
+    JPanel top = new JPanel(new BorderLayout());
+    top.setOpaque(false);
+    top.add(header.panel(), BorderLayout.NORTH);
+    top.add(buildMockFilterBar(svc), BorderLayout.SOUTH);
+    root.add(top, BorderLayout.NORTH);
+    root.add(buildTaskCanvas(cat, tasks, projMap, width), BorderLayout.CENTER);
+    root.add(
+        MainFrameChrome.buildStatusBar(
+            new javax.swing.JLabel("2 tasks"), syncBtn, statusLabel, progressBar),
+        BorderLayout.SOUTH);
+    return root;
+  }
+
+  private static JPanel buildMockFilterBar(ChecklistService svc) throws IOException {
+    var projCombo =
+        new javax.swing.JComboBox<
+            com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice>();
+    var catCombo =
+        new javax.swing.JComboBox<
+            com.gavel.checklist.desktop.ui.dialogs.DialogSupport.ComboChoice>();
+    TaskFilterHelper.populateFilterDropdowns(
+        projCombo, catCombo, svc.listProjects(), svc.listCategories());
+    return TaskFilterHelper.buildFilterBar(
+        new TaskFilterHelper.FilterWidgets(
+            projCombo,
+            catCombo,
+            new javax.swing.JCheckBox("Upcoming (7d)"),
+            new javax.swing.JButton("Complete"),
+            new javax.swing.JButton("Edit"),
+            new javax.swing.JButton("Delete")),
+        new TaskFilterHelper.FilterCallbacks(() -> {}, () -> {}, () -> {}, () -> {}));
   }
 
   private static JPanel buildRecurringCanvas(

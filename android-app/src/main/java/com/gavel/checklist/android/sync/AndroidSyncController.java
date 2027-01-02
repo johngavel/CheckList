@@ -20,6 +20,7 @@ import com.gavel.checklist.core.sync.SyncResult;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -42,8 +43,7 @@ public final class AndroidSyncController {
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
   private final Object engineLock = new Object();
   private final SyncSlotTracker slotTracker = new SyncSlotTracker();
-  private SyncStatusListener listener;
-  private SyncStatusListener secondaryListener;
+  private final CopyOnWriteArraySet<SyncStatusListener> listeners = new CopyOnWriteArraySet<>();
   private volatile boolean foregrounded;
   private volatile boolean pendingDebouncedSync;
   private volatile boolean pendingSecondaryEdits;
@@ -92,15 +92,16 @@ public final class AndroidSyncController {
     this.syncEngine = Objects.requireNonNull(syncEngine, "syncEngine must not be null");
   }
 
-  public void setListener(SyncStatusListener listener) {
-    this.listener = listener;
-    if (listener != null) {
+  public void addListener(SyncStatusListener listener) {
+    if (listener != null && listeners.add(listener)) {
       listener.onSyncStatusChanged(currentState, currentMessage);
     }
   }
 
-  public void setSecondaryListener(SyncStatusListener secondary) {
-    this.secondaryListener = secondary;
+  public void removeListener(SyncStatusListener listener) {
+    if (listener != null) {
+      listeners.remove(listener);
+    }
   }
 
   public void markSecondaryEdit() {
@@ -110,7 +111,7 @@ public final class AndroidSyncController {
   public void onActivityStart(boolean isMainActivity, boolean syncIfColdStart) {
     boolean wasBg = activeScreenCount.getAndIncrement() == 0;
     if (wasBg) {
-      onForegroundStart(isMainActivity && syncIfColdStart);
+      onForegroundStart(true);
     } else if (isMainActivity && pendingSecondaryEdits) {
       pendingSecondaryEdits = false;
       triggerSyncIfEnabled();
@@ -135,7 +136,8 @@ public final class AndroidSyncController {
     mainHandler.postDelayed(periodicForegroundTask, PERIODIC_FOREGROUND_MS);
     if (!isSyncEnabled()) {
       publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
-      executor.execute(this::refreshLocalRecurringSafely);
+      executor.execute(
+          () -> AndroidSyncSupport.refreshLocalRecurringSafely(service, this::notifyDataUpdated));
       return;
     }
     AndroidSyncSupport.ensurePeriodicWorkScheduled(appContext);
@@ -185,6 +187,7 @@ public final class AndroidSyncController {
 
   public void triggerSyncNow() {
     pendingDebouncedSync = false;
+    pendingSecondaryEdits = false;
     mainHandler.removeCallbacks(debouncedSyncTask);
     if (!isSyncEnabled()) {
       publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
@@ -219,20 +222,11 @@ public final class AndroidSyncController {
       return true;
     } catch (Exception ex) {
       LOGGER.log(Level.WARNING, offlineMessage, ex);
-      refreshLocalRecurringSafely();
+      AndroidSyncSupport.refreshLocalRecurringSafely(service, this::notifyDataUpdated);
       AndroidSyncSupport.FailureBanner banner =
           AndroidSyncSupport.publishFailureBanner(
               ex, offlineMessage, isSyncEnabled(), this::publishStatus);
       return banner.workerOk();
-    }
-  }
-
-  private void refreshLocalRecurringSafely() {
-    try {
-      service.generateDueRecurringTasks();
-      notifyDataUpdated();
-    } catch (IOException ex) {
-      LOGGER.log(Level.WARNING, "Recurring task refresh failed", ex);
     }
   }
 
@@ -273,25 +267,35 @@ public final class AndroidSyncController {
     pendingDebouncedSync = false;
     mainHandler.removeCallbacks(debouncedSyncTask);
     slotTracker.clearFollowUp();
-    AndroidSyncSupport.saveSyncEnabled(repository, false);
-    AndroidSyncSupport.cancelScheduledWork(appContext);
-    publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
-    tokenProvider.disconnect(
-        () -> {
-          if (!isSyncEnabled()) {
-            publishStatus(SyncBannerState.LOCAL_ONLY, "Local-only");
-          }
-        });
+    AndroidSyncSupport.cancelAndDisableSync(
+        appContext, repository, tokenProvider, this::isSyncEnabled, this::publishStatus);
   }
 
-  public void leaveSharedProject(String projectId, Runnable onSuccess, Consumer<String> onError) {
+  public void leaveSharedProject(
+      String projectId,
+      boolean keepPrivateCopy,
+      Consumer<Boolean> onSuccess,
+      Consumer<String> onError) {
+    slotTracker.beginSharedAction();
     var req =
         new AndroidSyncSupport.LeaveSharedRequest(
-            service, syncEngine, engineLock, isSyncEnabled(), projectId);
+            service,
+            syncEngine,
+            engineLock,
+            isSyncEnabled(),
+            projectId,
+            keepPrivateCopy,
+            this::finishSharedSlot);
     executor.execute(
         () ->
             AndroidSyncSupport.runLeaveShared(
-                req, mainHandler, this::notifyDataUpdated, onSuccess, onError));
+                req,
+                mainHandler,
+                this::notifyDataUpdated,
+                notified ->
+                    AndroidSyncSupport.handleLeaveSuccess(
+                        keepPrivateCopy, notified, this::scheduleDebouncedSync, onSuccess),
+                onError));
   }
 
   public void shareProject(
@@ -323,19 +327,16 @@ public final class AndroidSyncController {
     if (callback != null) {
       callback.accept(value);
     }
-    if (pendingShareJoinOutcome != null && listener != null) {
-      listener.onShareJoinOutcomeReady();
+    if (pendingShareJoinOutcome != null) {
+      for (SyncStatusListener listener : listeners) {
+        listener.onShareJoinOutcomeReady();
+      }
     }
   }
 
   private <T> void runSharedAction(
       Callable<T> action, String errorPrefix, Consumer<T> onSuccess, Consumer<String> onError) {
     slotTracker.beginSharedAction();
-    executor.execute(() -> executeSharedTask(action, errorPrefix, onSuccess, onError));
-  }
-
-  private <T> void executeSharedTask(
-      Callable<T> action, String errorPrefix, Consumer<T> onSuccess, Consumer<String> onError) {
     var host =
         new AndroidSyncSupport.SharedTaskHost(
             service,
@@ -348,7 +349,8 @@ public final class AndroidSyncController {
                 AndroidSyncSupport.publishFailureBanner(
                     ex, "Sync error — see dialog", isSyncEnabled(), this::publishStatus),
             this::finishSharedSlot);
-    AndroidSyncSupport.executeSharedTask(host, action, errorPrefix, onSuccess, onError);
+    executor.execute(
+        () -> AndroidSyncSupport.executeSharedTask(host, action, errorPrefix, onSuccess, onError));
   }
 
   private void finishSharedSlot() {
@@ -373,25 +375,22 @@ public final class AndroidSyncController {
 
   private void handleMidnightTick() {
     executor.execute(
-        () -> {
-          refreshLocalRecurringSafely();
-          if (foregrounded) {
-            triggerSyncIfEnabled();
-            mainHandler.post(
-                () ->
-                    AndroidSyncSupport.scheduleNextMidnightTick(mainHandler, midnightRolloverTask));
-          }
-        });
+        () ->
+            AndroidSyncSupport.runMidnightTick(
+                service,
+                this::notifyDataUpdated,
+                foregrounded ? this::triggerSyncIfEnabled : null,
+                mainHandler,
+                midnightRolloverTask));
   }
 
   private void publishStatus(SyncBannerState state, String message) {
     currentState = state;
     currentMessage = message;
-    mainHandler.post(
-        () -> AndroidSyncSupport.dispatchStatus(listener, secondaryListener, state, message));
+    mainHandler.post(() -> AndroidSyncSupport.dispatchStatus(listeners, state, message));
   }
 
   private void notifyDataUpdated() {
-    mainHandler.post(() -> AndroidSyncSupport.dispatchDataUpdated(listener, secondaryListener));
+    mainHandler.post(() -> AndroidSyncSupport.dispatchDataUpdated(listeners));
   }
 }

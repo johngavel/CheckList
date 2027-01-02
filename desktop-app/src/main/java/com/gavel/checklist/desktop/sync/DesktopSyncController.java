@@ -21,18 +21,14 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
 
 /** Coordinates background Drive sync workers, debouncing, periodic checks, and midnight ticks. */
 public final class DesktopSyncController {
 
-  private static final Logger LOGGER = Logger.getLogger(DesktopSyncController.class.getName());
   private static final int DEBOUNCE_DELAY_MS = 6_000;
   private static final int PERIODIC_INTERVAL_MS = 300_000;
   private static final int MIDNIGHT_SAFETY_BUFFER_MS = 1_500;
@@ -99,16 +95,11 @@ public final class DesktopSyncController {
   public void start() {
     periodicTimer.start();
     scheduleNextMidnightTimer();
-    try {
-      SyncState state = repository.loadSyncState();
-      cachedSyncEnabled = state.syncEnabled();
-      if (state.syncEnabled()) {
-        triggerSyncNow();
-      } else {
-        notifyStatus(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
-      }
-    } catch (IOException ex) {
-      LOGGER.log(Level.WARNING, "Failed to read initial sync state", ex);
+    boolean enabled = DesktopSyncWorkers.loadInitialSyncEnabled(repository);
+    cachedSyncEnabled = enabled;
+    if (enabled) {
+      triggerSyncNow();
+    } else {
       notifyStatus(SyncStatusListener.SyncBannerState.LOCAL_ONLY, "Local-only");
     }
   }
@@ -120,12 +111,19 @@ public final class DesktopSyncController {
             || lastBannerState == SyncStatusListener.SyncBannerState.AUTH_REQUIRED);
   }
 
-  /** Best-effort owner-leave notification followed by local shared project removal. */
-  public void leaveSharedProject(String projectId) throws IOException {
-    if (isSyncEnabled()) {
-      gateway.notifyOwnerLeavingSharedProject(projectId);
-    }
-    service.leaveSharedProject(projectId);
+  /** Leaves or unshares a shared project off the Swing EDT. */
+  public void leaveSharedProject(
+      String projectId,
+      boolean keepPrivateCopy,
+      Consumer<Boolean> onSuccess,
+      Consumer<String> onError) {
+    runBackground(
+        keepPrivateCopy ? "Unsharing project..." : "Leaving shared project...",
+        syncEpoch.get(),
+        DesktopSyncWorkers.leaveSharedTask(
+            gateway, projectId, keepPrivateCopy, service, isSyncEnabled()),
+        DesktopSyncWorkers.leaveSharedCallbacks(
+            keepPrivateCopy, this::scheduleDebouncedSync, onSuccess, onError));
   }
 
   /** Returns {@code true} if OAuth client credentials exist. */
@@ -199,20 +197,8 @@ public final class DesktopSyncController {
     runBackground(
         "Connecting Google Drive...",
         startedEpoch,
-        new BackgroundTask<>(
-            () -> performConnect(startedEpoch),
-            "Google Drive connect failed",
-            SyncStatusListener.SyncBannerState.LOCAL_ONLY,
-            "Local-only"),
-        new TaskCallbacks<>(
-            false,
-            ignored -> {
-              if (onComplete != null) {
-                onComplete.run();
-              }
-              triggerSyncNow();
-            },
-            onError));
+        DesktopSyncWorkers.connectTask(() -> performConnect(startedEpoch), isSyncEnabled()),
+        DesktopSyncWorkers.connectCallbacks(onComplete, this::triggerSyncNow, onError));
   }
 
   private Void performConnect(long startedEpoch) throws Exception {
@@ -234,26 +220,37 @@ public final class DesktopSyncController {
       String collaboratorEmail,
       Consumer<ShareProjectResult> onSuccess,
       Consumer<String> onError) {
-    runBackground(
+    runSharedAction(
         "Sharing project...",
-        syncEpoch.get(),
-        new BackgroundTask<>(
-            () -> gateway.shareProject(projectId, collaboratorEmail),
-            "Failed to share project",
-            SyncStatusListener.SyncBannerState.OFFLINE,
-            "Sync error — see dialog"),
-        new TaskCallbacks<>(true, onSuccess, onError));
+        () -> gateway.shareProject(projectId, collaboratorEmail),
+        "Failed to share project",
+        onSuccess,
+        onError);
   }
 
   /** Joins a shared Google Drive project in the background and syncs immediately. */
   public void joinSharedProject(
       String folderLinkOrId, Consumer<Project> onSuccess, Consumer<String> onError) {
-    runBackground(
+    runSharedAction(
         "Joining shared project...",
+        () -> gateway.joinSharedProject(folderLinkOrId),
+        "Failed to join shared project",
+        onSuccess,
+        onError);
+  }
+
+  private <T> void runSharedAction(
+      String status,
+      java.util.concurrent.Callable<T> action,
+      String errorPrefix,
+      Consumer<T> onSuccess,
+      Consumer<String> onError) {
+    runBackground(
+        status,
         syncEpoch.get(),
         new BackgroundTask<>(
-            () -> gateway.joinSharedProject(folderLinkOrId),
-            "Failed to join shared project",
+            action,
+            errorPrefix,
             SyncStatusListener.SyncBannerState.OFFLINE,
             "Sync error — see dialog"),
         new TaskCallbacks<>(true, onSuccess, onError));
@@ -292,12 +289,9 @@ public final class DesktopSyncController {
             followUpSyncPending, debounceTimer, periodicTimer, midnightTimer);
     followUpSyncPending = false;
     gateway.cancelInteractive();
-    long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(SHUTDOWN_WAIT_MS);
-    boolean workersIdle = DesktopSyncSupport.awaitActiveWorkers(activeWorkers, deadlineNanos);
-    syncInFlight = !workersIdle;
-    if (hadPendingWork && workersIdle && isSyncEnabled()) {
-      DesktopSyncSupport.flushBoundedSyncOnExit(gateway, deadlineNanos);
-    }
+    syncInFlight =
+        DesktopSyncWorkers.finishShutdownAndFlush(
+            hadPendingWork, activeWorkers, gateway, isSyncEnabled(), SHUTDOWN_WAIT_MS);
   }
 
   private void scheduleNextMidnightTimer() {

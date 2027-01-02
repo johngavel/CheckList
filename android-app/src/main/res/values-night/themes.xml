@@ -23,5 +23,21 @@
     <item name="android:windowBackground">@color/canvas_bg</item>
     <item name="android:statusBarColor">@color/card_bg</item>
     <item name="android:windowLightStatusBar">false</item>
+    <item name="materialButtonOutlinedStyle">@style/Widget.CascadeChecklist.OutlinedButton.Dark</item>
+    <item name="materialAlertDialogTheme">@style/ThemeOverlay.CascadeChecklist.AlertDialog.Dark</item>
+  </style>
+
+  <style name="Widget.CascadeChecklist.OutlinedButton.Dark" parent="Widget.Material3.Button.OutlinedButton">
+    <item name="android:textColor">@color/accent_text</item>
+  </style>
+
+  <style name="ThemeOverlay.CascadeChecklist.AlertDialog.Dark" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+    <item name="buttonBarPositiveButtonStyle">@style/Widget.CascadeChecklist.DialogButton.Dark</item>
+    <item name="buttonBarNegativeButtonStyle">@style/Widget.CascadeChecklist.DialogButton.Dark</item>
+    <item name="buttonBarNeutralButtonStyle">@style/Widget.CascadeChecklist.DialogButton.Dark</item>
+  </style>
+
+  <style name="Widget.CascadeChecklist.DialogButton.Dark" parent="Widget.Material3.Button.TextButton.Dialog">
+    <item name="android:textColor">@color/accent_text</item>
   </style>
 </resources>

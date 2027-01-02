@@ -29,6 +29,11 @@ public final class TemplatesActivity extends BaseScreenActivity {
     findViewById(R.id.fab_screen_add).setOnClickListener(ignored -> openDetail(null));
     findViewById(R.id.button_empty_create).setOnClickListener(ignored -> openDetail(null));
     refreshContent();
+    Bundle draft = savedDialogDraft(savedInstanceState);
+    if (draft != null && "template_apply".equals(draft.getString("dialogKind"))) {
+      com.gavel.checklist.android.ui.dialogs.TemplatesApplySupport.showApplyDialogFromDraft(
+          this, service(), draft, this::onLocalEdit);
+    }
   }
 
   @Override

@@ -310,22 +310,73 @@ public final class ProjectsDialog extends JDialog {
     if (selected == null || !selected.project().isShared()) {
       return;
     }
-    int confirm =
-        JOptionPane.showConfirmDialog(
-            this,
-            "Leave shared project '"
-                + selected.project().name()
-                + "'?\nYour local copy will be removed, while the owner's Drive folder stays intact.",
-            "Leave Shared Project",
-            JOptionPane.YES_NO_OPTION);
-    if (confirm != JOptionPane.YES_OPTION) {
+    int choice = confirmLeaveChoice(selected.project().name());
+    if (choice != 0 && choice != 1) {
       return;
     }
+    boolean keepPrivateCopy = choice == 0;
+    if (syncController == null) {
+      leaveLocallyWithoutController(selected.project().id(), keepPrivateCopy);
+      return;
+    }
+    shareInProgress = true;
+    onSelectionChanged();
+    syncController.leaveSharedProject(
+        selected.project().id(),
+        keepPrivateCopy,
+        this::finishLeave,
+        err -> {
+          shareInProgress = false;
+          if (isDisplayable()) {
+            onSelectionChanged();
+            DialogSupport.showError(
+                this, "Cannot leave shared project", new IllegalStateException(err));
+          }
+        });
+  }
+
+  private int confirmLeaveChoice(String projectName) {
+    Object[] options = {"Unshare (Keep Private Copy)", "Leave & Remove Locally", "Cancel"};
+    return JOptionPane.showOptionDialog(
+        this,
+        "Leave or unshare '"
+            + projectName
+            + "'?\n\n"
+            + "• Unshare (Keep Private Copy): keeps your tasks, notes, templates, and logs as a private project.\n"
+            + "• Leave & Remove Locally: removes this shared project and its local items from this device.\n"
+            + "(If you own the Drive folder, collaborators are notified to keep a private copy too.)",
+        "Leave Shared Project",
+        JOptionPane.DEFAULT_OPTION,
+        JOptionPane.QUESTION_MESSAGE,
+        null,
+        options,
+        options[0]);
+  }
+
+  private void finishLeave(boolean notified) {
+    shareInProgress = false;
+    if (!isDisplayable()) {
+      return;
+    }
+    nameField.setText("");
+    onSelectionChanged();
+    onChanged.run();
+    refreshList();
+    if (!notified && syncController.isSyncEnabled()) {
+      JOptionPane.showMessageDialog(
+          this,
+          "Updated locally while offline. Collaborators will recover a private copy once Drive access is revoked or synced.",
+          "Offline Notice",
+          JOptionPane.INFORMATION_MESSAGE);
+    }
+  }
+
+  private void leaveLocallyWithoutController(String projectId, boolean keepPrivateCopy) {
     try {
-      if (syncController != null) {
-        syncController.leaveSharedProject(selected.project().id());
+      if (keepPrivateCopy) {
+        service.unshareSharedProjectToPrivate(projectId);
       } else {
-        service.leaveSharedProject(selected.project().id());
+        service.leaveSharedProject(projectId);
       }
       nameField.setText("");
       onChanged.run();

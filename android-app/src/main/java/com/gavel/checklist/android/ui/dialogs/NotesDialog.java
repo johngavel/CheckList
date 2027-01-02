@@ -358,8 +358,9 @@ public final class NotesDialog {
                           dialog.dismiss();
                           params.onDataChanged.run();
                           params.reopenList.run();
-                        } catch (IOException ex) {
+                        } catch (IllegalArgumentException | IOException ex) {
                           DialogUiSupport.showError(params.context, "Failed to delete note", ex);
+                          params.onDataChanged.run();
                         }
                       },
                       null));

@@ -46,6 +46,26 @@ public final class UiFormatters {
     return FREQUENCY_LABELS.getOrDefault(r.frequency(), r.frequency().name());
   }
 
+  private static final Map<RecurrenceFrequency, String> PILL_LABELS =
+      Map.of(
+          RecurrenceFrequency.DAILY, "Daily",
+          RecurrenceFrequency.WEEKDAYS, "Weekdays",
+          RecurrenceFrequency.WEEKLY, "Weekly",
+          RecurrenceFrequency.BIWEEKLY, "Bi-weekly",
+          RecurrenceFrequency.MONTHLY, "Monthly",
+          RecurrenceFrequency.BIMONTHLY, "Bi-monthly",
+          RecurrenceFrequency.QUARTERLY, "Quarterly",
+          RecurrenceFrequency.SEMI_ANNUAL, "Semi-annual",
+          RecurrenceFrequency.ANNUAL, "Annual");
+
+  /** Concise pill label sized to fit the Recurring Tasks table column without truncation. */
+  public static String frequencyPillLabel(RecurringTask r) {
+    if (r.frequency() == RecurrenceFrequency.CUSTOM_DAYS) {
+      return "Every " + r.customIntervalDays() + "d";
+    }
+    return PILL_LABELS.getOrDefault(r.frequency(), r.frequency().name());
+  }
+
   /** Returns Spinner choices for all 10 recurrence frequencies. */
   public static List<ComboChoice> frequencyChoices() {
     List<ComboChoice> list = new ArrayList<>();

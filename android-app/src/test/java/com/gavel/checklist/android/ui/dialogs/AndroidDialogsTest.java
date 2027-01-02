@@ -12,10 +12,6 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.DialogInterface;
 import android.os.Looper;
-import android.text.InputType;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.Spinner;
 import androidx.appcompat.app.AlertDialog;
 import com.gavel.checklist.android.MainActivity;
@@ -153,11 +149,8 @@ public class AndroidDialogsTest {
             T0,
             false);
     ChecklistApp.from(activity).repository().saveTemplates(List.of(brokenTpl), T0);
-    TemplatesDialog.show(activity, service, activity::refreshAll);
-    ((AlertDialog) ShadowDialog.getLatestDialog()).getListView().performItemClick(null, 0, 0);
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
-    ((AlertDialog) ShadowDialog.getLatestDialog()).getListView().performItemClick(null, 0, 0);
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    TemplatesDialogSupport.showStandaloneApplyDialog(
+        activity, service, brokenTpl, activity::refreshAll);
     ((AlertDialog) ShadowDialog.getLatestDialog())
         .getButton(DialogInterface.BUTTON_POSITIVE)
         .performClick();
@@ -168,68 +161,28 @@ public class AndroidDialogsTest {
 
   private static void assertCompletedLogEmptyAndHistoricalProjects(
       MainActivity activity, ChecklistService service) throws Exception {
-    CompletedLogDialog.show(activity, service, (n, m, c) -> {});
-    AlertDialog logDialog = (AlertDialog) ShadowDialog.getLatestDialog();
-    assertFalse(logDialog.getButton(DialogInterface.BUTTON_NEUTRAL).isEnabled());
-    assertFalse(logDialog.getButton(DialogInterface.BUTTON_NEGATIVE).isEnabled());
-    logDialog.dismiss();
-
     Project active = service.listProjects().get(0);
     CompletedLogEntry oldEntry =
         new CompletedLogEntry(
             "e1", "t1", "Done", "old-proj", "Archived", "c1", "High", T0, T0, false);
     List<UiFormatters.ComboChoice> mergedChoices =
-        CompletedLogDialog.buildProjectChoices(List.of(active), List.of(oldEntry));
+        com.gavel.checklist.android.ui.screens.CompletedLogActivity.buildProjectChoices(
+            List.of(active), List.of(oldEntry));
     assertTrue(mergedChoices.stream().anyMatch(c -> "old-proj".equals(c.id())));
   }
 
   private static void assertCategoriesSignedSortOrderAndProjectsShareGuard(
       MainActivity activity, ChecklistService service) throws Exception {
-    CategoriesDialog.show(activity, service, activity::refreshAll);
-    ((AlertDialog) ShadowDialog.getLatestDialog())
-        .getButton(DialogInterface.BUTTON_NEUTRAL)
-        .performClick();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
-    AlertDialog catEditor = (AlertDialog) ShadowDialog.getLatestDialog();
-    EditText orderField = findSecondEditText(catEditor.getWindow().getDecorView());
-    assertNotNull(orderField);
-    assertTrue((orderField.getInputType() & InputType.TYPE_NUMBER_FLAG_SIGNED) != 0);
-    catEditor.dismiss();
-
-    service.createProject("WorkShare");
-    ProjectsDialog.show(
-        activity, service, ChecklistApp.from(activity).syncController(), activity::refreshAll);
-    ((AlertDialog) ShadowDialog.getLatestDialog()).getListView().performItemClick(null, 1, 1);
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
-    ((AlertDialog) ShadowDialog.getLatestDialog()).getListView().performItemClick(null, 1, 1);
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    Project team = service.createProject("WorkShare");
+    ProjectsDialogSupport.showSharePromptWithInitial(
+        ProjectsDialogSupport.DialogContext.standalone(
+            activity, service, ChecklistApp.from(activity).syncController(), activity::refreshAll),
+        team,
+        "");
     AlertDialog sharePrompt = (AlertDialog) ShadowDialog.getLatestDialog();
     sharePrompt.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
     Shadows.shadowOf(Looper.getMainLooper()).idle();
     assertTrue("Share prompt must remain open when sync is disconnected", sharePrompt.isShowing());
     DialogUiSupport.dismissAll(activity);
-  }
-
-  private static EditText findSecondEditText(View root) {
-    int[] count = {0};
-    return findNthEditText(root, 1, count);
-  }
-
-  private static EditText findNthEditText(View root, int targetIndex, int[] count) {
-    if (root instanceof EditText et) {
-      if (count[0] == targetIndex) {
-        return et;
-      }
-      count[0]++;
-    }
-    if (root instanceof ViewGroup group) {
-      for (int i = 0; i < group.getChildCount(); i++) {
-        EditText found = findNthEditText(group.getChildAt(i), targetIndex, count);
-        if (found != null) {
-          return found;
-        }
-      }
-    }
-    return null;
   }
 }

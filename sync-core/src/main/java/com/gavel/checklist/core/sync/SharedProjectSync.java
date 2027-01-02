@@ -142,45 +142,65 @@ final class SharedProjectSync {
     if (folderId == null) {
       return new SyncOutcome(0, false);
     }
-    Map<String, DriveHttpClient.RemoteFile> remoteFiles;
     try {
-      remoteFiles = new HashMap<>(driveClient.listFileEntries(folderId));
+      Map<String, DriveHttpClient.RemoteFile> remoteFiles =
+          new HashMap<>(driveClient.listFileEntries(folderId));
+      if (isFolderInaccessible(folderId, remoteFiles)) {
+        SharedProjectRecovery.convertToPrivate(repository, sharedProject.id(), now);
+        return new SyncOutcome(1, true);
+      }
+      return syncAccessibleSharedProject(folderId, remoteFiles, sharedProject, now);
     } catch (SyncException ex) {
-      if (ex.httpStatus() == HTTP_FORBIDDEN || ex.httpStatus() == HTTP_NOT_FOUND) {
+      if (isRevokedStatus(ex) && !driveClient.inspectFolder(folderId).accessible()) {
         SharedProjectRecovery.convertToPrivate(repository, sharedProject.id(), now);
         return new SyncOutcome(1, true);
       }
       throw ex;
     }
-    if (remoteFiles.isEmpty() && !driveClient.inspectFolder(folderId).accessible()) {
+  }
+
+  private boolean isFolderInaccessible(
+      String folderId, Map<String, DriveHttpClient.RemoteFile> remoteFiles)
+      throws AuthException, SyncException {
+    return (remoteFiles.isEmpty()
+            || !remoteFiles.containsKey(ChecklistConstants.SHARED_PROJECT_FILE))
+        && !driveClient.inspectFolder(folderId).accessible();
+  }
+
+  private static boolean isRevokedStatus(SyncException ex) {
+    return ex.httpStatus() == HTTP_FORBIDDEN || ex.httpStatus() == HTTP_NOT_FOUND;
+  }
+
+  private SyncOutcome syncAccessibleSharedProject(
+      String folderId,
+      Map<String, DriveHttpClient.RemoteFile> remoteFiles,
+      Project sharedProject,
+      Instant now)
+      throws AuthException, SyncException, SchemaVersionException {
+    DescriptorResolution resolution =
+        syncProjectDescriptor(folderId, remoteFiles, sharedProject, now);
+    if (resolution.remoteDeleted()) {
       SharedProjectRecovery.convertToPrivate(repository, sharedProject.id(), now);
       return new SyncOutcome(1, true);
     }
-    Project syncedProject = syncProjectDescriptor(folderId, remoteFiles, sharedProject, now);
-    if (syncedProject.deleted()) {
-      SharedProjectRecovery.convertToPrivate(repository, syncedProject.id(), now);
-      return new SyncOutcome(1, true);
+    if (resolution.localCopy().deleted()) {
+      return new SyncOutcome(0, false);
     }
     SharedCategorySync.CategoryRemaps catRemaps =
-        categorySync.syncSharedCategories(folderId, remoteFiles, syncedProject, now);
-    int files = 2;
-    files +=
-        partitionSync.syncAll(
-            new SharedPartitionSync.SharedTarget(
-                folderId, remoteFiles, syncedProject.id(), catRemaps, now));
+        categorySync.syncSharedCategories(folderId, remoteFiles, resolution.localCopy(), now);
+    int files =
+        2
+            + partitionSync.syncAll(
+                new SharedPartitionSync.SharedTarget(
+                    folderId, remoteFiles, resolution.localCopy().id(), catRemaps, now));
     return new SyncOutcome(files, false);
-  }
-
-  void notifyOwnerLeaving(String projectId, Instant now)
-      throws AuthException, SyncException, SchemaVersionException {
-    SharedProjectRecovery.notifyOwnerLeaving(repository, driveClient, io, projectId, now);
   }
 
   static String extractFolderId(String linkOrId) {
     return DriveTransportSupport.extractFolderId(linkOrId);
   }
 
-  private Project syncProjectDescriptor(
+  private DescriptorResolution syncProjectDescriptor(
       String folderId,
       Map<String, DriveHttpClient.RemoteFile> remoteFiles,
       Project localProject,
@@ -191,15 +211,17 @@ final class SharedProjectSync {
     Project remoteCanonical = remote.isEmpty() ? null : remote.get(0);
     DescriptorResolution resolution =
         io.runLocked(() -> resolveDescriptor(folderId, localProject, remote, remoteCanonical, now));
-    if (!resolution.localCopy().deleted()
+    if (!resolution.remoteDeleted()
+        && !resolution.localCopy().deleted()
         && (!remoteFiles.containsKey(ChecklistConstants.SHARED_PROJECT_FILE)
             || !resolution.normalized().equals(remoteCanonical))) {
       uploadDescriptor(folderId, remoteFiles, resolution.normalized());
     }
-    return resolution.localCopy();
+    return resolution;
   }
 
-  private record DescriptorResolution(Project normalized, Project localCopy) {}
+  private record DescriptorResolution(
+      Project normalized, Project localCopy, boolean remoteDeleted) {}
 
   private DescriptorResolution resolveDescriptor(
       String folderId,
@@ -215,7 +237,7 @@ final class SharedProjectSync {
             .findFirst()
             .orElse(staleLocal);
     if (latestLocal.deleted()) {
-      return new DescriptorResolution(latestLocal, latestLocal);
+      return new DescriptorResolution(latestLocal, latestLocal, false);
     }
     Project candidate = canonicalizeDescriptorName(latestLocal, remoteCanonical);
     List<Project> merged =
@@ -224,14 +246,16 @@ final class SharedProjectSync {
     Project winner =
         merged.stream().filter(p -> p.id().equals(latestLocal.id())).findFirst().orElse(candidate);
     Project normalized = winner.withSharedFolderId(folderId, winner.updatedAt());
+    if (normalized.deleted()) {
+      return new DescriptorResolution(normalized, latestLocal, true);
+    }
     String uniqueName = resolveUniqueLocalName(normalized.name(), normalized.id(), localAll);
     Instant localStamp = computeLocalStamp(latestLocal, normalized, uniqueName);
-    Project copy =
-        new Project(normalized.id(), uniqueName, folderId, localStamp, normalized.deleted());
+    Project copy = new Project(normalized.id(), uniqueName, folderId, localStamp, false);
     if (!copy.equals(latestLocal)) {
       repository.saveProjects(upsertProject(localAll, copy), now);
     }
-    return new DescriptorResolution(normalized, copy);
+    return new DescriptorResolution(normalized, copy, false);
   }
 
   private static Instant computeLocalStamp(

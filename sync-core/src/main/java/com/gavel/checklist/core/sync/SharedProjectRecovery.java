@@ -17,6 +17,7 @@ import com.gavel.checklist.core.model.TemplateItem;
 import com.gavel.checklist.core.storage.LocalRepository;
 import com.gavel.checklist.core.storage.SchemaVersionException;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,7 +32,7 @@ import java.util.UUID;
  * Copies a shared project and all of its local entities into a new private project when the owner
  * leaves the shared space or revokes/trashes Google Drive folder access.
  */
-final class SharedProjectRecovery {
+public final class SharedProjectRecovery {
 
   private static final int MAX_COPY_SUFFIX = 99;
 
@@ -70,7 +71,7 @@ final class SharedProjectRecovery {
     }
   }
 
-  static void notifyOwnerLeaving(
+  static boolean notifyOwnerLeaving(
       LocalRepository repository,
       DriveHttpClient driveClient,
       DriveIoSupport io,
@@ -83,19 +84,35 @@ final class SharedProjectRecovery {
             .findFirst()
             .orElse(null);
     if (project == null) {
-      return;
+      return true;
     }
     String folderId = project.sharedFolderId();
     if (!driveClient.inspectFolder(folderId).ownedByMe()) {
-      return;
+      return true;
     }
     Map<String, DriveHttpClient.RemoteFile> remoteFiles =
         new HashMap<>(driveClient.listFileEntries(folderId));
-    Project deletedDescriptor = new Project(project.id(), project.name(), folderId, now, true);
+    List<Project> remote =
+        io.downloadList(remoteFiles, ChecklistConstants.SHARED_PROJECT_FILE, Project.class);
+    Instant maxExisting = project.updatedAt();
+    for (Project r : remote) {
+      if (r.updatedAt().isAfter(maxExisting)) {
+        maxExisting = r.updatedAt();
+      }
+    }
+    Instant deleteStamp = now.isAfter(maxExisting) ? now : maxExisting.plusMillis(1);
+    Project deletedDescriptor =
+        new Project(project.id(), project.name(), folderId, deleteStamp, true);
     SharedProjectSync.uploadProjectDescriptor(io, folderId, remoteFiles, deletedDescriptor);
+    return true;
   }
 
-  static Project copySharedProjectToPrivate(
+  /**
+   * Atomically converts a local shared project and all its active entities into a new private
+   * project using deterministic IDs so multiple devices recovering offline merge without
+   * duplicates.
+   */
+  public static Project copySharedProjectToPrivate(
       LocalRepository repository, String sharedProjectId, Instant now) throws IOException {
     return repository.runLocked(
         () -> {
@@ -104,7 +121,7 @@ final class SharedProjectRecovery {
           if (source == null) {
             return null;
           }
-          String newId = UUID.randomUUID().toString();
+          String newId = privateCopyUuid(sharedProjectId, "project", sharedProjectId);
           String uniqueName = resolvePrivateCopyName(source.name(), sharedProjectId, allProjects);
           Project tombstone =
               new Project(source.id(), source.name(), source.sharedFolderId(), now, true);
@@ -119,6 +136,11 @@ final class SharedProjectRecovery {
           clearSharedSyncTimestamp(repository, source.sharedFolderId());
           return privateCopy;
         });
+  }
+
+  private static String privateCopyUuid(String sharedProjectId, String kind, String oldId) {
+    String seed = "private-copy:" + sharedProjectId + ":" + kind + ":" + oldId;
+    return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString();
   }
 
   private static Project findProject(List<Project> allProjects, String projectId) {
@@ -138,31 +160,57 @@ final class SharedProjectRecovery {
       Instant now)
       throws IOException {
     List<Project> next = new ArrayList<>(existing.size() + 1);
+    boolean addedCopy = false;
     for (Project p : existing) {
-      next.add(p.id().equals(tombstone.id()) ? tombstone : p);
+      if (p.id().equals(tombstone.id())) {
+        next.add(tombstone);
+      } else if (p.id().equals(privateCopy.id())) {
+        next.add(privateCopy);
+        addedCopy = true;
+      } else {
+        next.add(p);
+      }
     }
-    next.add(privateCopy);
+    if (!addedCopy) {
+      next.add(privateCopy);
+    }
     repository.saveProjects(next, now);
+  }
+
+  private static <T> void upsertById(
+      List<T> items, java.util.function.Function<T, String> idFn, T replacement) {
+    String targetId = idFn.apply(replacement);
+    for (int i = 0; i < items.size(); i++) {
+      if (idFn.apply(items.get(i)).equals(targetId)) {
+        items.set(i, replacement);
+        return;
+      }
+    }
+    items.add(replacement);
   }
 
   private static void copyTasks(LocalRepository repository, String oldId, String newId, Instant now)
       throws IOException {
     List<Task> all = repository.loadTasks();
     List<Task> next = new ArrayList<>(all);
+    boolean changed = false;
     for (Task t : all) {
       if (!t.deleted() && oldId.equals(t.projectId())) {
-        next.add(
+        upsertById(
+            next,
+            Task::id,
             new Task(
-                UUID.randomUUID().toString(),
+                privateCopyUuid(oldId, "task", t.id()),
                 t.title(),
                 newId,
                 t.categoryId(),
                 t.dueDate(),
                 now,
                 false));
+        changed = true;
       }
     }
-    if (next.size() != all.size()) {
+    if (changed) {
       repository.saveTasks(next, now);
     }
   }
@@ -171,11 +219,14 @@ final class SharedProjectRecovery {
       LocalRepository repository, String oldId, String newId, Instant now) throws IOException {
     List<RecurringTask> all = repository.loadRecurringTasks();
     List<RecurringTask> next = new ArrayList<>(all);
+    boolean changed = false;
     for (RecurringTask rt : all) {
       if (!rt.deleted() && oldId.equals(rt.projectId())) {
-        next.add(
+        upsertById(
+            next,
+            RecurringTask::id,
             new RecurringTask(
-                UUID.randomUUID().toString(),
+                privateCopyUuid(oldId, "recurring", rt.id()),
                 rt.title(),
                 newId,
                 rt.categoryId(),
@@ -185,9 +236,10 @@ final class SharedProjectRecovery {
                 rt.nextRunDate(),
                 now,
                 false));
+        changed = true;
       }
     }
-    if (next.size() != all.size()) {
+    if (changed) {
       repository.saveRecurringTasks(next, now);
     }
   }
@@ -196,13 +248,23 @@ final class SharedProjectRecovery {
       throws IOException {
     List<Note> all = repository.loadNotes();
     List<Note> next = new ArrayList<>(all);
+    boolean changed = false;
     for (Note n : all) {
       if (!n.deleted() && oldId.equals(n.projectId())) {
-        next.add(
-            new Note(UUID.randomUUID().toString(), n.content(), newId, n.categoryId(), now, false));
+        upsertById(
+            next,
+            Note::id,
+            new Note(
+                privateCopyUuid(oldId, "note", n.id()),
+                n.content(),
+                newId,
+                n.categoryId(),
+                now,
+                false));
+        changed = true;
       }
     }
-    if (next.size() != all.size()) {
+    if (changed) {
       repository.saveNotes(next, now);
     }
   }
@@ -210,10 +272,9 @@ final class SharedProjectRecovery {
   private static void copyTemplates(
       LocalRepository repository, String oldId, String newId, Instant now) throws IOException {
     List<TaskTemplate> all = repository.loadTemplates();
-    List<TaskTemplate> next = new ArrayList<>(all.size() + 2);
+    List<TaskTemplate> next = new ArrayList<>(all);
     boolean changed = false;
     for (TaskTemplate tpl : all) {
-      next.add(tpl);
       if (tpl.deleted()) {
         continue;
       }
@@ -224,9 +285,14 @@ final class SharedProjectRecovery {
       changed = true;
       List<TemplateItem> remapped = remapTemplateItems(tpl.items(), oldId, newId);
       if (SyncCollections.isSingleSharedTemplate(tpl, Set.of(oldId))) {
-        next.add(new TaskTemplate(UUID.randomUUID().toString(), tpl.name(), remapped, now, false));
+        upsertById(
+            next,
+            TaskTemplate::id,
+            new TaskTemplate(
+                privateCopyUuid(oldId, "template", tpl.id()), tpl.name(), remapped, now, false));
       } else {
-        next.set(next.size() - 1, new TaskTemplate(tpl.id(), tpl.name(), remapped, now, false));
+        upsertById(
+            next, TaskTemplate::id, new TaskTemplate(tpl.id(), tpl.name(), remapped, now, false));
       }
     }
     if (changed) {
@@ -252,11 +318,14 @@ final class SharedProjectRecovery {
     for (int year : repository.listCompletedLogYears()) {
       List<CompletedLogEntry> all = repository.loadCompletedLog(year);
       List<CompletedLogEntry> next = new ArrayList<>(all);
+      boolean changed = false;
       for (CompletedLogEntry e : all) {
         if (!e.deleted() && oldId.equals(e.projectId())) {
-          next.add(
+          upsertById(
+              next,
+              CompletedLogEntry::id,
               new CompletedLogEntry(
-                  UUID.randomUUID().toString(),
+                  privateCopyUuid(oldId, "log", e.id()),
                   e.taskId(),
                   e.taskTitle(),
                   newId,
@@ -266,9 +335,10 @@ final class SharedProjectRecovery {
                   e.completedAt(),
                   now,
                   false));
+          changed = true;
         }
       }
-      if (next.size() != all.size()) {
+      if (changed) {
         repository.saveCompletedLog(year, next, now);
       }
     }
